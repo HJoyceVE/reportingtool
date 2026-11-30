@@ -1,5 +1,3 @@
-// MISSING_DATA_AS_GAPS_V1: dates with no telemetry for a site are plotted
-// as gaps (null), never as zero consumption.
 // --- Data & State Management ---
 // =====================================================================
 // CONSTANTS
@@ -12,10 +10,10 @@ const CONSTANTS = {
     CARBON_ELEC: 0.21,              // tCO2e per MWh of electricity
     CCL_ELEC: 0.00775,              // Climate Change Levy, GBP/kWh - changes annually
     CCL_GAS: 0.00672,               // Climate Change Levy, GBP/kWh - changes annually
-    PERIODS_PER_DAY: 48,            // half-hourly settlement periods
+    PERIODS_PER_DAY: 48,            // Half-hourly settlement periods
     STEAM_ENTHALPY: 2415.60 / 3600, // kWh per kg of steam
-    MOCK_DAYS: 120,                 // days of synthetic telemetry to generate
-    NIGHT_TARIFF_FACTOR: 0.7,       // night electricity price as fraction of day
+    MOCK_DAYS: 120,                 // Days of synthetic telemetry to generate - remove later temporary
+    NIGHT_TARIFF_FACTOR: 0.7,       // Night electricity price as fraction of day
     DEFAULT_PRICE_GAS: 0.04,
     DEFAULT_PRICE_ELEC: 0.18,
     FY_START_MONTH: 7               // July, Vital Energi's financial year start
@@ -1365,12 +1363,18 @@ function showTestModeBanner() {
     const asOf = getTestModeDate();
     if (!asOf || document.getElementById('testModeBanner')) return;
     const label = parseISODateLocal(asOf).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-    const banner = document.createElement('div');
-    banner.id = 'testModeBanner';
-    banner.textContent = `Test mode: viewing as of ${label}. Remove ?asof= from the URL for live dates.`;
-    banner.style.cssText = 'position:fixed; top:0; left:0; right:0; z-index:9999; background:#fbbf24; ' +
-        'color:#1e293b; font-weight:700; text-align:center; padding:0.35rem; font-size:0.85rem;';
-    document.body.appendChild(banner);
+    const template = document.getElementById('testModeBannerTemplate');
+      if (!template) {
+          console.error('Missing testModeBannerTemplate');
+          return;
+      }
+      const banner = template.content
+          .cloneNode(true)
+          .querySelector('#testModeBanner');
+      banner.textContent =
+          `Test mode: viewing as of ${label}. ` +
+          'Remove ?asof= from the URL for live dates.';
+      document.body.appendChild(banner);
 }
 
 // first day of the financial year containing `date`.
@@ -2011,11 +2015,12 @@ function renderCefTracker() {
     if (!container) return;
 
     if (!state.cefData) {
-        container.innerHTML = `
-            <div class="card animate-fade" style="text-align: center; padding: 2rem;">
-                <p class="text-muted">Loading CEF Contract Guarantees & Outages Tracker data...</p>
-            </div>
-        `;
+        const template = document.getElementById('cefLoadingStateTemplate');
+        if (!template) {
+            console.error('Missing cefLoadingStateTemplate');
+            return;
+        }
+        container.replaceChildren(template.content.cloneNode(true));
         return;
     }
 
@@ -2537,6 +2542,36 @@ function renderFinancialSummary(site) {
 // The actual graph values shown for the selected reporting period are
 // handled later by renderDashboardCharts() and
 // renderTempAndSteamCharts().
+function mergeDashboardConfigInSavedOrder(existingItems, defaultItems, keyName) {
+    const existing = Array.isArray(existingItems) ? existingItems : [];
+    const defaults = Array.isArray(defaultItems) ? defaultItems : [];
+    const defaultsByKey = new Map(
+        defaults.map(item => [item[keyName], item])
+    );
+
+    const merged = [];
+    const seen = new Set();
+
+    existing.forEach(item => {
+        const key = item && item[keyName];
+        const fallback = defaultsByKey.get(key);
+        if (!key || !fallback || seen.has(key)) return;
+
+        merged.push({ ...fallback, ...item });
+        seen.add(key);
+    });
+
+    defaults.forEach(item => {
+        const key = item[keyName];
+        if (seen.has(key)) return;
+
+        merged.push({ ...item });
+        seen.add(key);
+    });
+
+    return merged;
+}
+
 function renderDashboardSection(site) {
     const container = document.getElementById('excelDashboardSection');
     if (!container) return;
@@ -2597,20 +2632,23 @@ function renderDashboardSection(site) {
         };
     } else {
         // Heal existing config by merging to ensure all items are present and set to visible: true
-        site.dashboardConfig.kpis = defaultKpis.map(def => {
-            const existing = site.dashboardConfig.kpis ? site.dashboardConfig.kpis.find(k => k.id === def.id) : null;
-            return existing ? { ...def, ...existing } : def;
-        });
+        site.dashboardConfig.kpis = mergeDashboardConfigInSavedOrder(
+              site.dashboardConfig.kpis,
+              defaultKpis,
+              'id'
+          );
 
-        site.dashboardConfig.savings = defaultSavings.map(def => {
-            const existing = site.dashboardConfig.savings ? site.dashboardConfig.savings.find(s => s.label === def.label) : null;
-            return existing ? { ...def, ...existing } : def;
-        });
+        site.dashboardConfig.savings = mergeDashboardConfigInSavedOrder(
+              site.dashboardConfig.savings,
+              defaultSavings,
+              'label'
+          );
 
-        site.dashboardConfig.energy = defaultEnergy.map(def => {
-            const existing = site.dashboardConfig.energy ? site.dashboardConfig.energy.find(e => e.label === def.label) : null;
-            return existing ? { ...def, ...existing } : def;
-        });
+        site.dashboardConfig.energy = mergeDashboardConfigInSavedOrder(
+              site.dashboardConfig.energy,
+              defaultEnergy,
+              'label'
+          );
     }
 
     const reportDateStr = db.reportDate ? new Date(db.reportDate + 'T00:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : 'Unknown';
@@ -2810,9 +2848,18 @@ function renderNoDataCharts(canvasIds, site) {
         : `No data for ${label}`;
 
     if (!state.telemetryLoading) {
-        if (r) {
-            msg += ` (${fmt(r.from)} - ${fmt(r.to)})`;
-        }
+        if (state.timeRange === '24h' && !r.custom) {
+              const axis = get24HourAxis();
+              if (axis.length > 0) {
+                  const formatKey = key => {
+                      const [date, time] = key.split(' ');
+                      return `${fmt(date)} ${time}`;
+                  };
+                  msg += ` (${formatKey(axis[0].key)} - ${formatKey(axis[axis.length - 1].key)})`;
+              }
+          } else if (r) {
+              msg += ` (${fmt(r.from)} - ${fmt(r.to)})`;
+          }
 
         msg += latest
             ? `. Latest reading: ${fmt(latest)}.`
@@ -2831,21 +2878,24 @@ function renderNoDataCharts(canvasIds, site) {
         // Hide rather than remove the canvas.
         // The same canvas is needed again when data becomes available.
         canvas.style.display = 'none';
+        canvas.style.cursor = 'default';
+        parent.style.cursor = 'default';
 
         let emptyState = parent.querySelector('.no-data-state');
 
         if (!emptyState) {
-            emptyState = document.createElement('div');
-            emptyState.className = 'no-data-state';
-
-            emptyState.style.cssText =
-                'height:100%; display:flex; align-items:center; ' +
-                'justify-content:center; text-align:center; padding:1rem; ' +
-                'color:var(--text-muted); font-size:0.85rem; ' +
-                'border:1px dashed var(--border); border-radius:0.5rem;';
-
-            parent.appendChild(emptyState);
-        }
+              const template = document.getElementById(
+                  'chartNoDataStateTemplate'
+              );
+              if (!template) {
+                  console.error('Missing chartNoDataStateTemplate');
+                  return;
+              }
+              emptyState = template.content
+                  .cloneNode(true)
+                  .querySelector('.no-data-state');
+              parent.appendChild(emptyState);
+          }
 
         emptyState.textContent = msg;
     });
@@ -2859,7 +2909,11 @@ function restoreChartCanvas(canvasId) {
     }
 
     canvas.style.display = '';
+    canvas.style.cursor = 'zoom-in';
 
+    if (canvas.parentElement) {
+    canvas.parentElement.style.cursor = 'zoom-in';
+    }
     const emptyState =
         canvas.parentElement.querySelector('.no-data-state');
 
@@ -2875,6 +2929,7 @@ function restoreChartCanvas(canvasId) {
 function resetNoDataStates() {
     document.querySelectorAll('.no-data-state').forEach(emptyState => {
         const parent = emptyState.parentElement;
+        parent.style.cursor = 'default';
         const canvas = parent ? parent.querySelector('canvas') : null;
 
         if (canvas) {
@@ -4198,10 +4253,14 @@ function renderComparisonExplorerCards() {
 
         fragment.querySelector('.comparison-explorer-remove')
             .addEventListener('click', () => removeComparisonExplorerChart(config.id));
-        fragment.querySelector('canvas').id = `comparisonExplorerChart_${config.id}`;
+        const canvas = fragment.querySelector('canvas');
+        canvas.id = `comparisonExplorerChart_${config.id}`;
         container.appendChild(fragment);
     });
 }
+
+
+
 
 function addComparisonExplorerChart() {
     const id = 'exp_' + Date.now();
@@ -4247,6 +4306,56 @@ function updateComparisonExplorerConfig(id, key, value) {
 }
 
 
+
+
+function getComparisonChartTitle(canvas) {
+    const card = canvas.closest('.card, .table-container, .comparison-section');
+    const label = card
+        ? card.querySelector('.metric-label, .section-title, h2, h3')
+        : null;
+
+    if (label && label.textContent.trim()) {
+        return label.textContent.trim();
+    }
+
+    if (canvas.id.startsWith('comparisonExplorerChart_')) {
+        const explorerCard = canvas.closest('.comparison-explorer-card');
+        const metricSelect = explorerCard
+            ? explorerCard.querySelector('.comparison-explorer-metric')
+            : null;
+        if (metricSelect && metricSelect.value) {
+            return `Comparison Explorer: ${metricSelect.value}`;
+        }
+    }
+
+    return 'Comparison Chart';
+}
+
+function enableAllComparisonChartZoom() {
+    const comparePage = document.getElementById('compareSitesPage');
+    if (!comparePage || typeof Chart === 'undefined') return;
+
+    comparePage.querySelectorAll('canvas').forEach(canvas => {
+        canvas.style.cursor = 'zoom-in';
+        canvas.title = 'Click to enlarge chart';
+
+        // onclick replaces any earlier comparison-only handler, so each click
+        // opens the modal once rather than accumulating duplicate listeners.
+        canvas.onclick = () => {
+            const chart = typeof Chart.getChart === 'function'
+                ? Chart.getChart(canvas)
+                : null;
+
+            if (!chart) return;
+
+            const title = getComparisonChartTitle(canvas);
+            if (typeof registerChart === 'function') {
+                registerChart(canvas.id, chart, title);
+            }
+            openZoomModal(canvas.id);
+        };
+    });
+}
 
 function renderCompareSitesPage() {
     const selectedSites = getComparisonSiteData();
@@ -4296,6 +4405,7 @@ function renderCompareSitesPage() {
         renderSelectedKpiComparisonCharts();
         renderComparisonDataExplorer();
         renderSelectedOperationalComparisonCharts();
+        enableAllComparisonChartZoom();
     }
     if (window.lucide) lucide.createIcons();
 }
@@ -6155,6 +6265,35 @@ function toggleRawData() {
     text.textContent = state.showRawData ? 'Hide Raw Data' : 'Show Raw Data';
 }
 
+function isParsedCsvTimestampInActiveRange(parsedTimestamp) {
+    const range = getActiveDateRange();
+
+    if (state.timeRange !== '24h' || range.custom) {
+        const isoDate = parsedTimestamp.isoDate;
+        if (range.from && isoDate < range.from) return false;
+        if (range.to && isoDate > range.to) return false;
+        return true;
+    }
+
+    const endTime = get24HourEndTime(getVisibleTelemetry());
+    if (!endTime) return false;
+
+    const startTime = new Date(endTime);
+    startTime.setHours(startTime.getHours() - 24);
+
+    const rowTime = new Date(
+        parsedTimestamp.year,
+        parsedTimestamp.month - 1,
+        parsedTimestamp.day
+    );
+    const [hour, minute] = (parsedTimestamp.time || '00:00')
+        .split(':')
+        .map(Number);
+    rowTime.setHours(hour, minute, 0, 0);
+
+    return rowTime > startTime && rowTime <= endTime;
+}
+
 function renderRawDataTable() {
     const header = document.getElementById('csvHeader');
     const body = document.getElementById('csvBody');
@@ -6199,7 +6338,12 @@ function renderRawDataTable() {
             allRows.sort((a, b) => (b.date + ' ' + b.time).localeCompare(a.date + ' ' + a.time));
 
             if (allRows.length === 0) {
-                body.innerHTML = '<tr><td colspan="100%" style="text-align: center; padding: 2rem; color: var(--text-muted);">No data available for this selection.</td></tr>';
+                const emptyTemplate = document.getElementById('rawDataEmptyRowTemplate');
+                if (!emptyTemplate) {
+                    console.error('Missing rawDataEmptyRowTemplate');
+                    return;
+                }
+                body.replaceChildren(emptyTemplate.content.cloneNode(true));
                 return;
             }
 
@@ -6292,17 +6436,25 @@ function renderRawDataTable() {
             if (!timestamp) return false;
             const parsedTimestamp = parseCSVTimestamp(timestamp);
             if (!parsedTimestamp) return false;
-            const isoDate = parsedTimestamp.isoDate;
-            if (dateFrom && isoDate < dateFrom) return false;
-            if (dateTo && isoDate > dateTo) return false;
-            return true;
+            if (state.timeRange === '24h' && !getActiveDateRange().custom) {
+                  return isParsedCsvTimestampInActiveRange(parsedTimestamp);
+              }
+              const isoDate = parsedTimestamp.isoDate;
+              if (dateFrom && isoDate < dateFrom) return false;
+              if (dateTo && isoDate > dateTo) return false;
+              return true;
         });
     }
 
     if (filteredRows.length === 0) {
-        body.innerHTML = '<tr><td colspan="100%" style="text-align: center; padding: 2rem; color: var(--text-muted);">No records found for the selected date range.</td></tr>';
-        return;
-    }
+          const emptyTemplate = document.getElementById('rawDataEmptyRowTemplate');
+          if (!emptyTemplate) {
+              console.error('Missing rawDataEmptyRowTemplate');
+              return;
+          }
+          body.replaceChildren(emptyTemplate.content.cloneNode(true));
+          return;
+      }
 
     // Render up to 500 rows for performance
     filteredRows.slice(0, 500).forEach(cols => {
@@ -6589,7 +6741,12 @@ function openDeepDive(type) {
     }
 
     modal.style.display = 'flex';
-    content.innerHTML = '<div style="padding: 2rem; text-align: center;">Loading deep dive data...</div>';
+    const loadingTemplate = document.getElementById('deepDiveLoadingTemplate');
+      if (!loadingTemplate) {
+          console.error('Missing deepDiveLoadingTemplate');
+          return;
+      }
+      content.replaceChildren(loadingTemplate.content.cloneNode(true));
 
     switch(type) {
         case 'energy':
@@ -6613,7 +6770,29 @@ function openDeepDive(type) {
     }
 }
 
-function renderEnergyDeepDive(site, title, content) {
+function renderRemainingDeepDiveNoTelemetry(
+      content,
+      message,
+      iconName = 'info'
+  ) {
+      const template = document.getElementById(
+          'remainingDeepDiveNoTelemetryTemplate'
+      );
+      if (!template) {
+          console.error('Missing remainingDeepDiveNoTelemetryTemplate');
+          return;
+      }
+      const fragment = template.content.cloneNode(true);
+      const icon = fragment.querySelector('[data-lucide]');
+      const text = fragment.querySelector(
+          '.remaining-deep-dive-no-telemetry-message'
+      );
+      icon.setAttribute('data-lucide', iconName);
+      text.textContent = message;
+      content.replaceChildren(fragment);
+      if (window.lucide) lucide.createIcons();
+  }
+  function renderEnergyDeepDive(site, title, content) {
     title.innerHTML = `Energy Consumption Deep Dive: <span style="color: var(--primary)">${site.name}</span>`;
     
     const stats = getSiteStats(site);
@@ -6625,10 +6804,14 @@ function renderEnergyDeepDive(site, title, content) {
     };
 
     if (!stats.rows || stats.rows.length === 0) {
-        content.innerHTML = `<div style="padding: 3rem; text-align: center; color: var(--text-muted);">
-            <i data-lucide="info" style="width: 48px; height: 48px; margin-bottom: 1rem; opacity: 0.5;"></i>
-            <p>No hourly energy data available for this site in the selected time range.</p>
-        </div>`;
+        const emptyTemplate = document.getElementById(
+              'deepDiveNoEnergyDataTemplate'
+          );
+          if (!emptyTemplate) {
+              console.error('Missing deepDiveNoEnergyDataTemplate');
+              return;
+          }
+          content.replaceChildren(emptyTemplate.content.cloneNode(true));
         if (window.lucide) lucide.createIcons();
         return;
     }
@@ -6692,6 +6875,14 @@ function renderCarbonDeepDive(site, title, content) {
     title.innerHTML = `Carbon Emissions Breakdown: <span style="color: #10b981">${site.name}</span>`;
     
     const stats = getSiteStats(site);
+      if (!stats.rows || stats.rows.length === 0) {
+          renderRemainingDeepDiveNoTelemetry(
+              content,
+              'No carbon data available for this site in the selected time range.',
+              'leaf'
+          );
+          return;
+      }
     const gasCarbonFactor = site.metrics?.carbonFactorGas ?? CONSTANTS.CARBON_GAS;
     const elecCarbonFactor = site.metrics?.carbonFactorElec ?? CONSTANTS.CARBON_ELEC;
 
@@ -6835,6 +7026,14 @@ function renderFinancialDeepDive(site, title, content) {
 
 function renderDeductionsDeepDive(site, title, content) {
     const stats = getSiteStats(site);
+      if (!stats.rows || stats.rows.length === 0) {
+          renderRemainingDeepDiveNoTelemetry(
+              content,
+              'No availability data available for this site in the selected time range.',
+              'alert-triangle'
+          );
+          return;
+      }
     title.innerHTML = `Availability Deductions: <span style="color: var(--danger)">${site.name}</span>`;
     
     let html = `
@@ -6888,6 +7087,14 @@ function renderDeductionsDeepDive(site, title, content) {
 
 function renderSavingsDeepDive(site, title, content) {
     const stats = getSiteStats(site);
+      if (!stats.rows || stats.rows.length === 0) {
+          renderRemainingDeepDiveNoTelemetry(
+              content,
+              'No avoided-cost data available for this site in the selected time range.',
+              'circle-dollar-sign'
+          );
+          return;
+      }
     
     const totalSavings = stats.savingsVal;
     const chpSavings = totalSavings * 0.47; 
@@ -6979,6 +7186,14 @@ function renderSavingsDeepDive(site, title, content) {
 
 function renderPotentialDeepDive(site, title, content) {
     const stats = getSiteStats(site);
+      if (!stats.rows || stats.rows.length === 0) {
+          renderRemainingDeepDiveNoTelemetry(
+              content,
+              'No telemetry is available to calculate potential savings for this site in the selected time range.',
+              'lightbulb'
+          );
+          return;
+      }
     title.innerHTML = `Potential Savings: <span style="color: var(--primary)">Live Model Optimization</span>`;
     
     const chpPotential = stats.potentialVal * 0.3;
@@ -7592,52 +7807,34 @@ function renderManageList() {
     const currentMonthKey = `${currentYear}-${String(currentDate.getMonth() + 1).padStart(2, '0')}`;
     
     state.data.forEach(site => {
-        const item = document.createElement('div');
-        item.className = 'site-item';
-        item.style.flexDirection = 'column';
-        item.style.alignItems = 'stretch';
+        const template = document.getElementById('manageSiteItemTemplate');
+if (!template) {
+    console.error('Missing manageSiteItemTemplate');
+    return;
+}
+
+const fragment = template.content.cloneNode(true);
+const item = fragment.querySelector('.site-item');
+const nameSpan = fragment.querySelector('.manage-site-name');
+const editBtn = fragment.querySelector('.manage-site-settings');
+const removeBtn = fragment.querySelector('.manage-site-remove');
+
+nameSpan.textContent = site.name;
+removeBtn.addEventListener('click', event => {
+    event.preventDefault();
+    handleRemoveSite(site.name);
+});
         
-        const header = document.createElement('div');
-        header.style.display = 'flex';
-        header.style.justifyContent = 'space-between';
-        header.style.alignItems = 'center';
-        header.style.width = '100%';
-        
-        const nameSpan = document.createElement('span');
-        nameSpan.textContent = site.name;
-        
-        const actions = document.createElement('div');
-        
-        const editBtn = document.createElement('button');
-        editBtn.className = 'btn btn-outline';
-        editBtn.type = 'button';
-        editBtn.textContent = 'Settings';
-        editBtn.style.padding = '0.3rem 0.6rem';
-        editBtn.style.fontSize = '0.8rem';
-        editBtn.style.marginRight = '0.5rem';
-        
-        const removeBtn = document.createElement('button');
-        removeBtn.className = 'remove-btn';
-        removeBtn.type = 'button';
-        removeBtn.textContent = 'Remove';
-        removeBtn.addEventListener('click', (e) => {
-            e.preventDefault();
-            handleRemoveSite(site.name);
-        });
-        
-        actions.appendChild(editBtn);
-        actions.appendChild(removeBtn);
-        header.appendChild(nameSpan);
-        header.appendChild(actions);
-        item.appendChild(header);
-        
-        const settingsPanel = document.createElement('div');
-        settingsPanel.style.display = 'none';
-        settingsPanel.style.marginTop = '1rem';
-        settingsPanel.style.padding = '1rem';
-        settingsPanel.style.background = 'rgba(0,0,0,0.2)';
-        settingsPanel.style.borderRadius = '0.5rem';
-        settingsPanel.style.border = '1px solid var(--border)';
+        const panelTemplate = document.getElementById(
+    'manageSiteSettingsPanelTemplate'
+);
+if (!panelTemplate) {
+    console.error('Missing manageSiteSettingsPanelTemplate');
+    return;
+}
+const settingsPanel = panelTemplate.content
+    .cloneNode(true)
+    .querySelector('.manage-site-settings-panel');
         
         if (!site.indexationValues) {
             site.indexationValues = {};
@@ -7875,7 +8072,7 @@ function renderManageList() {
         if (window.lucide) lucide.createIcons({ props: { settingsPanel } });
         
         item.appendChild(settingsPanel);
-        container.appendChild(item);
+        container.appendChild(fragment);
     });
 }
 
@@ -8925,13 +9122,25 @@ function renderAllConfigSections() {
         const title = sectionTitles[key] || key;
         const items = currentDashboardConfig[key];
         
-        const sectionHtml = `
-            <section>
-                <h3 style="font-size: 0.85rem; color: var(--primary); text-transform: uppercase; margin-bottom: 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; letter-spacing: 0.05em;">${title}</h3>
-                <div id="config-${key}" style="display: flex; flex-direction: column; gap: 0.5rem;"></div>
-            </section>
-        `;
-        container.insertAdjacentHTML('beforeend', sectionHtml);
+        const template = document.getElementById(
+              'dashboardSettingsSectionTemplate'
+          );
+          if (!template) {
+              console.error('Missing dashboardSettingsSectionTemplate');
+              return;
+          }
+
+          const fragment = template.content.cloneNode(true);
+          const heading = fragment.querySelector(
+              '.dashboard-settings-section-title'
+          );
+          const itemsContainer = fragment.querySelector(
+              '.dashboard-settings-section-items'
+          );
+
+          heading.textContent = title;
+          itemsContainer.id = `config-${key}`;
+          container.appendChild(fragment);
         
         renderConfigSection(key, items, `config-${key}`);
     });
@@ -8940,41 +9149,54 @@ function renderAllConfigSections() {
 }
 
 function renderConfigSection(type, items, containerId) {
-    const container = document.getElementById(containerId);
-    if (!container) return;
-    
-    container.innerHTML = '';
-    items.forEach((item, index) => {
-        const row = document.createElement('div');
-        row.style.display = 'flex';
-        row.style.alignItems = 'center';
-        row.style.gap = '1rem';
-        row.style.padding = '0.75rem';
-        row.style.background = 'rgba(255,255,255,0.03)';
-        row.style.border = '1px solid var(--border)';
-        row.style.borderRadius = '0.4rem';
-        
-        const label = item.label || item.id;
-        
-        row.innerHTML = `
-            <div style="display: flex; align-items: center; gap: 0.75rem; flex: 1;">
-                <input type="checkbox" ${item.visible ? 'checked' : ''} onchange="toggleDashboardConfigItem('${type}', ${index}, this.checked)" style="width: 16px; height: 16px; cursor: pointer;">
-                <span style="font-size: 0.85rem; color: ${item.visible ? 'white' : 'var(--text-muted)'};">${label}</span>
-            </div>
-            <div style="display: flex; gap: 0.25rem;">
-                <button class="btn" style="padding: 0.25rem; background: none; opacity: ${index === 0 ? '0.2' : '1'}; cursor: ${index === 0 ? 'default' : 'pointer'};" onclick="${index === 0 ? '' : `moveDashboardConfigItem('${type}', ${index}, -1)`}">
-                    <i data-lucide="chevron-up" style="width: 16px; height: 16px;"></i>
-                </button>
-                <button class="btn" style="padding: 0.25rem; background: none; opacity: ${index === items.length - 1 ? '0.2' : '1'}; cursor: ${index === items.length - 1 ? 'default' : 'pointer'};" onclick="${index === items.length - 1 ? '' : `moveDashboardConfigItem('${type}', ${index}, 1)`}">
-                    <i data-lucide="chevron-down" style="width: 16px; height: 16px;"></i>
-                </button>
-            </div>
-        `;
-        container.appendChild(row);
-    });
-}
+      const container = document.getElementById(containerId);
+      if (!container) return;
 
-function toggleDashboardConfigItem(type, index, visible) {
+      container.replaceChildren();
+      const template = document.getElementById('dashboardSettingsRowTemplate');
+      if (!template) {
+          console.error('Missing dashboardSettingsRowTemplate');
+          return;
+      }
+
+      items.forEach((item, index) => {
+          const fragment = template.content.cloneNode(true);
+          const row = fragment.querySelector('.dashboard-settings-row');
+          const checkbox = fragment.querySelector('.dashboard-settings-visible');
+          const label = fragment.querySelector('.dashboard-settings-label');
+          const moveUp = fragment.querySelector('.dashboard-settings-up');
+          const moveDown = fragment.querySelector('.dashboard-settings-down');
+
+          checkbox.checked = Boolean(item.visible);
+          checkbox.addEventListener('change', event => {
+              toggleDashboardConfigItem(type, index, event.target.checked);
+          });
+
+          label.textContent = item.label || item.id;
+          label.style.color = item.visible ? 'white' : 'var(--text-muted)';
+
+          moveUp.disabled = index === 0;
+          moveUp.style.opacity = moveUp.disabled ? '0.2' : '1';
+          moveUp.style.cursor = moveUp.disabled ? 'default' : 'pointer';
+          moveUp.addEventListener('click', () => {
+              if (!moveUp.disabled) {
+                  moveDashboardConfigItem(type, index, -1);
+              }
+          });
+
+          moveDown.disabled = index === items.length - 1;
+          moveDown.style.opacity = moveDown.disabled ? '0.2' : '1';
+          moveDown.style.cursor = moveDown.disabled ? 'default' : 'pointer';
+          moveDown.addEventListener('click', () => {
+              if (!moveDown.disabled) {
+                  moveDashboardConfigItem(type, index, 1);
+              }
+          });
+
+          container.appendChild(row);
+      });
+  }
+  function toggleDashboardConfigItem(type, index, visible) {
     if (currentDashboardConfig && currentDashboardConfig[type]) {
         currentDashboardConfig[type][index].visible = visible;
         renderAllConfigSections();
@@ -9056,18 +9278,21 @@ function renderChristieDashboard(site) {
             solarHeatPumps: defaultSolarHeatPumps
         };
     } else {
-        site.dashboardConfig.kpis = defaultKpis.map(def => {
-            const existing = site.dashboardConfig.kpis ? site.dashboardConfig.kpis.find(k => k.id === def.id) : null;
-            return existing ? { ...def, ...existing } : def;
-        });
-        site.dashboardConfig.gasSteam = defaultGasSteam.map(def => {
-            const existing = site.dashboardConfig.gasSteam ? site.dashboardConfig.gasSteam.find(s => s.label === def.label) : null;
-            return existing ? { ...def, ...existing } : def;
-        });
-        site.dashboardConfig.solarHeatPumps = defaultSolarHeatPumps.map(def => {
-            const existing = site.dashboardConfig.solarHeatPumps ? site.dashboardConfig.solarHeatPumps.find(s => s.label === def.label) : null;
-            return existing ? { ...def, ...existing } : def;
-        });
+        site.dashboardConfig.kpis = mergeDashboardConfigInSavedOrder(
+              site.dashboardConfig.kpis,
+              defaultKpis,
+              'id'
+          );
+        site.dashboardConfig.gasSteam = mergeDashboardConfigInSavedOrder(
+              site.dashboardConfig.gasSteam,
+              defaultGasSteam,
+              'label'
+          );
+        site.dashboardConfig.solarHeatPumps = mergeDashboardConfigInSavedOrder(
+              site.dashboardConfig.solarHeatPumps,
+              defaultSolarHeatPumps,
+              'label'
+          );
     }
 
     // Map KPI values based on ID
@@ -9274,12 +9499,14 @@ function renderDashboardComparisonSection() {
     const christieSite = state.data.find(s => s.name === realSiteNames[1]);
 
     if (!cghSite || !christieSite || !cghSite.dashboardData || !christieSite.dashboardData) {
-        container.innerHTML = `
-            <div style="padding: 2rem; text-align: center; color: var(--text-muted);">
-                <h3>Dashboard Data Not Fully Loaded</h3>
-                <p>Please ensure financial report data is loaded for both sites to view comparison.</p>
-            </div>
-        `;
+        const template = document.getElementById(
+              'dashboardDataNotLoadedTemplate'
+          );
+          if (!template) {
+              console.error('Missing dashboardDataNotLoadedTemplate');
+              return;
+          }
+          container.replaceChildren(template.content.cloneNode(true));
         return;
     }
 
@@ -9736,6 +9963,7 @@ function renderDashboardComparisonSection() {
     `;
 
     container.innerHTML = html;
+    renderRegionalSavingsChart();
 
 
 }
@@ -9747,6 +9975,148 @@ function renderDashboardComparisonSection() {
 
 
 // --- Energy Optimization Helpers & Modals ---
+
+
+
+function renderRegionalSavingsChart() {
+    if (typeof Chart === 'undefined') return;
+
+    const canvas = document.getElementById('regionalSavingsChart');
+    if (!canvas) return;
+
+    if (window.regionalSavingsChart instanceof Chart) {
+        window.regionalSavingsChart.destroy();
+    }
+
+    const regionalSums = {
+        'Midlands/South West': { monthly: 0, ytd: 0 },
+        'Scotland': { monthly: 0, ytd: 0 },
+        'North East': { monthly: 0, ytd: 0 },
+        'North West': { monthly: 0, ytd: 0 },
+        'London': { monthly: 0, ytd: 0 }
+    };
+
+    const reportedRegions = new Set();
+
+    state.data.forEach(site => {
+        const region = getSiteRegion(site.name);
+        if (!region || !regionalSums[region]) return;
+        if (!hasSavingsReport(site.name)) return;
+
+        let monthly = 0;
+        let ytd = 0;
+
+        if (site.dashboardData) {
+            monthly = site.dashboardData.monthlySavingsVariance || 0;
+            ytd = site.dashboardData.ytdSavingsVariance || 0;
+        } else if (site.financialMetrics) {
+            monthly = site.financialMetrics.monthlySavingsVariance || 0;
+            ytd = site.financialMetrics.ytdSavingsVariance || 0;
+        }
+
+        regionalSums[region].monthly += monthly;
+        regionalSums[region].ytd += ytd;
+        reportedRegions.add(region);
+    });
+
+    Object.keys(regionalSums).forEach(region => {
+        if (!reportedRegions.has(region)) {
+            regionalSums[region] = { monthly: null, ytd: null };
+        }
+    });
+
+    const regionKeys = [
+        'Midlands/South West',
+        'Scotland',
+        'North East',
+        'North West',
+        'London'
+    ];
+
+    window.regionalSavingsChart = new Chart(canvas, {
+        type: 'bar',
+        data: {
+            labels: [
+                'Midlands & S. West',
+                'Scotland',
+                'North East',
+                'North West',
+                'London'
+            ],
+            datasets: [
+                {
+                    label: 'Monthly Savings Variance',
+                    data: regionKeys.map(region => regionalSums[region].monthly),
+                    backgroundColor: '#38bdf8',
+                    borderRadius: 4,
+                    borderWidth: 0
+                },
+                {
+                    label: 'Contractual YTD Variance',
+                    data: regionKeys.map(region => regionalSums[region].ytd),
+                    backgroundColor: '#818cf8',
+                    borderRadius: 4,
+                    borderWidth: 0
+                }
+            ]
+        },
+        options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                    labels: {
+                        color: '#94a3b8',
+                        boxWidth: 12,
+                        font: { size: 11, family: 'Outfit' }
+                    }
+                },
+                tooltip: {
+                    callbacks: {
+                        label(context) {
+                            const value = context.parsed.x;
+                            if (value === null) return `${context.dataset.label}: N/A`;
+                            const sign = value < 0 ? '-' : '';
+                            return `${context.dataset.label}: ${sign}£${Math.abs(value).toLocaleString()}`;
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    ticks: {
+                        color: '#94a3b8',
+                        font: { size: 10, family: 'Outfit' },
+                        callback(value) {
+                            const sign = value < 0 ? '-' : '';
+                            return `${sign}£${Math.abs(value).toLocaleString(undefined, {
+                                maximumFractionDigits: 0
+                            })}`;
+                        }
+                    },
+                    grid: { color: 'rgba(255,255,255,0.05)' }
+                },
+                y: {
+                    ticks: {
+                        color: '#94a3b8',
+                        font: { size: 11, family: 'Outfit' }
+                    },
+                    grid: { display: false }
+                }
+            }
+        }
+    });
+
+    if (typeof registerChart === 'function') {
+        registerChart(
+            'regionalSavingsChart',
+            window.regionalSavingsChart,
+            'Regional Savings Variance Overview'
+        );
+    }
+}
 
 function openLiveModelModal() {
     if (state.selectedSite === 'all') {
