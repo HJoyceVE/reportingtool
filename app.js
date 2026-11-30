@@ -260,6 +260,10 @@ const cefFallbackData = '{"2026-04": {"Bridlington": {"siteName": "Bridlington",
 // sets Cheltenham as the default site (user can change via dropdown)
 let state = {
     selectedSite: null,   // set from DEFAULT_SITE during init()
+    viewMode: 'site', // 'site' | 'home' | 'compare'
+    comparisonSites: [],
+    comparisonExplorerMetric: 'Actual Gas',
+    comparisonExplorerType: 'line',
     timeRange: 'year',
     liveModel: false,
     actualTariffs: false,
@@ -271,8 +275,8 @@ let state = {
     sortDir: 'desc',
     explorerConfigs: [],
     charts: {},
-    hideGraphsOnComparison: false,
-    stackTrends: true,    // All Sites trends chart: true = stacked total, false = compare sites
+    
+        // All Sites trends chart: true = stacked total, false = compare sites
     filterHighPriority: false,
     cefData: null,
     telemetryLoading: true // switch on at start before loading
@@ -690,6 +694,18 @@ let explorerCharts = {};
 let dbElecProfileChart, dbThermalProfileChart, dbSteamChart, dbLthwChart;
 let dbTempChart, dbMcrChart, regionalSavingsChart;
 let mainChart;
+let comparisonConsumptionChart = null;
+let comparisonHeatChart = null;
+let comparisonAvailabilityChart = null;
+let comparisonElectricityChart = null;
+let comparisonLthwChart = null;
+let comparisonElectricalProfileChart = null;
+let comparisonThermalProfileChart = null;
+let comparisonSteamOutputChart = null;
+let comparisonLthwProfileChart = null;
+let comparisonTemperatureChart = null;
+let comparisonMcrPressureChart = null;
+let comparisonExplorerCharts = {};
 let heatChart, availabilityChart, elecGenChart, lthwChart;
 let zoomChartInstance = null;
 let cefComparisonChart = null;
@@ -828,6 +844,9 @@ window.changeCefMonth = function(month) {
 
 async function init() {
     loadState();
+    // Always open on Dashboard Home when the app starts.
+    state.selectedSite = 'all';
+    state.viewMode = 'home';
     showTestModeBanner();
     setupReportingPeriodButtons();
     setupContractYearButton();
@@ -891,6 +910,8 @@ async function init() {
     document.getElementById('siteSelect').addEventListener('change', async (e) => {
         console.log("siteSelect change triggered. New value:", e.target.value);
         const selectedSite = e.target.value; // remember site changed to
+        state.viewMode = 'site';
+        showDashboardPage('site');
         state.selectedSite = selectedSite; // update current global selection
         resetOptimization();
 
@@ -979,8 +1000,7 @@ async function init() {
     if (dEnd) dEnd.addEventListener('input', updateDashboard);
 
     // Re-render with real CSV data now loaded
-    updateDashboard();
-    saveState();
+    openDashboardHome();
 }
 
 // Converts either supported CSV timestamp format into one consistent form:
@@ -1264,20 +1284,34 @@ function compareSiteNames(a, b) {
 
 function populateSiteSelect() {
     const select = document.getElementById('siteSelect');
-    select.innerHTML = '<option value="all">Comparison: All Sites</option>';
+
+    if (!select) {
+        return;
+    }
+
+    select.innerHTML = `
+        <option value="" disabled>Select a site</option>
+    `;
+
     [...sites].sort(compareSiteNames).forEach(site => {
         const opt = document.createElement('option');
+
         opt.value = site;
+
         const siteObj = state.data.find(s => s.name === site);
-        if (siteObj && siteObj.isMock) {
-            opt.textContent = `${site} [D]`;
-        } else {
-            opt.textContent = site;
-        }
+
+        opt.textContent = siteObj && siteObj.isMock
+            ? `${site} [D]`
+            : site;
+
         select.appendChild(opt);
     });
-    // Sync dropdown to current state
-    select.value = state.selectedSite;
+
+    // Dashboard Home still temporarily uses selectedSite === 'all',
+    // but "all" is no longer presented as a site option.
+    select.value = state.selectedSite === 'all'
+        ? ''
+        : state.selectedSite;
 }
 
 // =====================================================================
@@ -1750,11 +1784,21 @@ function get30DayEndDate(filteredData = null) {
 // All Sites). Daily/batch mode uses this so EVERY chart in the view shares
 // the same Yesterday end time - the newest reading across the view.
 function getVisibleTelemetry() {
-    const sites = state.selectedSite === 'all'
-        ? state.data
-        : state.data.filter(site => site.name === state.selectedSite);
+    let sitesInView;
 
-    return sites.flatMap(site => site.hourly || []);
+    if (state.viewMode === 'compare') {
+        sitesInView = getComparisonSiteData();
+    } else if (state.selectedSite === 'all') {
+        sitesInView = state.data;
+    } else {
+        sitesInView = state.data.filter(
+            site => site.name === state.selectedSite
+        );
+    }
+
+    return sitesInView.flatMap(
+        site => site.hourly || []
+    );
 }
 
 // =====================================================================
@@ -1857,21 +1901,6 @@ function updateDashboard() {
     updateContractButton();
     const isAll = state.selectedSite === 'all';
     
-    // Toggle header button visibility and label based on Comparison mode
-    const headerBtn = document.getElementById('toggleComparisonGraphsBtnHeader');
-    if (headerBtn) {
-        if (isAll) {
-            headerBtn.style.display = 'inline-flex';
-            if (state.hideGraphsOnComparison) {
-                headerBtn.innerHTML = '<i data-lucide="eye"></i> Show Graphs';
-            } else {
-                headerBtn.innerHTML = '<i data-lucide="eye-off"></i> Hide Graphs';
-            }
-        } else {
-            headerBtn.style.display = 'none';
-        }
-    }
-
     const filteredData = isAll 
         ? state.data 
         : state.data.filter(s => s.name === state.selectedSite);
@@ -1885,7 +1914,9 @@ function updateDashboard() {
         if (container) container.style.display = 'none';
     }
 
-    renderChart(filteredData);
+    if (!isAll) {
+        renderChart(filteredData);
+    }
     renderTable();
 
     // Highlight date fields if custom range is active
@@ -1900,31 +1931,27 @@ function updateDashboard() {
         dEnd.style.borderColor = hasEnd ? 'var(--primary)' : 'var(--border)';
     }
 
-    // Technical Explorer Management
-    populateDataExplorer();
+    // The site explorer is site-only. Compare mode has its own explorer renderer.
+    if (!isAll) {
+        populateDataExplorer();
+    }
 
     // Update button highlighting
     document.querySelectorAll('.time-range-btn').forEach(btn => btn.classList.remove('active'));
     const activeBtn = document.getElementById(`timeBtn-${state.timeRange}`);
     if (activeBtn) activeBtn.classList.add('active');
 
-    // Show/Hide operational section for sites with hourly data (CGH and The Christie, or comparison)
+    // Operational graphs are site-only. Compare mode uses its own selected-site charts.
     const isCGH = state.selectedSite === 'Cheltenham General Hospital';
     const isChristie = state.selectedSite === 'The Christie';
-    const showOperational = isCGH || isChristie || isAll;
+    const showOperational = !isAll && (isCGH || isChristie);
     document.getElementById('operationalSection').style.display = showOperational ? 'block' : 'none';
     if (showOperational) {
-        // Dynamically update the section title
         const titleEl = document.getElementById('operationalSectionTitle');
         if (titleEl) {
-            if (isAll) {
-                titleEl.textContent = 'Operational Detailed Analysis Comparison (All Sites)';
-                renderOperationalComparisonCharts();
-            } else {
-                titleEl.textContent = `Operational Detailed Analysis (${isCGH ? 'CGH' : 'The Christie'})`;
-                renderOperationalCharts(filteredData[0]);
-            }
+            titleEl.textContent = `Operational Detailed Analysis (${isCGH ? 'CGH' : 'The Christie'})`;
         }
+        renderOperationalCharts(filteredData[0]);
     }
 
     // Show Excel Dashboard section for any site with imported dashboard data, or comparison
@@ -1947,7 +1974,7 @@ function updateDashboard() {
     
     const currentTitleEl = document.getElementById('currentSiteTitle');
     if (state.selectedSite === 'all') {
-        currentTitleEl.textContent = 'Comparison Across All Sites';
+        currentTitleEl.textContent = 'Dashboard Home';
     } else {
         const currentSiteObj = state.data.find(s => s.name === state.selectedSite);
         if (currentSiteObj && currentSiteObj.isMock) {
@@ -1962,17 +1989,10 @@ function updateDashboard() {
     
     renderRawDataTable();
 
-    // Apply global graph hiding visibility on the Comparison page
-    if (isAll && state.hideGraphsOnComparison) {
-        document.getElementById('graphSection').style.display = 'none';
-        document.getElementById('operationalSection').style.display = 'none';
-        document.getElementById('explorerSection').style.display = 'none';
-    } else {
-        document.getElementById('graphSection').style.display = 'block';
-        if (isAll) {
-            document.getElementById('operationalSection').style.display = 'block';
-        }
-    }
+    // These DOM sections belong to individual-site mode only.
+    // All Sites/Home does not call their renderers; Compare Sites has separate renderers.
+    document.getElementById('graphSection').style.display = isAll ? 'none' : 'block';
+    document.getElementById('explorerSection').style.display = isAll ? 'none' : 'block';
 
     if (window.lucide) lucide.createIcons();
     
@@ -2425,7 +2445,7 @@ function renderCefTracker() {
 }
 
 function toggleComparisonGraphs() {
-    state.hideGraphsOnComparison = !state.hideGraphsOnComparison;
+    
     saveState();
     updateDashboard();
 }
@@ -3388,42 +3408,6 @@ function get24HourAxis() {
     return axis;
 }
 
-// All Sites view for the Consumption Trends chart:
-// true  = stacked (portfolio total, each site's share)
-// false = separate lines (compare sites against each other)
-function toggleTrendStack() {
-    state.stackTrends = !state.stackTrends;
-    // Only this chart uses the setting, so only redraw this chart.
-    // The button only shows in All Sites mode, so every site is in view.
-    renderChart(state.data);
-}
-
-// Adds the view toggle button next to the Consumption Trends title (All Sites only)
-function renderTrendStackToggle(isAll) {
-    const canvas = document.getElementById('mainChart');
-    if (!canvas || !canvas.parentElement) return;
-
-    let btn = document.getElementById('trendStackToggle');
-    if (!btn) {
-        btn = document.createElement('button');
-        btn.id = 'trendStackToggle';
-        btn.className = 'btn btn-outline';
-        btn.style.cssText = 'font-size: 0.7rem; padding: 0.2rem 0.6rem; margin-left: 0.75rem; vertical-align: middle; text-transform: none; letter-spacing: normal;';
-        btn.addEventListener('click', toggleTrendStack);
-
-        // Find the chart's title by its text and put the button next to it
-        const title = [...document.querySelectorAll('h1, h2, h3, h4')]
-            .find(h => h.textContent.includes('Consumption Trends'));
-        if (title) title.appendChild(btn);
-        else canvas.parentElement.insertAdjacentElement('beforebegin', btn);
-    }
-
-    btn.style.display = isAll ? 'inline-flex' : 'none';
-    btn.textContent = state.stackTrends
-        ? 'Switch to: Compare Sites'
-        : 'Switch to: Portfolio Total';
-}
-
 function renderChart(filteredData) {
     if (typeof Chart === 'undefined') {
         console.error(
@@ -3462,14 +3446,12 @@ function renderChart(filteredData) {
 
     let labels = [];
     let datasets = [];
-    const isAll = state.selectedSite === 'all';
+    
 
-        renderTrendStackToggle(isAll);
+        
 
     // Stacked = filled bands; Compare = plain lines
-    const stackStyle = color => state.stackTrends
-        ? { borderColor: color, backgroundColor: color, fill: true, borderWidth: 0 }
-        : { borderColor: color, backgroundColor: 'transparent', fill: false, borderWidth: 2 };
+    
 
         if (state.timeRange === '24h') {
         const axis = get24HourAxis();
@@ -3484,34 +3466,7 @@ function renderChart(filteredData) {
             return byTime;
         };
 
-        if (isAll) {
-            // All Sites: one line per site (gas + electricity per half-hour).
-            // Previously only filteredData[0] (Cheltenham) was plotted.
-            const colors = [
-                '#6366f1', '#f43f5e', '#10b981', '#f59e0b', '#8b5cf6',
-                '#06b6d4', '#eab308', '#d946ef', '#ff7a00', '#14b8a6',
-                '#ec4899', '#22c55e', '#3b82f6', '#f97316', '#a855f7',
-                '#0ea5e9', '#84cc16', '#f472b6', '#fbbf24', '#4facfe'
-            ];
-
-            datasets = filteredData.map((site, i) => {
-                const byTime = indexByTime(site);
-                const siteIndex = state.data.findIndex(s => s.name === site.name);
-                const color = colors[(siteIndex !== -1 ? siteIndex : i) % colors.length];
-
-                return {
-                    label: site.name,
-                    data: axis.map(p => {
-                        const h = byTime[p.key];
-                        return h ? (h.actualGas || 0) + (h.actualElec || 0) : null;
-                    }),
-                    ...stackStyle(color),
-                    tension: 0.3,
-                    pointRadius: 0,
-                    spanGaps: false
-                };
-            });
-        } else {
+        
             // Single site: gas and electricity as separate lines
             const byTime = indexByTime(filteredData[0]);
 
@@ -3535,7 +3490,7 @@ function renderChart(filteredData) {
                     spanGaps: false
                 }
             ];
-        }
+        
     } else {
         // Daily Aggregate mode
         const dateMap = {};
@@ -3574,25 +3529,7 @@ function renderChart(filteredData) {
 
         labels = getDateAxis(Object.keys(dateMap));
 
-        if (isAll) {
-            // In All Sites mode, show contribution of each site
-            datasets = filteredData.map((site, i) => {
-                const colors = [
-                    '#6366f1', '#f43f5e', '#10b981', '#f59e0b', '#8b5cf6', 
-                    '#06b6d4', '#eab308', '#d946ef', '#ff7a00', '#14b8a6', 
-                    '#ec4899', '#22c55e', '#3b82f6', '#f97316', '#a855f7', 
-                    '#0ea5e9', '#84cc16', '#f472b6', '#fbbf24', '#4facfe'
-                ];
-                const siteIndex = state.data.findIndex(s => s.name === site.name);
-                const color = colors[siteIndex !== -1 ? siteIndex % colors.length : i % colors.length];
-                return {
-                    label: site.name,
-                    data: labels.map(l => (l in siteSeries[site.name]) ? siteSeries[site.name][l] : null),
-                    ...stackStyle(color),
-                    pointRadius: 0
-                };
-            });
-        } else {
+        
             // In Single Site mode, show Gas vs Elec
             const site = filteredData[0];
             const gasMap = {}, elecMap = {}, expMap = {};
@@ -3653,7 +3590,7 @@ function renderChart(filteredData) {
             if (!isSyntheticSite(site.name)) {
                 datasets = datasets.filter(d => d.label !== 'Expected Consumption');
             }
-        }
+        
     }
     // Daily ranges: show dates as DD/MM (24h labels are already times)
     if (state.timeRange !== '24h') {
@@ -3685,7 +3622,7 @@ function renderChart(filteredData) {
             },
             scales: {
                 y: {
-                    stacked: isAll && state.stackTrends,
+                    stacked: false,
                     beginAtZero: true,
                     grid: { color: 'rgba(255, 255, 255, 0.05)' },
                     ticks: { color: '#94a3b8' }
@@ -3928,200 +3865,7 @@ function renderOperationalCharts(site) {
     registerChart('lthwChart', lthwChart, 'LTHW Utilisation (MWh)');
 }
 
-function renderOperationalComparisonCharts() {
-    if (typeof Chart === 'undefined') return;
 
-    const sitesWithTelemetry = state.data.filter(site =>
-        getFilteredRows(site.hourly || []).length > 0
-    );
-
-    if (sitesWithTelemetry.length === 0) {
-            renderNoDataCharts(
-            [
-                'heatChart',
-                'availabilityChart',
-                'elecGenChart',
-                'lthwChart'
-            ],
-            null
-        );
-
-        return;
-    }
-
-    // One set of buckets per site: siteDataGrouped[siteName][bucket]
-    const siteDataGrouped = {};
-    state.data.forEach(site => {
-        siteDataGrouped[site.name] = groupOperationalBuckets(site);
-    });
-
-    // Readings exist somewhere, but if no site had a complete enough day...
-    const anyBuckets = Object.values(siteDataGrouped)
-        .some(siteBuckets => Object.keys(siteBuckets).length > 0);
-    if (!anyBuckets) {
-        renderNoDataCharts(['heatChart', 'availabilityChart', 'elecGenChart', 'lthwChart'], null);
-        return;
-    }
-
-    let dateKeys;
-    let labels;
-    if (state.timeRange === '24h') {
-        const axis = get24HourAxis();
-        dateKeys = axis.map(p => p.key);
-        labels = axis.map(p => p.label);
-    } else {
-        dateKeys = getDateAxis([]);
-        labels = dateKeys.map(formatBucketLabel);
-    }
-
-    const rangeText = state.timeRange === '24h' ? 'Half-Hourly' : 'Daily';
-    const labelAvail = document.getElementById('label-availabilityChart');
-    if (labelAvail) labelAvail.textContent = `${rangeText} CHP Availability (Hours)`;
-    const labelElec = document.getElementById('label-elecGenChart');
-    if (labelElec) labelElec.textContent = `${rangeText} CHP Generated Electricity (MWh)`;
-    const labelLthw = document.getElementById('label-lthwChart');
-    if (labelLthw) labelLthw.textContent = `${rangeText} CHP LTHW Utilisation (MWh)`;
-
-        // Same palette as Consumption Trends, so each site keeps its colour
-    const getSiteColor = (index) => {
-        const colors = [
-            '#6366f1', '#f43f5e', '#10b981', '#f59e0b', '#8b5cf6',
-            '#06b6d4', '#eab308', '#d946ef', '#ff7a00', '#14b8a6',
-            '#ec4899', '#22c55e', '#3b82f6', '#f97316', '#a855f7',
-            '#0ea5e9', '#84cc16', '#f472b6', '#fbbf24', '#4facfe'
-        ];
-        return colors[index % colors.length];
-    };
-
-    // Gather all merged arrays to determine bounds
-    const allHeats = [];
-    const allAvails = [];
-    const allElecs = [];
-    const allLthws = [];
-
-    const heatDatasets = state.data.map((site, index) => {
-        const siteColor = getSiteColor(index);
-        const dataPoints = dateKeys.map(d => {
-            const dayData = siteDataGrouped[site.name][d];
-            const val = dayData ? parseFloat((dayData.heat).toFixed(1)) : null;
-            if (val !== null) allHeats.push(val);
-            return val;
-        });
-        return {
-            label: site.name,
-            data: dataPoints,
-            borderColor: siteColor,
-            backgroundColor: siteColor,
-            fill: false,
-            tension: 0.3,
-            pointRadius: (state.timeRange === '24h' || dateKeys.length <= 20) ? 3 : 0
-        };
-    });
-
-    const availDatasets = state.data.map((site, index) => {
-        const siteColor = getSiteColor(index);
-        const dataPoints = dateKeys.map(d => {
-            const dayData = siteDataGrouped[site.name][d];
-            const val = dayData ? parseFloat((dayData.count * 0.5).toFixed(1)) : null;
-            if (val !== null) allAvails.push(val);
-            return val;
-        });
-        return {
-            label: site.name,
-            data: dataPoints,
-            borderColor: siteColor,
-            backgroundColor: siteColor,
-            fill: false,
-            tension: 0.3,
-            pointRadius: (state.timeRange === '24h' || dateKeys.length <= 20) ? 3 : 0
-        };
-    });
-    // Add Availability Target
-    const forecastAvail = dateKeys.map(() => state.timeRange === '24h' ? 0.5 : 24);
-    availDatasets.push({
-        label: 'Target',
-        data: forecastAvail,
-        borderColor: '#f8fafc',
-        borderDash: [4, 4],
-        pointRadius: 0,
-        fill: false,
-        tension: 0
-    });
-
-    const elecDatasets = state.data.map((site, index) => {
-        const siteColor = getSiteColor(index);
-        const dataPoints = dateKeys.map(d => {
-            const dayData = siteDataGrouped[site.name][d];
-            const val = dayData ? parseFloat((dayData.elec).toFixed(3)) : null;
-            if (val !== null) allElecs.push(val);
-            return val;
-        });
-        return {
-            label: site.name,
-            data: dataPoints,
-            borderColor: siteColor,
-            backgroundColor: siteColor,
-            fill: false,
-            tension: 0.3,
-            pointRadius: (state.timeRange === '24h' || dateKeys.length <= 20) ? 3 : 0
-        };
-    });
-
-    const lthwDatasets = state.data.map((site, index) => {
-        const siteColor = getSiteColor(index);
-        const dataPoints = dateKeys.map(d => {
-            const dayData = siteDataGrouped[site.name][d];
-            const val = dayData ? parseFloat((dayData.gas * 0.9).toFixed(3)) : null;
-            if (val !== null) allLthws.push(val);
-            return val;
-        });
-        return {
-            label: site.name,
-            data: dataPoints,
-            borderColor: siteColor,
-            backgroundColor: siteColor,
-            fill: false,
-            tension: 0.3,
-            pointRadius: (state.timeRange === '24h' || dateKeys.length <= 20) ? 3 : 0
-        };
-    });
-
-    // 1. Heat Demand Comparison
-    if (heatChart) heatChart.destroy();
-    heatChart = new Chart(document.getElementById('heatChart'), {
-        type: 'line',
-        data: { labels, datasets: heatDatasets },
-        options: chartOpts('kWh', allHeats)
-    });
-    registerChart('heatChart', heatChart, 'Heat Demand Analysis (kWh)');
-
-    // 2. Availability Comparison
-    if (availabilityChart) availabilityChart.destroy();
-    availabilityChart = new Chart(document.getElementById('availabilityChart'), {
-        type: 'line',
-        data: { labels, datasets: availDatasets },
-        options: chartOpts('Hours', allAvails, forecastAvail)
-    });
-    registerChart('availabilityChart', availabilityChart, 'CHP Availability (Hours)');
-
-    // 3. Electricity Generation Comparison
-    if (elecGenChart) elecGenChart.destroy();
-    elecGenChart = new Chart(document.getElementById('elecGenChart'), {
-        type: 'line',
-        data: { labels, datasets: elecDatasets },
-        options: chartOpts('MWh', allElecs)
-    });
-    registerChart('elecGenChart', elecGenChart, 'CHP Generated Electricity (MWh)');
-
-    // 4. LTHW Utilisation Comparison
-    if (lthwChart) lthwChart.destroy();
-    lthwChart = new Chart(document.getElementById('lthwChart'), {
-        type: 'line',
-        data: { labels, datasets: lthwDatasets },
-        options: chartOpts('MWh', allLthws)
-    });
-    registerChart('lthwChart', lthwChart, 'LTHW Utilisation (MWh)');
-}
 
 function handleSort(column) {
     if (state.sortCol === column) {
@@ -4323,12 +4067,2401 @@ function toggleHighPriorityFilter() {
 // --- Utilities ---
 function setTimeRange(range) {
     state.timeRange = range;
-    // Clear custom date inputs so the selected preset range takes effect
+
     const dStart = document.getElementById('dateStart');
     const dEnd = document.getElementById('dateEnd');
-    if (dStart) dStart.value = '';
-    if (dEnd) dEnd.value = '';
+
+    if (dStart) {
+        dStart.value = '';
+    }
+
+    if (dEnd) {
+        dEnd.value = '';
+    }
+
+    if (state.viewMode === 'compare') {
+        document
+            .querySelectorAll('.time-range-btn')
+            .forEach(button => {
+                button.classList.remove('active');
+            });
+
+        const activeButton =
+            document.getElementById(`timeBtn-${range}`);
+
+        if (activeButton) {
+            activeButton.classList.add('active');
+        }
+
+        renderCompareSitesPage();
+        saveState();
+        return;
+    }
+
     updateDashboard();
+}
+
+function openCompareSites() {
+    state.viewMode = 'compare';
+
+    // Start with the site currently selected in normal site mode.
+    if (
+        state.selectedSite &&
+        state.selectedSite !== 'all'
+    ) {
+        state.comparisonSites = [state.selectedSite];
+    } else if (state.comparisonSites.length === 0) {
+        state.comparisonSites = [DEFAULT_SITE];
+    }
+
+    showDashboardPage('compare');
+    renderCompareSitesPage();
+    saveState();
+
+    window.scrollTo({
+        top: 0,
+        behavior: 'smooth'
+    });
+}
+
+function getComparisonSiteData() {
+    return state.comparisonSites
+        .map(name => state.data.find(site => site.name === name))
+        .filter(Boolean);
+}
+
+const COMPARISON_SITE_COLORS = [
+    '#6366f1',
+    '#f43f5e',
+    '#10b981',
+    '#f59e0b',
+    '#8b5cf6',
+    '#06b6d4',
+    '#eab308',
+    '#d946ef',
+    '#ff7a00',
+    '#14b8a6',
+    '#ec4899',
+    '#22c55e',
+    '#3b82f6',
+    '#f97316',
+    '#a855f7',
+    '#0ea5e9',
+    '#84cc16',
+    '#f472b6',
+    '#fbbf24',
+    '#4facfe'
+];
+
+function getComparisonSiteColor(site, fallbackIndex = 0) {
+    const siteIndex = state.data.findIndex(
+        item => item.name === site.name
+    );
+
+    const colorIndex =
+        siteIndex >= 0
+            ? siteIndex
+            : fallbackIndex;
+
+    return COMPARISON_SITE_COLORS[
+        colorIndex % COMPARISON_SITE_COLORS.length
+    ];
+}
+
+function getComparisonKpiChartsHtml() {
+    const chartCard = (title, canvasId) => `
+        <div
+            class="card"
+            style="
+                min-width: 0;
+                max-width: 100%;
+                overflow: hidden;
+                padding: 1rem;
+            "
+        >
+            <p class="metric-label">
+                ${title}
+            </p>
+
+            <div
+                style="
+                    width: 100%;
+                    min-width: 0;
+                    height: 320px;
+                    position: relative;
+                "
+            >
+                <canvas id="${canvasId}"></canvas>
+            </div>
+        </div>
+    `;
+
+    return `
+        <div
+            id="comparisonKpiChartsSection"
+            style="
+                width: 100%;
+                max-width: 100%;
+                min-width: 0;
+                box-sizing: border-box;
+                margin-top: 1.5rem;
+                background: rgba(15, 23, 42, 0.3);
+                border: 1px solid var(--border);
+                border-radius: 0.75rem;
+                padding: 1.5rem;
+            "
+        >
+            <h2
+                class="section-title"
+                style="margin-bottom: 0.25rem;"
+            >
+                Detailed KPI Comparison
+            </h2>
+
+            <p
+                class="text-muted"
+                style="
+                    font-size: 0.85rem;
+                    margin-bottom: 1.25rem;
+                "
+            >
+                Detailed electrical, thermal and operational profiles for the selected sites.
+            </p>
+
+            <div
+                style="
+                    display: grid;
+                    width: 100%;
+                    min-width: 0;
+                    grid-template-columns:
+                        repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+                    gap: 1.5rem;
+                "
+            >
+                ${chartCard(
+                    'Electrical Profile Comparison (kWh)',
+                    'comparisonElectricalProfileChart'
+                )}
+
+                ${chartCard(
+                    'Thermal Profile Comparison (kWh)',
+                    'comparisonThermalProfileChart'
+                )}
+
+                ${chartCard(
+                    'Detailed Steam Output Comparison (kWh)',
+                    'comparisonSteamOutputChart'
+                )}
+
+                ${chartCard(
+                    'LTHW Generated and Utilised Comparison (kWh)',
+                    'comparisonLthwProfileChart'
+                )}
+
+                ${chartCard(
+                    'Temperature Profile Comparison (°C)',
+                    'comparisonTemperatureChart'
+                )}
+
+                ${chartCard(
+                    '% MCR and Steam Pressure Comparison',
+                    'comparisonMcrPressureChart'
+                )}
+            </div>
+        </div>
+    `;
+}
+
+function addComparisonExplorerChart() {
+    const id = 'exp_' + Date.now();
+
+    state.explorerConfigs.push({
+        id,
+        colName: 'Actual Gas',
+        type: 'line'
+    });
+
+    renderCompareSitesPage();
+    saveState();
+}
+
+function removeComparisonExplorerChart(id) {
+    state.explorerConfigs = state.explorerConfigs.filter(
+        config => config.id !== id
+    );
+
+    const chart = comparisonExplorerCharts[id];
+
+    if (chart) {
+        chart.destroy();
+        delete comparisonExplorerCharts[id];
+    }
+
+    renderCompareSitesPage();
+    saveState();
+}
+
+function updateComparisonExplorerConfig(id, key, value) {
+    const config = state.explorerConfigs.find(
+        item => item.id === id
+    );
+
+    if (!config) {
+        return;
+    }
+
+    config[key] = value;
+    renderComparisonExplorerChart(id);
+    saveState();
+}
+
+function getComparisonExplorerHtml() {
+    const configs = state.explorerConfigs || [];
+
+    const graphCards = configs.map(config => {
+        const metrics = [
+            'Actual Gas',
+            'Actual Electricity',
+            'Heat Demand'
+        ];
+
+        const metricOptions = metrics.map(metric => `
+            <option
+                value="${metric}"
+                ${config.colName === metric ? 'selected' : ''}
+            >
+                ${metric}
+            </option>
+        `).join('');
+
+        return `
+            <div
+                class="table-container"
+                style="
+                    padding: 1.5rem;
+                    position: relative;
+                    min-width: 0;
+                    min-height: 450px;
+                "
+            >
+                <div
+                    style="
+                        display: flex;
+                        justify-content: space-between;
+                        align-items: center;
+                        margin-bottom: 1rem;
+                        gap: 0.5rem;
+                    "
+                >
+                    <select
+                        class="select-site"
+                        style="
+                            flex: 1;
+                            margin: 0;
+                            height: 40px;
+                            padding: 0 2.5rem 0 0.75rem;
+                            line-height: 40px;
+                            box-sizing: border-box;
+                        "
+                        onchange="
+                            updateComparisonExplorerConfig(
+                                '${config.id}',
+                                'colName',
+                                this.value
+                            )
+                        "
+                    >
+                        ${metricOptions}
+                    </select>
+
+                    <select
+                        class="select-site"
+                        style="
+                            width: 100px;
+                            margin: 0;
+                            height: 40px;
+                            padding: 0 2.5rem 0 0.75rem;
+                            line-height: 40px;
+                            box-sizing: border-box;
+                        "
+                        onchange="
+                            updateComparisonExplorerConfig(
+                                '${config.id}',
+                                'type',
+                                this.value
+                            )
+                        "
+                    >
+                        <option
+                            value="line"
+                            ${config.type === 'line' ? 'selected' : ''}
+                        >
+                            Line
+                        </option>
+                        <option
+                            value="bar"
+                            ${config.type === 'bar' ? 'selected' : ''}
+                        >
+                            Bar
+                        </option>
+                    </select>
+
+                    <button
+                        type="button"
+                        class="btn"
+                        style="
+                            background: rgba(239, 68, 68, 0.1);
+                            color: #ef4444;
+                            width: 38px;
+                            height: 38px;
+                            padding: 0;
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            border: 1px solid rgba(239, 68, 68, 0.2);
+                        "
+                        onclick="
+                            removeComparisonExplorerChart(
+                                '${config.id}'
+                            )
+                        "
+                        title="Remove graph"
+                    >
+                        <i
+                            data-lucide="trash-2"
+                            style="width: 16px;"
+                        ></i>
+                    </button>
+                </div>
+
+                <div
+                    style="
+                        width: 100%;
+                        min-width: 0;
+                        height: 350px;
+                        position: relative;
+                    "
+                >
+                    <canvas
+                        id="comparisonExplorerChart_${config.id}"
+                    ></canvas>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    return `
+        <div
+            id="comparisonExplorerSection"
+            style="
+                width: 100%;
+                max-width: 100%;
+                min-width: 0;
+                box-sizing: border-box;
+                margin-top: 1.5rem;
+                background: rgba(15, 23, 42, 0.3);
+                border: 1px solid var(--border);
+                border-radius: 0.75rem;
+                padding: 1.5rem;
+            "
+        >
+            <div
+                style="
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: center;
+                    gap: 1rem;
+                    flex-wrap: wrap;
+                    margin-bottom: 1.25rem;
+                "
+            >
+                <div>
+                    <h2
+                        class="section-title"
+                        style="margin-bottom: 0.25rem;"
+                    >
+                        Dynamic Data Explorer
+                    </h2>
+
+                    <p
+                        class="text-muted"
+                        style="font-size: 0.85rem;"
+                    >
+                        Use this tool to explore and compare shared metrics across multiple sites. 
+                        Data is shown half-hourly if 'Yesterday' is selected as the time range and is 
+                        aggregated into daily values for longer reporting periods.
+                    </p>
+                </div>
+
+                <button
+                    type="button"
+                    class="btn btn-primary"
+                    style="
+                        height: 40px;
+                        padding: 0 2.5rem 0 0.75rem;
+                        line-height: 40px;
+                        box-sizing: border-box;
+                        font-size: 0.9rem;
+                    "
+                    onclick="addComparisonExplorerChart()"
+                >
+                    <i
+                        data-lucide="plus"
+                        style="
+                            width: 16px;
+                            margin-right: 0.5rem;
+                            vertical-align: middle;
+                        "
+                    ></i>
+                    Add Graph
+                </button>
+            </div>
+
+            <div
+                id="comparisonExplorerChartsContainer"
+                style="
+                    display: grid;
+                    grid-template-columns:
+                        repeat(auto-fill, minmax(min(100%, 600px), 1fr));
+                    gap: 1.5rem;
+                "
+            >
+                ${
+                    graphCards || `
+                        <div
+                            style="
+                                padding: 3rem;
+                                text-align: center;
+                                color: var(--text-muted);
+                                border: 1px dashed var(--border);
+                                border-radius: 0.75rem;
+                            "
+                        >
+                            No graphs added yet. Click Add Graph.
+                        </div>
+                    `
+                }
+            </div>
+        </div>
+    `;
+}
+
+function renderCompareSitesPage() {
+    const container = document.getElementById('compareSitesPage');
+
+    if (!container) {
+        return;
+    }
+
+    const selectedSites = state.comparisonSites
+        .map(name => state.data.find(site => site.name === name))
+        .filter(Boolean);
+
+    const selectedChips = selectedSites.map(site => `
+        <div
+            style="
+                display: inline-flex;
+                align-items: center;
+                gap: 0.5rem;
+                padding: 0.55rem 0.8rem;
+                border-radius: 999px;
+                background: rgba(129, 140, 248, 0.12);
+                border: 1px solid rgba(129, 140, 248, 0.35);
+                color: white;
+                font-size: 0.85rem;
+            "
+        >
+            <span>${site.name}</span>
+
+            <button
+                type="button"
+                onclick="removeComparisonSite('${site.name.replace(/'/g, "\\'")}')"
+                style="
+                    border: none;
+                    background: transparent;
+                    color: var(--text-muted);
+                    cursor: pointer;
+                    font-size: 1rem;
+                    line-height: 1;
+                    padding: 0;
+                "
+                title="Remove ${site.name}"
+            >
+                &times;
+            </button>
+        </div>
+    `).join('');
+
+    const availableSites = [...sites]
+        .filter(name => !state.comparisonSites.includes(name))
+        .sort(compareSiteNames);
+
+    const siteOptions = availableSites.map(name => `
+        <option value="${name.replace(/"/g, '&quot;')}">
+            ${name}
+        </option>
+    `).join('');
+
+    container.innerHTML = `
+        <section
+            style="
+                width: 100%;
+                max-width: 100%;
+                min-width: 0;
+                box-sizing: border-box;
+                overflow: hidden;
+                background: rgba(30, 41, 59, 0.4);
+                border: 1px solid var(--border);
+                border-radius: 1rem;
+                padding: 2rem;
+                margin-bottom: 2rem;
+            "
+        >
+            <div
+                style="
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: flex-start;
+                    gap: 1rem;
+                    flex-wrap: wrap;
+                    margin-bottom: 1.5rem;
+                "
+            >
+                <div>
+                    <h1 class="section-title" style="margin-bottom: 0.35rem;">
+                        Compare Sites
+                    </h1>
+
+                    <p class="text-muted" style="font-size: 0.9rem;">
+                        Add the specific sites you want to compare.
+                    </p>
+                </div>
+
+                <button
+                    type="button"
+                    class="btn btn-outline"
+                    onclick="exitComparisonMode()"
+                >
+                    Back to Site Dashboard
+                </button>
+            </div>
+
+            <p class="metric-label" style="margin-bottom: 0.75rem;">
+                SELECTED SITES
+            </p>
+
+            <div
+                id="comparisonSiteChips"
+                style="
+                    display: flex;
+                    flex-wrap: wrap;
+                    align-items: center;
+                    gap: 0.75rem;
+                    margin-bottom: 1.25rem;
+                "
+            >
+                ${selectedChips}
+
+                <div style="display: inline-flex; gap: 0.5rem;">
+                    <select
+                        id="comparisonSiteSelect"
+                        class="select-site"
+                        style="
+                            margin: 0;
+                            min-width: 260px;
+                            height: 40px;
+                        "
+                    >
+                        <option value="">Choose another site</option>
+                        ${siteOptions}
+                    </select>
+
+                    <button
+                        type="button"
+                        class="btn btn-primary"
+                        onclick="addSelectedComparisonSite()"
+                    >
+                        Add Site
+                    </button>
+                </div>
+            </div>
+
+            ${
+                selectedSites.length < 2
+                    ? `
+                        <div
+                            style="
+                                padding: 1.25rem;
+                                border: 1px dashed var(--border);
+                                border-radius: 0.75rem;
+                                color: var(--text-muted);
+                                text-align: center;
+                            "
+                        >
+                            Add at least one more site to begin comparison.
+                        </div>
+                    `
+                    : `
+                        <div
+                            id="comparisonChartsArea"
+                            style="
+                                width: 100%;
+                                max-width: 100%;
+                                min-width: 0;
+                                box-sizing: border-box;
+                                overflow: hidden;
+                                margin-top: 1.5rem;
+                                background: rgba(15, 23, 42, 0.3);
+                                border: 1px solid var(--border);
+                                border-radius: 0.75rem;
+                                padding: 1.5rem;
+                            "
+                        >
+                            <h2
+                                class="section-title"
+                                style="margin-bottom: 0.25rem;"
+                            >
+                                Consumption Trends
+                            </h2>
+
+                            <p
+                                class="text-muted"
+                                style="font-size: 0.85rem; margin-bottom: 1.25rem;"
+                            >
+                                Total gas and electricity consumption for each selected site.
+                            </p>
+
+                            <div
+                                style="
+                                    width: 100%;
+                                    max-width: 100%;
+                                    min-width: 0;
+                                    height: 420px;
+                                    position: relative;
+                                    overflow: hidden;
+                                "
+                            >
+                                <canvas
+                                    id="comparisonConsumptionChart"
+                                    style="
+                                        display: block;
+                                        width: 100% !important;
+                                        max-width: 100% !important;
+                                        height: 100% !important;
+                                    "
+                                ></canvas>
+                            </div>
+                        </div>
+
+                         ${getComparisonKpiChartsHtml()}
+                         ${getComparisonExplorerHtml()}
+
+                            <div
+                                style="
+                                    margin-top: 1.5rem;
+                                    background: rgba(15, 23, 42, 0.3);
+                                    border: 1px solid var(--border);
+                                    border-radius: 0.75rem;
+                                    padding: 1.5rem;
+                                "
+                            >
+                                <h2
+                                    class="section-title"
+                                    style="margin-bottom: 0.25rem;"
+                                >
+                                    Operational Detailed Analysis
+                                </h2>
+
+                                <p
+                                    class="text-muted"
+                                    style="font-size: 0.85rem;
+                                    margin-bottom: 1.25rem;"
+                                >
+                                    Operational metrics for the selected comparison sites.
+                                </p>
+
+                                <div
+                                    style="
+                                        display: grid;
+                                        grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+                                        gap: 1.5rem;
+                                    "
+                                >
+                                    <div
+                                        class="card"
+                                        style="
+                                            min-width: 0;
+                                            max-width: 100%;
+                                            overflow: hidden;
+                                        "
+                                    >
+                                        <p class="metric-label">
+                                            Heat Demand Analysis (kWh)
+                                        </p>
+
+                                        <div
+                                            style="
+                                                width: 100%;
+                                                min-width: 0;
+                                                height: 300px;
+                                                position: relative;
+                                                overflow: hidden;
+                                            "
+                                        >
+                                            <canvas id="comparisonHeatChart"></canvas>
+                                        </div>
+                                    </div>
+
+                                    <div
+                                        class="card"
+                                        style="
+                                            min-width: 0;
+                                            max-width: 100%;
+                                            overflow: hidden;
+                                        "
+                                    >
+                                        <p
+                                            id="comparisonLabelAvailability"
+                                            class="metric-label"
+                                        >
+                                            CHP Availability (Hours)
+                                        </p>
+
+                                        <div
+                                            style="
+                                                width: 100%;
+                                                min-width: 0;
+                                                height: 300px;
+                                                position: relative;
+                                                overflow: hidden;
+                                            "
+                                        >
+                                            <canvas id="comparisonAvailabilityChart"></canvas>
+                                        </div>
+                                    </div>
+
+                                    <div
+                                        class="card"
+                                        style="
+                                            min-width: 0;
+                                            max-width: 100%;
+                                            overflow: hidden;
+                                        "
+                                    >
+                                        <p
+                                            id="comparisonLabelElectricity"
+                                            class="metric-label"
+                                        >
+                                            CHP Generated Electricity (MWh)
+                                        </p>
+
+                                        <div
+                                            style="
+                                                width: 100%;
+                                                min-width: 0;
+                                                height: 300px;
+                                                position: relative;
+                                                overflow: hidden;
+                                            "
+                                        >
+                                            <canvas id="comparisonElectricityChart"></canvas>
+                                        </div>
+                                    </div>
+
+                                    <div
+                                        class="card"
+                                        style="
+                                            min-width: 0;
+                                            max-width: 100%;
+                                            overflow: hidden;
+                                        "
+                                    >
+                                        <p
+                                            id="comparisonLabelLthw"
+                                            class="metric-label"
+                                        >
+                                            CHP LTHW Utilisation (MWh)
+                                        </p>
+
+                                        <div
+                                            style="
+                                                width: 100%;
+                                                min-width: 0;
+                                                height: 300px;
+                                                position: relative;
+                                                overflow: hidden;
+                                            "
+                                        >
+                                            <canvas id="comparisonLthwChart"></canvas>
+                                        </div>
+                                    </div>
+                                </div>
+                        </div>
+                        
+                    `
+            }
+        </section>
+    `;
+
+    const currentTitleEl = document.getElementById('currentSiteTitle');
+
+    if (currentTitleEl) {
+        currentTitleEl.textContent = 'Site Comparison';
+    }
+
+    const subtitle = document.getElementById('dateRangeSubtitle');
+
+    if (subtitle) {
+        subtitle.textContent =
+            selectedSites.length < 2
+                ? 'Select at least two sites'
+                : `Comparing ${selectedSites.length} selected sites`;
+    }
+
+    if (selectedSites.length >= 2) {
+        renderComparisonConsumptionChart();
+        renderSelectedKpiComparisonCharts();
+        renderComparisonDataExplorer();
+        renderSelectedOperationalComparisonCharts();
+    }
+
+    if (window.lucide) {
+        lucide.createIcons();
+    }
+}
+
+function updateComparisonExplorerMetric(metric) {
+    state.comparisonExplorerMetric = metric;
+    renderComparisonDataExplorer();
+    saveState();
+}
+
+function updateComparisonExplorerType(type) {
+    state.comparisonExplorerType = type;
+    renderComparisonDataExplorer();
+    saveState();
+}
+
+function renderComparisonDataExplorer() {
+    if (!state.explorerConfigs) {
+        return;
+    }
+
+    state.explorerConfigs.forEach(config => {
+        renderComparisonExplorerChart(config.id);
+    });
+}
+
+function renderComparisonExplorerChart(id) {
+    if (typeof Chart === 'undefined') {
+        return;
+    }
+
+    const config = state.explorerConfigs.find(
+        item => item.id === id
+    );
+
+    if (!config) {
+        return;
+    }
+
+    const canvas = document.getElementById(
+        `comparisonExplorerChart_${id}`
+    );
+
+    if (!canvas) {
+        return;
+    }
+
+    const selectedSites = getComparisonSiteData();
+
+    if (selectedSites.length < 2) {
+        return;
+    }
+
+    if (comparisonExplorerCharts[id]) {
+        comparisonExplorerCharts[id].destroy();
+        delete comparisonExplorerCharts[id];
+    }
+
+    const metricFields = {
+        'Actual Gas': {
+            field: 'actualGas',
+            unit: 'MWh'
+        },
+        'Actual Electricity': {
+            field: 'actualElec',
+            unit: 'MWh'
+        },
+        'Heat Demand': {
+            field: 'heatDemand',
+            unit: 'kWh'
+        }
+    };
+
+    const selectedMetric =
+        metricFields[config.colName] ||
+        metricFields['Actual Gas'];
+
+    let axisKeys;
+    let labels;
+
+    if (state.timeRange === '24h') {
+        const axis = get24HourAxis();
+
+        axisKeys = axis.map(point => point.key);
+        labels = axis.map(point => point.label);
+    } else {
+        axisKeys = getDateAxis([]);
+        labels = axisKeys.map(formatBucketLabel);
+    }
+
+    const datasets = selectedSites.map((site, index) => {
+        const color = getComparisonSiteColor(site, index);
+        let data;
+
+        if (state.timeRange === '24h') {
+            const readingsByTime = {};
+
+            getFilteredRows(site.hourly || []).forEach(row => {
+                const key =
+                    `${row.date} ${row.time || '00:00'}`;
+
+                readingsByTime[key] = row;
+            });
+
+            data = axisKeys.map(key => {
+                const row = readingsByTime[key];
+
+                if (!row) {
+                    return null;
+                }
+
+                const value = row[selectedMetric.field];
+
+                return Number.isFinite(value)
+                    ? value
+                    : null;
+            });
+        } else {
+            const rowsByDate = {};
+
+            getFilteredRows(site.hourly || []).forEach(row => {
+                if (!rowsByDate[row.date]) {
+                    rowsByDate[row.date] = [];
+                }
+
+                rowsByDate[row.date].push(row);
+            });
+
+            data = axisKeys.map(date => {
+                const rows = rowsByDate[date];
+
+                if (!hasEnoughDailyReadings(rows)) {
+                    return null;
+                }
+
+                const values = rows
+                    .map(row => row[selectedMetric.field])
+                    .filter(value => Number.isFinite(value));
+
+                if (values.length === 0) {
+                    return null;
+                }
+
+                return values.reduce(
+                    (total, value) => total + value,
+                    0
+                );
+            });
+        }
+
+        return {
+            label: site.name,
+            data,
+            borderColor: color,
+            backgroundColor:
+                config.type === 'bar'
+                    ? `${color}bb`
+                    : `${color}22`,
+            borderWidth: 2,
+            fill: false,
+            tension: 0.3,
+            pointRadius:
+                state.timeRange === '24h' ? 2 : 0,
+            spanGaps: false
+        };
+    });
+
+    comparisonExplorerCharts[id] = new Chart(
+        canvas.getContext('2d'),
+        {
+            type: config.type,
+            data: {
+                labels,
+                datasets
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: {
+                    mode: 'index',
+                    intersect: false
+                },
+                plugins: {
+                    legend: {
+                        position: 'top',
+                        align: 'start',
+                        labels: {
+                            color: '#94a3b8',
+                            boxWidth: 12,
+                            boxHeight: 12,
+                            padding: 14,
+                            font: {
+                                family: 'Outfit',
+                                size: 11
+                            }
+                        }
+                    },
+                    tooltip: {
+                        backgroundColor:
+                            'rgba(15, 23, 42, 0.95)',
+                        titleColor: '#94a3b8',
+                        bodyColor: '#f8fafc',
+                        callbacks: {
+                            label(context) {
+                                if (context.parsed.y === null) {
+                                    return (
+                                        `${context.dataset.label}: ` +
+                                        'No data'
+                                    );
+                                }
+
+                                return (
+                                    `${context.dataset.label}: ` +
+                                    `${context.parsed.y.toFixed(2)} ` +
+                                    selectedMetric.unit
+                                );
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        ticks: {
+                            color: '#94a3b8',
+                            autoSkip:
+                                state.timeRange !== 'month',
+                            maxTicksLimit:
+                                state.timeRange === 'month'
+                                    ? 30
+                                    : 20,
+                            maxRotation:
+                                state.timeRange === 'month'
+                                    ? 45
+                                    : 0,
+                            minRotation:
+                                state.timeRange === 'month'
+                                    ? 45
+                                    : 0
+                        },
+                        grid: {
+                            display: false
+                        }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        ticks: {
+                            color: '#94a3b8'
+                        },
+                        grid: {
+                            color: 'rgba(255,255,255,0.05)'
+                        },
+                        title: {
+                            display: true,
+                            text:
+                                `${config.colName} ` +
+                                `(${selectedMetric.unit})`,
+                            color: '#64748b'
+                        }
+                    }
+                }
+            }
+        }
+    );
+}
+
+function renderComparisonConsumptionChart() {
+    if (typeof Chart === 'undefined') {
+        return;
+    }
+
+    const canvas =
+        document.getElementById('comparisonConsumptionChart');
+
+    if (!canvas) {
+        return;
+    }
+
+    const selectedSites = getComparisonSiteData();
+
+    if (selectedSites.length < 2) {
+        return;
+    }
+
+    if (comparisonConsumptionChart) {
+        comparisonConsumptionChart.destroy();
+        comparisonConsumptionChart = null;
+    }
+
+    const colors = [
+        '#6366f1',
+        '#f43f5e',
+        '#10b981',
+        '#f59e0b',
+        '#8b5cf6',
+        '#06b6d4',
+        '#eab308',
+        '#d946ef',
+        '#ff7a00',
+        '#14b8a6',
+        '#ec4899',
+        '#22c55e',
+        '#3b82f6',
+        '#f97316',
+        '#a855f7',
+        '#0ea5e9',
+        '#84cc16',
+        '#f472b6',
+        '#fbbf24',
+        '#4facfe'
+    ];
+
+    let axisKeys = [];
+    let labels = [];
+
+    if (state.timeRange === '24h') {
+        const axis = get24HourAxis();
+
+        axisKeys = axis.map(point => point.key);
+        labels = axis.map(point => point.label);
+    } else {
+        axisKeys = getDateAxis([]);
+        labels = axisKeys.map(formatBucketLabel);
+    }
+
+    const datasets = selectedSites.map((site, index) => {
+        const siteIndex = state.data.findIndex(
+            item => item.name === site.name
+        );
+
+        const colorIndex =
+            siteIndex >= 0
+                ? siteIndex
+                : index;
+
+        const color =
+            colors[colorIndex % colors.length];
+
+        let data;
+
+        if (state.timeRange === '24h') {
+            const readingsByTime = {};
+
+            getFilteredRows(site.hourly || []).forEach(row => {
+                const key =
+                    `${row.date} ${row.time || '00:00'}`;
+
+                readingsByTime[key] = row;
+            });
+
+            data = axisKeys.map(key => {
+                const row = readingsByTime[key];
+
+                if (!row) {
+                    return null;
+                }
+
+                return (
+                    (row.actualGas || 0) +
+                    (row.actualElec || 0)
+                );
+            });
+        } else {
+            const rowsByDate = {};
+
+            getFilteredRows(site.hourly || []).forEach(row => {
+                if (!rowsByDate[row.date]) {
+                    rowsByDate[row.date] = [];
+                }
+
+                rowsByDate[row.date].push(row);
+            });
+
+            data = axisKeys.map(date => {
+                const rows = rowsByDate[date];
+
+                if (!hasEnoughDailyReadings(rows)) {
+                    return null;
+                }
+
+                return rows.reduce(
+                    (total, row) =>
+                        total +
+                        (row.actualGas || 0) +
+                        (row.actualElec || 0),
+                    0
+                );
+            });
+        }
+
+        return {
+            label: site.name,
+            data,
+            borderColor: color,
+            backgroundColor: `${color}22`,
+            borderWidth: 2,
+            fill: false,
+            tension: 0.3,
+            pointRadius:
+                state.timeRange === '24h' ? 2 : 0,
+            spanGaps: false
+        };
+    });
+
+    comparisonConsumptionChart = new Chart(
+        canvas.getContext('2d'),
+        {
+            type: 'line',
+
+            data: {
+                labels,
+                datasets
+            },
+
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+
+                interaction: {
+                    mode: 'index',
+                    intersect: false
+                },
+
+                plugins: {
+                    legend: {
+                        position: 'top',
+                        align: 'start',
+
+                        labels: {
+                            color: '#94a3b8',
+                            boxWidth: 12,
+                            boxHeight: 12,
+                            padding: 14,
+
+                            font: {
+                                family: 'Outfit',
+                                size: 11
+                            }
+                        }
+                    },
+
+                    tooltip: {
+                        backgroundColor:
+                            'rgba(15, 23, 42, 0.95)',
+
+                        titleColor: '#94a3b8',
+                        bodyColor: '#f8fafc',
+
+                        callbacks: {
+                            label(context) {
+                                if (context.parsed.y === null) {
+                                    return `${context.dataset.label}: No data`;
+                                }
+
+                                return (
+                                    `${context.dataset.label}: ` +
+                                    `${context.parsed.y.toFixed(3)} MWh`
+                                );
+                            }
+                        }
+                    }
+                },
+
+                scales: {
+                    x: {
+                        ticks: {
+                            color: '#94a3b8',
+                            autoSkip: true,
+                            maxTicksLimit:
+                                state.timeRange === 'month'
+                                    ? 30
+                                    : 20,
+                            maxRotation:
+                                state.timeRange === 'month'
+                                    ? 45
+                                    : 0,
+                            minRotation:
+                                state.timeRange === 'month'
+                                    ? 45
+                                    : 0
+                        },
+
+                        grid: {
+                            display: false
+                        }
+                    },
+
+                    y: {
+                        beginAtZero: true,
+
+                        title: {
+                            display: true,
+                            text: 'Total consumption (MWh)',
+                            color: '#64748b'
+                        },
+
+                        ticks: {
+                            color: '#94a3b8'
+                        },
+
+                        grid: {
+                            color:
+                                'rgba(255, 255, 255, 0.05)'
+                        }
+                    }
+                }
+            }
+        }
+    );
+}
+
+function renderSelectedKpiComparisonCharts() {
+    if (typeof Chart === 'undefined') {
+        return;
+    }
+
+    const selectedSites = getComparisonSiteData();
+
+    if (selectedSites.length < 2) {
+        return;
+    }
+
+    const oldCharts = [
+        comparisonElectricalProfileChart,
+        comparisonThermalProfileChart,
+        comparisonSteamOutputChart,
+        comparisonLthwProfileChart,
+        comparisonTemperatureChart,
+        comparisonMcrPressureChart
+    ];
+
+    oldCharts.forEach(chart => {
+        if (chart) {
+            chart.destroy();
+        }
+    });
+
+    comparisonElectricalProfileChart = null;
+    comparisonThermalProfileChart = null;
+    comparisonSteamOutputChart = null;
+    comparisonLthwProfileChart = null;
+    comparisonTemperatureChart = null;
+    comparisonMcrPressureChart = null;
+
+    let axisKeys;
+    let labels;
+
+    if (state.timeRange === '24h') {
+        const axis = get24HourAxis();
+
+        axisKeys = axis.map(point => point.key);
+        labels = axis.map(point => point.label);
+    } else {
+        axisKeys = getDateAxis([]);
+        labels = axisKeys.map(formatBucketLabel);
+    }
+
+    function buildSiteMetricSeries(site, field, aggregation = 'sum') {
+        const groups = {};
+
+        getFilteredRows(site.hourly || []).forEach(row => {
+            const key =
+                state.timeRange === '24h'
+                    ? `${row.date} ${row.time || '00:00'}`
+                    : row.date;
+
+            if (!groups[key]) {
+                groups[key] = [];
+            }
+
+            groups[key].push(row);
+        });
+
+        return axisKeys.map(key => {
+            const rows = groups[key];
+
+            if (!rows) {
+                return null;
+            }
+
+            if (
+                state.timeRange !== '24h' &&
+                !hasEnoughDailyReadings(rows)
+            ) {
+                return null;
+            }
+
+            const values = rows
+                .map(row => {
+                    if (!row.operationalMetrics) {
+                        return null;
+                    }
+
+                    const value =
+                        row.operationalMetrics[field];
+
+                    return Number.isFinite(value)
+                        ? value
+                        : null;
+                })
+                .filter(value => value !== null);
+
+            if (values.length === 0) {
+                return null;
+            }
+
+            if (aggregation === 'average') {
+                return values.reduce(
+                    (sum, value) => sum + value,
+                    0
+                ) / values.length;
+            }
+
+            return values.reduce(
+                (sum, value) => sum + value,
+                0
+            );
+        });
+    }
+
+    function siteDataset(
+        site,
+        index,
+        field,
+        labelSuffix,
+        options = {}
+    ) {
+        const color =
+            getComparisonSiteColor(site, index);
+
+        return {
+            label: `${site.name} ${labelSuffix}`,
+            data: buildSiteMetricSeries(
+                site,
+                field,
+                options.aggregation || 'sum'
+            ),
+            borderColor:
+                options.borderColor || color,
+            backgroundColor:
+                options.backgroundColor || `${color}18`,
+            borderDash:
+                options.borderDash || [],
+            borderWidth: 2,
+            fill: options.fill || false,
+            tension: 0.3,
+            pointRadius:
+                state.timeRange === '24h' ? 2 : 0,
+            spanGaps: false,
+            yAxisID: options.yAxisID || 'y'
+        };
+    }
+
+    const commonOptions = (unit, extraScales = {}) => ({
+        responsive: true,
+        maintainAspectRatio: false,
+
+        interaction: {
+            mode: 'index',
+            intersect: false
+        },
+
+        plugins: {
+            legend: {
+                position: 'top',
+                align: 'start',
+
+                labels: {
+                    color: '#94a3b8',
+                    boxWidth: 12,
+                    boxHeight: 12,
+                    padding: 12,
+
+                    font: {
+                        family: 'Outfit',
+                        size: 10
+                    }
+                }
+            },
+
+            tooltip: {
+                backgroundColor:
+                    'rgba(15, 23, 42, 0.95)',
+                titleColor: '#94a3b8',
+                bodyColor: '#f8fafc'
+            }
+        },
+
+        scales: {
+            x: {
+                ticks: {
+                    color: '#94a3b8',
+                    autoSkip: true,
+                    maxTicksLimit:
+                        state.timeRange === 'month'
+                            ? 30
+                            : 14,
+                    maxRotation:
+                        state.timeRange === 'month'
+                            ? 45
+                            : 0,
+                    minRotation:
+                        state.timeRange === 'month'
+                            ? 45
+                            : 0
+                },
+
+                grid: {
+                    color: 'rgba(255,255,255,0.03)'
+                }
+            },
+
+            y: {
+                beginAtZero: true,
+
+                ticks: {
+                    color: '#94a3b8'
+                },
+
+                grid: {
+                    color: 'rgba(255,255,255,0.05)'
+                },
+
+                title: {
+                    display: true,
+                    text: unit,
+                    color: '#64748b'
+                }
+            },
+
+            ...extraScales
+        }
+    });
+
+    /*
+     * 1. Electrical Profile
+     *
+     * Solid line = generation
+     * Dashed line = imported electricity
+     */
+    const electricalDatasets = [];
+
+    selectedSites.forEach((site, index) => {
+        electricalDatasets.push(
+            siteDataset(
+                site,
+                index,
+                'generationKWh',
+                'Generation'
+            )
+        );
+
+        electricalDatasets.push(
+            siteDataset(
+                site,
+                index,
+                'importKWh',
+                'Import',
+                {
+                    borderDash: [5, 5]
+                }
+            )
+        );
+    });
+
+    const electricalCanvas =
+        document.getElementById(
+            'comparisonElectricalProfileChart'
+        );
+
+    if (electricalCanvas) {
+        comparisonElectricalProfileChart =
+            new Chart(electricalCanvas, {
+                type: 'line',
+
+                data: {
+                    labels,
+                    datasets: electricalDatasets
+                },
+
+                options: commonOptions('kWh')
+            });
+    }
+
+    /*
+     * 2. Thermal Profile
+     *
+     * Solid line = CHP LTHW
+     * Dashed line = CHP steam
+     */
+    const thermalDatasets = [];
+
+    selectedSites.forEach((site, index) => {
+        thermalDatasets.push(
+            siteDataset(
+                site,
+                index,
+                'chpLthwKWh',
+                'CHP LTHW'
+            )
+        );
+
+        thermalDatasets.push(
+            siteDataset(
+                site,
+                index,
+                'chpSteamKWh',
+                'CHP Steam',
+                {
+                    borderDash: [5, 5]
+                }
+            )
+        );
+    });
+
+    const thermalCanvas =
+        document.getElementById(
+            'comparisonThermalProfileChart'
+        );
+
+    if (thermalCanvas) {
+        comparisonThermalProfileChart =
+            new Chart(thermalCanvas, {
+                type: 'line',
+
+                data: {
+                    labels,
+                    datasets: thermalDatasets
+                },
+
+                options: commonOptions('kWh')
+            });
+    }
+
+    /*
+     * 3. Detailed Steam Output
+     *
+     * One CHP steam line per selected site.
+     */
+    const steamDatasets = selectedSites.map(
+        (site, index) =>
+            siteDataset(
+                site,
+                index,
+                'chpSteamKWh',
+                'CHP Steam'
+            )
+    );
+
+    const steamCanvas =
+        document.getElementById(
+            'comparisonSteamOutputChart'
+        );
+
+    if (steamCanvas) {
+        comparisonSteamOutputChart =
+            new Chart(steamCanvas, {
+                type: 'line',
+
+                data: {
+                    labels,
+                    datasets: steamDatasets
+                },
+
+                options: commonOptions('kWh')
+            });
+    }
+
+    /*
+     * 4. LTHW Generated and Utilised
+     *
+     * Solid line = generated
+     * Dashed line = utilised
+     */
+    const lthwDatasets = [];
+
+    selectedSites.forEach((site, index) => {
+        lthwDatasets.push(
+            siteDataset(
+                site,
+                index,
+                'chpLthwGenerated',
+                'LTHW Generated'
+            )
+        );
+
+        lthwDatasets.push(
+            siteDataset(
+                site,
+                index,
+                'chpLthwUtilised',
+                'LTHW Utilised',
+                {
+                    borderDash: [5, 5]
+                }
+            )
+        );
+    });
+
+    const lthwCanvas =
+        document.getElementById(
+            'comparisonLthwProfileChart'
+        );
+
+    if (lthwCanvas) {
+        comparisonLthwProfileChart =
+            new Chart(lthwCanvas, {
+                type: 'line',
+
+                data: {
+                    labels,
+                    datasets: lthwDatasets
+                },
+
+                options: commonOptions('kWh')
+            });
+    }
+
+    /*
+     * 5. Temperature Profile
+     *
+     * Uses the first standardised temperature field available
+     * for each site. Missing site metrics remain gaps.
+     */
+    const temperatureDatasets =
+        selectedSites.map((site, index) =>
+            siteDataset(
+                site,
+                index,
+                'returnTemp1',
+                'Temperature',
+                {
+                    aggregation: 'average'
+                }
+            )
+        );
+
+    const temperatureCanvas =
+        document.getElementById(
+            'comparisonTemperatureChart'
+        );
+
+    if (temperatureCanvas) {
+        comparisonTemperatureChart =
+            new Chart(temperatureCanvas, {
+                type: 'line',
+
+                data: {
+                    labels,
+                    datasets: temperatureDatasets
+                },
+
+                options: commonOptions('°C')
+            });
+    }
+
+    /*
+     * 6. % MCR and Steam Pressure
+     *
+     * Steam pressure is read from operationalMetrics.
+     * % MCR remains the existing temporary pressure × 10
+     * approximation and should be replaced when the real
+     * definition is agreed.
+     */
+    const mcrPressureDatasets = [];
+
+    selectedSites.forEach((site, index) => {
+        const color =
+            getComparisonSiteColor(site, index);
+
+        const steamPressure =
+            buildSiteMetricSeries(
+                site,
+                'steamPressure',
+                'average'
+            );
+
+        const mcrApproximation =
+            steamPressure.map(value =>
+                value === null
+                    ? null
+                    : value * 10
+            );
+
+        mcrPressureDatasets.push({
+            label: `${site.name} % MCR`,
+            data: mcrApproximation,
+            borderColor: color,
+            backgroundColor: `${color}18`,
+            borderWidth: 2,
+            fill: false,
+            tension: 0.3,
+            pointRadius:
+                state.timeRange === '24h' ? 2 : 0,
+            spanGaps: false,
+            yAxisID: 'y'
+        });
+
+        mcrPressureDatasets.push({
+            label: `${site.name} Steam Pressure`,
+            data: steamPressure,
+            borderColor: color,
+            backgroundColor: 'transparent',
+            borderDash: [5, 5],
+            borderWidth: 2,
+            fill: false,
+            tension: 0.3,
+            pointRadius:
+                state.timeRange === '24h' ? 2 : 0,
+            spanGaps: false,
+            yAxisID: 'y1'
+        });
+    });
+
+    const mcrPressureCanvas =
+        document.getElementById(
+            'comparisonMcrPressureChart'
+        );
+
+    if (mcrPressureCanvas) {
+        comparisonMcrPressureChart =
+            new Chart(mcrPressureCanvas, {
+                type: 'line',
+
+                data: {
+                    labels,
+                    datasets: mcrPressureDatasets
+                },
+
+                options: commonOptions(
+                    '% MCR',
+                    {
+                        y1: {
+                            beginAtZero: true,
+                            position: 'right',
+
+                            ticks: {
+                                color: '#fbbf24'
+                            },
+
+                            grid: {
+                                drawOnChartArea: false
+                            },
+
+                            title: {
+                                display: true,
+                                text: 'Steam pressure',
+                                color: '#fbbf24'
+                            }
+                        }
+                    }
+                )
+            });
+    }
+}
+
+function renderSelectedOperationalComparisonCharts() {
+    if (typeof Chart === 'undefined') {
+        return;
+    }
+
+    const selectedSites = getComparisonSiteData();
+
+    if (selectedSites.length < 2) {
+        return;
+    }
+
+    const siteDataGrouped = {};
+
+    selectedSites.forEach(site => {
+        siteDataGrouped[site.name] =
+            groupOperationalBuckets(site);
+    });
+
+    let dateKeys;
+    let labels;
+
+    if (state.timeRange === '24h') {
+        const axis = get24HourAxis();
+
+        dateKeys = axis.map(point => point.key);
+        labels = axis.map(point => point.label);
+    } else {
+        dateKeys = getDateAxis([]);
+        labels = dateKeys.map(formatBucketLabel);
+    }
+
+    const rangeText =
+        state.timeRange === '24h'
+            ? 'Half-Hourly'
+            : 'Daily';
+
+    const availabilityLabel =
+        document.getElementById(
+            'comparisonLabelAvailability'
+        );
+
+    const electricityLabel =
+        document.getElementById(
+            'comparisonLabelElectricity'
+        );
+
+    const lthwLabel =
+        document.getElementById(
+            'comparisonLabelLthw'
+        );
+
+    if (availabilityLabel) {
+        availabilityLabel.textContent =
+            `${rangeText} CHP Availability (Hours)`;
+    }
+
+    if (electricityLabel) {
+        electricityLabel.textContent =
+            `${rangeText} CHP Generated Electricity (MWh)`;
+    }
+
+    if (lthwLabel) {
+        lthwLabel.textContent =
+            `${rangeText} CHP LTHW Utilisation (MWh)`;
+    }
+
+    const colors = [
+        '#6366f1',
+        '#f43f5e',
+        '#10b981',
+        '#f59e0b',
+        '#8b5cf6',
+        '#06b6d4',
+        '#eab308',
+        '#d946ef',
+        '#ff7a00',
+        '#14b8a6',
+        '#ec4899',
+        '#22c55e',
+        '#3b82f6',
+        '#f97316',
+        '#a855f7',
+        '#0ea5e9',
+        '#84cc16',
+        '#f472b6',
+        '#fbbf24',
+        '#4facfe'
+    ];
+
+    const getSiteColor = (site, fallbackIndex) => {
+        const siteIndex = state.data.findIndex(
+            item => item.name === site.name
+        );
+
+        const colorIndex =
+            siteIndex >= 0
+                ? siteIndex
+                : fallbackIndex;
+
+        return colors[colorIndex % colors.length];
+    };
+
+    const allHeatValues = [];
+    const allAvailabilityValues = [];
+    const allElectricityValues = [];
+    const allLthwValues = [];
+
+    const heatDatasets = selectedSites.map(
+        (site, index) => {
+            const color = getSiteColor(site, index);
+
+            const data = dateKeys.map(key => {
+                const bucket =
+                    siteDataGrouped[site.name][key];
+
+                if (!bucket) {
+                    return null;
+                }
+
+                const value = Number(
+                    bucket.heat.toFixed(1)
+                );
+
+                allHeatValues.push(value);
+
+                return value;
+            });
+
+            return {
+                label: site.name,
+                data,
+                borderColor: color,
+                backgroundColor: `${color}22`,
+                fill: false,
+                tension: 0.3,
+                pointRadius:
+                    state.timeRange === '24h' ||
+                    dateKeys.length <= 20
+                        ? 3
+                        : 0,
+                spanGaps: false
+            };
+        }
+    );
+
+    const availabilityDatasets = selectedSites.map(
+        (site, index) => {
+            const color = getSiteColor(site, index);
+
+            const data = dateKeys.map(key => {
+                const bucket =
+                    siteDataGrouped[site.name][key];
+
+                if (!bucket) {
+                    return null;
+                }
+
+                const value = Number(
+                    (bucket.count * 0.5).toFixed(1)
+                );
+
+                allAvailabilityValues.push(value);
+
+                return value;
+            });
+
+            return {
+                label: site.name,
+                data,
+                borderColor: color,
+                backgroundColor: `${color}22`,
+                fill: false,
+                tension: 0.3,
+                pointRadius:
+                    state.timeRange === '24h' ||
+                    dateKeys.length <= 20
+                        ? 3
+                        : 0,
+                spanGaps: false
+            };
+        }
+    );
+
+    const availabilityTarget = dateKeys.map(() =>
+        state.timeRange === '24h' ? 0.5 : 24
+    );
+
+    availabilityDatasets.push({
+        label: 'Target',
+        data: availabilityTarget,
+        borderColor: '#f8fafc',
+        borderDash: [4, 4],
+        borderWidth: 2,
+        pointRadius: 0,
+        fill: false,
+        tension: 0
+    });
+
+    const electricityDatasets = selectedSites.map(
+        (site, index) => {
+            const color = getSiteColor(site, index);
+
+            const data = dateKeys.map(key => {
+                const bucket =
+                    siteDataGrouped[site.name][key];
+
+                if (!bucket) {
+                    return null;
+                }
+
+                const value = Number(
+                    bucket.elec.toFixed(3)
+                );
+
+                allElectricityValues.push(value);
+
+                return value;
+            });
+
+            return {
+                label: site.name,
+                data,
+                borderColor: color,
+                backgroundColor: `${color}22`,
+                fill: false,
+                tension: 0.3,
+                pointRadius:
+                    state.timeRange === '24h' ||
+                    dateKeys.length <= 20
+                        ? 3
+                        : 0,
+                spanGaps: false
+            };
+        }
+    );
+
+    const lthwDatasets = selectedSites.map(
+        (site, index) => {
+            const color = getSiteColor(site, index);
+
+            const data = dateKeys.map(key => {
+                const bucket =
+                    siteDataGrouped[site.name][key];
+
+                if (!bucket) {
+                    return null;
+                }
+
+                // Existing approximation retained temporarily.
+                const value = Number(
+                    (bucket.gas * 0.9).toFixed(3)
+                );
+
+                allLthwValues.push(value);
+
+                return value;
+            });
+
+            return {
+                label: site.name,
+                data,
+                borderColor: color,
+                backgroundColor: `${color}22`,
+                fill: false,
+                tension: 0.3,
+                pointRadius:
+                    state.timeRange === '24h' ||
+                    dateKeys.length <= 20
+                        ? 3
+                        : 0,
+                spanGaps: false
+            };
+        }
+    );
+
+    if (comparisonHeatChart) {
+        comparisonHeatChart.destroy();
+    }
+
+    if (comparisonAvailabilityChart) {
+        comparisonAvailabilityChart.destroy();
+    }
+
+    if (comparisonElectricityChart) {
+        comparisonElectricityChart.destroy();
+    }
+
+    if (comparisonLthwChart) {
+        comparisonLthwChart.destroy();
+    }
+
+    const heatCanvas =
+        document.getElementById('comparisonHeatChart');
+
+    const availabilityCanvas =
+        document.getElementById(
+            'comparisonAvailabilityChart'
+        );
+
+    const electricityCanvas =
+        document.getElementById(
+            'comparisonElectricityChart'
+        );
+
+    const lthwCanvas =
+        document.getElementById(
+            'comparisonLthwChart'
+        );
+
+    if (heatCanvas) {
+        comparisonHeatChart = new Chart(
+            heatCanvas,
+            {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: heatDatasets
+                },
+                options: chartOpts(
+                    'kWh',
+                    allHeatValues
+                )
+            }
+        );
+    }
+
+    if (availabilityCanvas) {
+        comparisonAvailabilityChart = new Chart(
+            availabilityCanvas,
+            {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets:
+                        availabilityDatasets
+                },
+                options: chartOpts(
+                    'Hours',
+                    allAvailabilityValues,
+                    availabilityTarget
+                )
+            }
+        );
+    }
+
+    if (electricityCanvas) {
+        comparisonElectricityChart = new Chart(
+            electricityCanvas,
+            {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets:
+                        electricityDatasets
+                },
+                options: chartOpts(
+                    'MWh',
+                    allElectricityValues
+                )
+            }
+        );
+    }
+
+    if (lthwCanvas) {
+        comparisonLthwChart = new Chart(
+            lthwCanvas,
+            {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: lthwDatasets
+                },
+                options: chartOpts(
+                    'MWh',
+                    allLthwValues
+                )
+            }
+        );
+    }
+}
+
+
+async function addSelectedComparisonSite() {
+    const select = document.getElementById('comparisonSiteSelect');
+
+    if (!select || !select.value) {
+        return;
+    }
+
+    const siteName = select.value;
+
+    if (state.comparisonSites.includes(siteName)) {
+        return;
+    }
+
+    const site = state.data.find(s => s.name === siteName);
+
+    // Only fetch telemetry when this comparison site is selected.
+    if (
+        site &&
+        isRealDataSite(siteName) &&
+        (!site.hourly || site.hourly.length === 0)
+    ) {
+        await loadSiteCSV(siteName, {
+            exposeRawData: false
+        });
+    }
+
+    state.comparisonSites.push(siteName);
+
+    renderCompareSitesPage();
+    saveState();
+}
+
+function removeComparisonSite(siteName) {
+    state.comparisonSites = state.comparisonSites.filter(
+        name => name !== siteName
+    );
+
+    renderCompareSitesPage();
+    saveState();
+}
+
+function exitComparisonMode() {
+    state.viewMode = 'site';
+
+    if (
+        !state.selectedSite ||
+        state.selectedSite === 'all'
+    ) {
+        state.selectedSite =
+            state.comparisonSites[0] ||
+            DEFAULT_SITE;
+    }
+
+    const select = document.getElementById('siteSelect');
+
+    if (select) {
+        select.value = state.selectedSite;
+    }
+
+    showDashboardPage('site');
+    updateDashboard();
+    saveState();
+}
+
+function openDashboardHome() {
+    state.viewMode = 'home';
+    state.selectedSite = 'all';
+
+    const select = document.getElementById('siteSelect');
+
+    if (select) {
+        select.value = '';
+    }
+
+    showDashboardPage('home');
+
+    resetOptimization();
+    updateDashboard();
+    saveState();
+
+    window.scrollTo({
+        top: 0,
+        behavior: 'smooth'
+    });
+}
+
+function showDashboardPage(pageName) {
+    const standardPage = document.getElementById('standardDashboardPage');
+    const comparePage = document.getElementById('compareSitesPage');
+
+    if (standardPage) {
+        standardPage.style.display =
+            pageName === 'compare' ? 'none' : 'block';
+    }
+
+    if (comparePage) {
+        comparePage.style.display =
+            pageName === 'compare' ? 'block' : 'none';
+    }
 }
 
 async function exportPDF() {
@@ -6550,7 +8683,9 @@ function saveState() {
             timeRange: state.timeRange,
             liveModel: state.liveModel,
             actualTariffs: state.actualTariffs,
-            hideGraphsOnComparison: state.hideGraphsOnComparison
+            
+            comparisonExplorerMetric: state.comparisonExplorerMetric,
+            comparisonExplorerType: state.comparisonExplorerType
         }));
     } catch (e) {
         console.error("Storage Error: LocalStorage might be full.", e);
@@ -6565,7 +8700,9 @@ function saveState() {
                 timeRange: state.timeRange,
                 liveModel: state.liveModel,
                 actualTariffs: state.actualTariffs,
-                hideGraphsOnComparison: state.hideGraphsOnComparison
+                
+                comparisonExplorerMetric: state.comparisonExplorerMetric,
+                comparisonExplorerType: state.comparisonExplorerType
             }));
         } catch (e2) {
             alert("Warning: Browser storage is full. Changes may not be saved.");
@@ -6626,7 +8763,13 @@ function loadState() {
         state.timeRange = parsed.timeRange || 'year';
         state.liveModel = parsed.liveModel || false;
         state.actualTariffs = parsed.actualTariffs || false;
-        state.hideGraphsOnComparison = parsed.hideGraphsOnComparison || false;
+        state.comparisonExplorerMetric =
+            parsed.comparisonExplorerMetric ||
+            'Actual Gas';
+
+        state.comparisonExplorerType =
+            parsed.comparisonExplorerType ||
+            'line';
 
         // Migration & Regeneration Logic
     state.data.forEach(site => {
@@ -6978,7 +9121,7 @@ function populateDataExplorer() {
     
     const siteNameEl = document.getElementById('explorerSiteName');
     if (siteNameEl) {
-        siteNameEl.textContent = state.selectedSite === 'all' ? 'All Sites Comparison' : activeSiteName;
+        siteNameEl.textContent = activeSiteName;
     }
     
     const comparisonNoteEl = document.getElementById('explorerComparisonNote');
@@ -7003,15 +9146,7 @@ function populateDataExplorer() {
 
     // Headers for dropdown
     let headers = [];
-    if (state.selectedSite === 'all') {
-    // All Sites uses trusted common parsed metrics rather than
-    // trying to match site-specific raw CSV header names.
-    headers = [
-        'Actual Gas',
-        'Actual Electricity',
-        'Heat Demand'
-    ];
-        } else {
+    
             const site = state.data.find(
                 s => s.name === state.selectedSite
             );
@@ -7051,11 +9186,10 @@ function populateDataExplorer() {
                         cleanHeader !== 'interval';
                 });
             }
-        }
+        
 
         if (
-            headers.length === 0 &&
-            state.selectedSite !== 'all'
+            headers.length === 0
         ) {
             headers = [
                 'Actual Gas',
@@ -7065,12 +9199,6 @@ function populateDataExplorer() {
                 'Heat Demand'
             ];
         }
-    // REVIEW: In all sites mode, explorer is hidden when no raw header is shared
-    // by more than one site (it is only checking raw headers?). !all it isn't using these
-    // common metrics above and why not? They should be shared across sites even if sites
-    // have inconsistently named headers. Christie has multiple electric plots for instance but
-    // Cheltenham has different raw header names? And then the mock data just uses the above names
-    // so stuff is never gonna be comparable, especially if new actual site data is added
     
     
     if (explorerSection) {
@@ -7160,14 +9288,12 @@ function renderChartInstance(id) {
     const ctx = canvas.getContext('2d');
     
     let sitesToPlot = [];
-    if (state.selectedSite === 'all') {
-        sitesToPlot = state.data.filter(s => s.hourly && s.hourly.length > 0);
-    } else {
+    
         const site = state.data.find(s => s.name === state.selectedSite);
         if (site && site.hourly && site.hourly.length > 0) {
             sitesToPlot = [site];
         }
-    }
+    
     
     if (sitesToPlot.length === 0) return;
 
@@ -7796,8 +9922,8 @@ function renderDashboardComparisonSection() {
     let html = `
         <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem;">
             <div>
-                <h2 class="section-title" style="margin: 0;">Excel Performance Dashboard Comparison</h2>
-                <p style="font-size: 0.8rem; color: var(--text-muted);">Comparing Cheltenham General Hospital (CGH) and The Christie Hospital reports</p>
+                <h2 class="section-title" style="margin: 0;"> Portfolio Reporting Overview</h2>
+                <p style="font-size: 0.8rem; color: var(--text-muted);">Portfolio-level financial, regional and operational reporting overview</p>
             </div>
         </div>
     `;
@@ -8231,619 +10357,16 @@ function renderDashboardComparisonSection() {
         </div>
     `;
 
-    // 5. Six Overlaid Comparison Charts
-    html += `
-        <div id="comparisonChartsControls" style="display: flex; justify-content: center; margin-bottom: 1.5rem;">
-            <button id="toggleComparisonGraphsBtn" class="btn btn-outline" onclick="toggleComparisonGraphs()" style="display: inline-flex; align-items: center; gap: 0.5rem;">
-                ${state.hideGraphsOnComparison 
-                    ? '<i data-lucide="eye" style="width: 16px; height: 16px; vertical-align: middle;"></i> Show Graphs' 
-                    : '<i data-lucide="eye-off" style="width: 16px; height: 16px; vertical-align: middle;"></i> Hide Graphs'
-                }
-            </button>
-        </div>
-        <div id="comparisonDashboardCharts" style="display: ${state.hideGraphsOnComparison ? 'none' : 'grid'}; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 2rem;">
-            <div style="background: rgba(0,0,0,0.15); padding: 1.2rem; border-radius: 0.75rem; border: 1px solid rgba(255,255,255,0.05); height: 350px; cursor: zoom-in;" onclick="openZoomModal('dbElecProfileChart')">
-                <h3 style="font-size: 0.85rem; color: var(--primary); margin-bottom: 1rem; text-transform: uppercase;">Electrical Profile Comparison (kWh)</h3>
-                <div style="height: calc(100% - 2rem);"><canvas id="dbElecProfileChart"></canvas></div>
-            </div>
-            <div style="background: rgba(0,0,0,0.15); padding: 1.2rem; border-radius: 0.75rem; border: 1px solid rgba(255,255,255,0.05); height: 350px; cursor: zoom-in;" onclick="openZoomModal('dbThermalProfileChart')">
-                <h3 style="font-size: 0.85rem; color: var(--primary); margin-bottom: 1rem; text-transform: uppercase;">Thermal Profile Comparison (kWh)</h3>
-                <div style="height: calc(100% - 2rem);"><canvas id="dbThermalProfileChart"></canvas></div>
-            </div>
-            <div style="background: rgba(0,0,0,0.15); padding: 1.2rem; border-radius: 0.75rem; border: 1px solid rgba(255,255,255,0.05); height: 350px; cursor: zoom-in;" onclick="openZoomModal('dbSteamChart')">
-                <h3 style="font-size: 0.85rem; color: var(--primary); margin-bottom: 1rem; text-transform: uppercase;">Detailed Steam Output Comparison</h3>
-                <div style="height: calc(100% - 2rem);"><canvas id="dbSteamChart"></canvas></div>
-            </div>
-            <div style="background: rgba(0,0,0,0.15); padding: 1.2rem; border-radius: 0.75rem; border: 1px solid rgba(255,255,255,0.05); height: 350px; cursor: zoom-in;" onclick="openZoomModal('dbLthwChart')">
-                <h3 style="font-size: 0.85rem; color: var(--primary); margin-bottom: 1rem; text-transform: uppercase;">LTHW Utilisation Comparison</h3>
-                <div style="height: calc(100% - 2rem);"><canvas id="dbLthwChart"></canvas></div>
-            </div>
-            <div style="background: rgba(0,0,0,0.15); padding: 1.2rem; border-radius: 0.75rem; border: 1px solid rgba(255,255,255,0.05); height: 350px; cursor: zoom-in;" onclick="openZoomModal('dbTempChart')">
-                <h3 style="font-size: 0.85rem; color: var(--primary); margin-bottom: 1rem; text-transform: uppercase;">Outside Air & Flow Temps Comparison (°C)</h3>
-                <div style="height: calc(100% - 2rem);"><canvas id="dbTempChart"></canvas></div>
-            </div>
-            <div style="background: rgba(0,0,0,0.15); padding: 1.2rem; border-radius: 0.75rem; border: 1px solid rgba(255,255,255,0.05); height: 350px; cursor: zoom-in;" onclick="openZoomModal('dbMcrChart')">
-                <h3 style="font-size: 0.85rem; color: var(--primary); margin-bottom: 1rem; text-transform: uppercase;">% MCR & Steam Pressure Comparison</h3>
-                <div style="height: calc(100% - 2rem);"><canvas id="dbMcrChart"></canvas></div>
-            </div>
-        </div>
-    `;
-
     container.innerHTML = html;
 
-    renderDashboardComparisonCharts(cghSite, christieSite);
-    renderDashboardComparisonProfileCharts(cghSite, christieSite);
-    renderRegionalSavingsChart();
+
 }
 
-function renderRegionalSavingsChart() {
-    if (typeof Chart === 'undefined') return;
-    
-    if (regionalSavingsChart) regionalSavingsChart.destroy();
-    const ctx = document.getElementById('regionalSavingsChart');
-    if (!ctx) return;
 
-    const regionalSums = {
-        "Midlands/South West": { monthly: 0, ytd: 0 },
-        "Scotland": { monthly: 0, ytd: 0 },
-        "North East": { monthly: 0, ytd: 0 },
-        "North West": { monthly: 0, ytd: 0 },
-        "London": { monthly: 0, ytd: 0 }
-    };
 
-        const reported = new Set();
-    state.data.forEach(site => {
-        const region = getSiteRegion(site.name);
-        if (!region || !regionalSums[region]) return;
-        if (!hasSavingsReport(site.name)) return;   // no report: leave it out, not £0
-        let monthly = 0;
-        let ytd = 0;
-        if (site.dashboardData) {
-            monthly = site.dashboardData.monthlySavingsVariance || 0;
-            ytd = site.dashboardData.ytdSavingsVariance || 0;
-        } else if (site.financialMetrics) {
-            monthly = site.financialMetrics.monthlySavingsVariance || 0;
-            ytd = site.financialMetrics.ytdSavingsVariance || 0;
-        }
-        regionalSums[region].monthly += monthly;
-        regionalSums[region].ytd += ytd;
-        reported.add(region);
-    });
 
-    // Regions with no reporting sites get no bar rather than a £0 bar
-    for (const region in regionalSums) {
-        if (!reported.has(region)) regionalSums[region] = { monthly: null, ytd: null };
-    }
-    
-    const regions = ["Midlands & S. West", "Scotland", "North East", "North West", "London"];
-    const monthlyData = [
-        regionalSums["Midlands/South West"].monthly,
-        regionalSums["Scotland"].monthly,
-        regionalSums["North East"].monthly,
-        regionalSums["North West"].monthly,
-        regionalSums["London"].monthly
-    ];
-    const ytdData = [
-        regionalSums["Midlands/South West"].ytd,
-        regionalSums["Scotland"].ytd,
-        regionalSums["North East"].ytd,
-        regionalSums["North West"].ytd,
-        regionalSums["London"].ytd
-    ];
-    
-    regionalSavingsChart = new Chart(ctx, {
-        type: 'bar',
-        data: {
-            labels: regions,
-            datasets: [
-                {
-                    label: 'Monthly Savings Variance',
-                    data: monthlyData,
-                    backgroundColor: '#38bdf8',
-                    borderRadius: 4,
-                    borderWidth: 0
-                },
-                {
-                    label: 'Contractual YTD Variance',
-                    data: ytdData,
-                    backgroundColor: '#818cf8',
-                    borderRadius: 4,
-                    borderWidth: 0
-                }
-            ]
-        },
-        options: {
-            indexAxis: 'y',
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: {
-                    position: 'bottom',
-                    labels: {
-                        color: '#94a3b8',
-                        boxWidth: 12,
-                        font: { size: 11, family: 'Outfit' }
-                    }
-                },
-                tooltip: {
-                    callbacks: {
-                        label: function(context) {
-                            let label = context.dataset.label || '';
-                            if (label) {
-                                label += ': ';
-                            }
-                            if (context.parsed.x !== null) {
-                                const val = context.parsed.x;
-                                const sign = val < 0 ? '-' : '';
-                                label += sign + '£' + Math.abs(val).toLocaleString();
-                            }
-                            return label;
-                        }
-                    }
-                }
-            },
-            scales: {
-                x: {
-                    ticks: {
-                        color: '#94a3b8',
-                        font: { size: 10, family: 'Outfit' },
-                        callback: function(value) {
-                            const sign = value < 0 ? '-' : '';
-                            return sign + '£' + Math.abs(value).toLocaleString(undefined, {maximumFractionDigits: 0});
-                        }
-                    },
-                    grid: { color: 'rgba(255,255,255,0.05)' }
-                },
-                y: {
-                    ticks: {
-                        color: '#94a3b8',
-                        font: { size: 11, family: 'Outfit' }
-                    },
-                    grid: { display: false }
-                }
-            }
-        }
-    });
-}
 
-function renderDashboardComparisonCharts(cghSite, christieSite) {
-    if (typeof Chart === 'undefined') return;
 
-    const cghRows = getFilteredRows(cghSite.hourly || []);
-    const christieRows = getFilteredRows(christieSite.hourly || []);
-
-    if (cghRows.length === 0 && christieRows.length === 0) {
-        renderNoDataCharts(
-            [
-                'dbElecProfileChart',
-                'dbThermalProfileChart',
-                'dbSteamChart',
-                'dbLthwChart'
-            ],
-            null
-        );
-
-        return;
-    }
-
-    const cghDb = cghSite.dashboardData;
-    const christieDb = christieSite.dashboardData;
-
-    let labels = [];
-    let cdCgh = cghDb.chartData;
-    let cdChristie = christieDb.chartData;
-
-if (state.timeRange === '24h') {
-    // Build from telemetry on the same rolling axis as the other 24h charts.
-    // Previously this drew the static report snapshot (db.chartData),
-    // whose final "Period 48" slot is all zeros.
-    const axis = get24HourAxis();
-    labels = axis.map(p => p.label);
-
-    const toSeries = rows => {
-        const byKey = {};
-        rows.forEach(r => {
-            byKey[`${r.date} ${r.time}`] = r.operationalMetrics || null;
-        });
-
-        // Missing reading or missing metric -> null (gap), never 0
-        const pick = field => axis.map(p =>
-            byKey[p.key] ? (byKey[p.key][field] ?? null) : null
-        );
-
-        return {
-            electricalProfile: {
-                generationKWh: pick('generationKWh'),
-                importKWh: pick('importKWh'),
-                exportKWh: pick('exportKWh')
-            },
-            thermalProfile: {
-                chpLthwKWh: pick('chpLthwKWh'),
-                chpSteamKWh: pick('chpSteamKWh'),
-                boilerSteamKWh: pick('boilerSteamKWh')
-            },
-            steam: { chpSteamKWh: pick('chpSteamKWh') },
-            lthw: {
-                chpLthwGenerated: pick('chpLthwGenerated'),
-                chpLthwUtilised: pick('chpLthwUtilised')
-            }
-        };
-    };
-
-    cdCgh = toSeries(getFilteredRows(cghSite.hourly || []));
-    cdChristie = toSeries(getFilteredRows(christieSite.hourly || []));
-    } else {
-        const cghDaily = {};
-        const cghRowsByDate = {};
-
-        cghRows.forEach(r => {
-            if (!cghRowsByDate[r.date]) {
-                cghRowsByDate[r.date] = [];
-            }
-
-            cghRowsByDate[r.date].push(r);
-        });
-
-        Object.entries(cghRowsByDate).forEach(([date, rows]) => {
-            if (!hasEnoughDailyReadings(rows)) {
-                return;
-            }
-
-            cghDaily[date] = {
-                generationKWh: 0,
-                importKWh: 0,
-                exportKWh: 0,
-                chpLthwKWh: 0,
-                chpSteamKWh: 0,
-                boilerSteamKWh: 0,
-                chpLthwUtilised: 0,
-                chpLthwGenerated: 0
-            };
-
-            rows.forEach(r => {
-                cghDaily[date].generationKWh += (r.actualElec || 0) * 1000;
-                cghDaily[date].importKWh += Math.max(
-                    0,
-                    ((r.actualElec || 0) - ((r.actualGas || 0) * 0.35)) * 1000
-                );
-                cghDaily[date].chpLthwKWh += (r.actualGas || 0) * 0.9 * 1000;
-                cghDaily[date].chpSteamKWh += (r.actualGas || 0) * 0.35 * 1000;
-                cghDaily[date].chpLthwGenerated += (r.actualGas || 0) * 0.9 * 1000;
-                cghDaily[date].chpLthwUtilised += (r.actualGas || 0) * 0.9 * 0.8 * 1000;
-            });
-        });
-
-        const christieDaily = {};
-        const christieRowsByDate = {};
-
-        christieRows.forEach(r => {
-            if (!christieRowsByDate[r.date]) {
-                christieRowsByDate[r.date] = [];
-            }
-
-            christieRowsByDate[r.date].push(r);
-        });
-
-        Object.entries(christieRowsByDate).forEach(([date, rows]) => {
-            if (!hasEnoughDailyReadings(rows)) {
-                return;
-            }
-
-            christieDaily[date] = {
-                generationKWh: 0,
-                importKWh: 0,
-                exportKWh: 0,
-                chpLthwKWh: 0,
-                chpSteamKWh: 0,
-                boilerSteamKWh: 0,
-                chpLthwUtilised: 0,
-                chpLthwGenerated: 0
-            };
-
-            rows.forEach(r => {
-                if (r.operationalMetrics) {
-                    christieDaily[date].generationKWh +=
-                        r.operationalMetrics.generationKWh || 0;
-
-                    christieDaily[date].importKWh +=
-                        r.operationalMetrics.importKWh || 0;
-
-                    christieDaily[date].exportKWh +=
-                        r.operationalMetrics.exportKWh || 0;
-
-                    christieDaily[date].chpLthwKWh +=
-                        r.operationalMetrics.chpLthwKWh || 0;
-
-                    christieDaily[date].chpSteamKWh +=
-                        r.operationalMetrics.chpSteamKWh || 0;
-
-                    christieDaily[date].chpLthwGenerated +=
-                        r.operationalMetrics.chpLthwGenerated || 0;
-
-                    christieDaily[date].chpLthwUtilised +=
-                        r.operationalMetrics.chpLthwUtilised || 0;
-                }
-            });
-        });
-
-        const sortedDates = getDateAxis([...Object.keys(cghDaily), ...Object.keys(christieDaily)]);
-        labels = sortedDates.map(d => {
-            const p = d.split('-');
-            return `${p[2]}/${p[1]}`;
-        });
-
-        cdCgh = {
-            electricalProfile: {
-                generationKWh: sortedDates.map(d => cghDaily[d] ? cghDaily[d].generationKWh : null),
-                importKWh: sortedDates.map(d => cghDaily[d] ? cghDaily[d].importKWh : null),
-                exportKWh: sortedDates.map(d => cghDaily[d] ? cghDaily[d].exportKWh : null)
-            },
-            thermalProfile: {
-                chpLthwKWh: sortedDates.map(d => cghDaily[d] ? cghDaily[d].chpLthwKWh : null),
-                chpSteamKWh: sortedDates.map(d => cghDaily[d] ? cghDaily[d].chpSteamKWh : null),
-                boilerSteamKWh: sortedDates.map(d => cghDaily[d] ? cghDaily[d].boilerSteamKWh : null)
-            },
-            steam: {
-                chpSteamKWh: sortedDates.map(d => cghDaily[d] ? cghDaily[d].chpSteamKWh : null)
-            },
-            lthw: {
-                chpLthwGenerated: sortedDates.map(d => cghDaily[d] ? cghDaily[d].chpLthwGenerated : null),
-                chpLthwUtilised: sortedDates.map(d => cghDaily[d] ? cghDaily[d].chpLthwUtilised : null)
-            }
-        };
-
-        cdChristie = {
-            electricalProfile: {
-                generationKWh: sortedDates.map(d => christieDaily[d] ? christieDaily[d].generationKWh : null),
-                importKWh: sortedDates.map(d => christieDaily[d] ? christieDaily[d].importKWh : null),
-                exportKWh: sortedDates.map(d => christieDaily[d] ? christieDaily[d].exportKWh : null)
-            },
-            thermalProfile: {
-                chpLthwKWh: sortedDates.map(d => christieDaily[d] ? christieDaily[d].chpLthwKWh : null),
-                chpSteamKWh: sortedDates.map(d => christieDaily[d] ? christieDaily[d].chpSteamKWh : null),
-                boilerSteamKWh: sortedDates.map(d => christieDaily[d] ? christieDaily[d].boilerSteamKWh : null)
-            },
-            steam: {
-                chpSteamKWh: sortedDates.map(d => christieDaily[d] ? christieDaily[d].chpSteamKWh : null)
-            },
-            lthw: {
-                chpLthwGenerated: sortedDates.map(d => christieDaily[d] ? christieDaily[d].chpLthwGenerated : null),
-                chpLthwUtilised: sortedDates.map(d => christieDaily[d] ? christieDaily[d].chpLthwUtilised : null)
-            }
-        };
-    }
-
-    const chartDefaults = {
-        responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: '#94a3b8', boxWidth: 12, font: { size: 11 } } } },
-        scales: {
-            x: { ticks: { color: '#94a3b8', autoSkip: true, maxTicksLimit: 12, font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.03)' } },
-            y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } }
-        }
-    };
-
-    // Chart 1: Electrical Profile Comparison
-    if (dbElecProfileChart) dbElecProfileChart.destroy();
-    const elecCtx = document.getElementById('dbElecProfileChart');
-    if (elecCtx) {
-        dbElecProfileChart = new Chart(elecCtx, {
-            type: 'line',
-            data: {
-                labels,
-                datasets: [
-                    { label: 'CGH Gen', data: cdCgh.electricalProfile.generationKWh, borderColor: '#4facfe', backgroundColor: 'transparent', tension: 0.3 },
-                    { label: 'Christie Gen', data: cdChristie.electricalProfile.generationKWh, borderColor: '#fb7185', backgroundColor: 'transparent', tension: 0.3 },
-                    { label: 'CGH Import', data: cdCgh.electricalProfile.importKWh, borderColor: '#4facfe', borderDash: [4, 4], backgroundColor: 'transparent', tension: 0.3 },
-                    { label: 'Christie Import', data: cdChristie.electricalProfile.importKWh, borderColor: '#fb7185', borderDash: [4, 4], backgroundColor: 'transparent', tension: 0.3 }
-                ]
-            },
-            options: chartDefaults
-        });
-        registerChart('dbElecProfileChart', dbElecProfileChart, 'Electrical Profile Comparison (kWh)');
-    }
-
-    // Chart 2: Thermal Profile Comparison
-    if (dbThermalProfileChart) dbThermalProfileChart.destroy();
-    const thermCtx = document.getElementById('dbThermalProfileChart');
-    if (thermCtx) {
-        dbThermalProfileChart = new Chart(thermCtx, {
-            type: 'line',
-            data: {
-                labels,
-                datasets: [
-                    { label: 'CGH CHP LTHW', data: cdCgh.thermalProfile.chpLthwKWh, borderColor: '#4facfe', backgroundColor: 'transparent', tension: 0.3 },
-                    { label: 'Christie CHP LTHW', data: cdChristie.thermalProfile.chpLthwKWh, borderColor: '#fb7185', backgroundColor: 'transparent', tension: 0.3 },
-                    { label: 'CGH CHP Steam', data: cdCgh.thermalProfile.chpSteamKWh, borderColor: '#a78bfa', backgroundColor: 'transparent', tension: 0.3 },
-                    { label: 'Christie CHP Steam', data: cdChristie.thermalProfile.chpSteamKWh, borderColor: '#fda4af', backgroundColor: 'transparent', tension: 0.3 }
-                ]
-            },
-            options: chartDefaults
-        });
-        registerChart('dbThermalProfileChart', dbThermalProfileChart, 'Thermal Profile Comparison (kWh)');
-    }
-
-    // Chart 3: Steam Comparison
-    if (dbSteamChart) dbSteamChart.destroy();
-    const steamCtx = document.getElementById('dbSteamChart');
-    if (steamCtx) {
-        dbSteamChart = new Chart(steamCtx, {
-            type: 'line',
-            data: {
-                labels,
-                datasets: [
-                    { label: 'CGH Steam Output', data: cdCgh.steam.chpSteamKWh, borderColor: '#a78bfa', backgroundColor: 'rgba(167, 139, 250, 0.1)', fill: true, tension: 0.3 },
-                    { label: 'Christie Steam Output', data: cdChristie.steam.chpSteamKWh, borderColor: '#fb7185', backgroundColor: 'rgba(251, 113, 133, 0.1)', fill: true, tension: 0.3 }
-                ]
-            },
-            options: chartDefaults
-        });
-        registerChart('dbSteamChart', dbSteamChart, 'Detailed Steam Output Comparison (kWh)');
-    }
-
-    // Chart 4: LTHW Comparison
-    if (dbLthwChart) dbLthwChart.destroy();
-    const lthwCtx = document.getElementById('dbLthwChart');
-    if (lthwCtx) {
-        dbLthwChart = new Chart(lthwCtx, {
-            type: 'line',
-            data: {
-                labels,
-                datasets: [
-                    { label: 'CGH LTHW Generated', data: cdCgh.lthw.chpLthwGenerated, borderColor: '#4facfe', backgroundColor: 'transparent', tension: 0.3 },
-                    { label: 'Christie LTHW Generated', data: cdChristie.lthw.chpLthwGenerated, borderColor: '#fb7185', backgroundColor: 'transparent', tension: 0.3 },
-                    { label: 'CGH LTHW Utilised', data: cdCgh.lthw.chpLthwUtilised, borderColor: '#818cf8', backgroundColor: 'rgba(129, 140, 248, 0.05)', fill: true, tension: 0.3 },
-                    { label: 'Christie LTHW Utilised', data: cdChristie.lthw.chpLthwUtilised, borderColor: '#fda4af', backgroundColor: 'rgba(253, 164, 175, 0.05)', fill: true, tension: 0.3 }
-                ]
-            },
-            options: chartDefaults
-        });
-        registerChart('dbLthwChart', dbLthwChart, 'LTHW Utilisation Comparison (kWh)');
-    }
-}
-
-function renderDashboardComparisonProfileCharts(cghSite, christieSite) {
-    if (typeof Chart === 'undefined') return;
-
-    const cghRows = getFilteredRows(cghSite.hourly || []);
-    const christieRows = getFilteredRows(christieSite.hourly || []);
-
-    if (cghRows.length === 0 && christieRows.length === 0) {
-        renderNoDataCharts(
-            [
-                'dbTempChart',
-                'dbMcrChart'
-            ],
-            null
-        );
-
-        return;
-    }
-
-    const cghDb = cghSite.dashboardData;
-    const christieDb = christieSite.dashboardData;
-
-    let labels = [];
-    let hhCgh = cghDb.hhProfiles;
-    let hhChristie = christieDb.hhProfiles;
-
-        // Build both sites' profile series from real telemetry.
-    // 24h: one point per half-hour on the shared rolling axis.
-    // Longer ranges: daily averages, skipping days with too few readings.
-    // Missing readings or metrics stay null (gaps), never 0.
-    // Previously: 24h drew the hhProfiles report snapshot, and longer ranges
-    // drew hardcoded constants for Cheltenham (62 / 45 / 72 / 7.5).
-    const average = values => {
-        const nums = values.filter(v => typeof v === 'number' && !isNaN(v));
-        return nums.length
-            ? nums.reduce((a, b) => a + b, 0) / nums.length
-            : null;
-    };
-
-    let keys;
-    let groupKey;
-
-    if (state.timeRange === '24h') {
-        const axis = get24HourAxis();
-        keys = axis.map(p => p.key);
-        labels = axis.map(p => p.label);
-        groupKey = r => `${r.date} ${r.time}`;
-    } else {
-        keys = getDateAxis([]);
-        labels = keys.map(formatBucketLabel);
-        groupKey = r => r.date;
-    }
-
-    const toSeries = site => {
-        const groups = {};
-
-        getFilteredRows(site.hourly || []).forEach(r => {
-            const k = groupKey(r);
-            if (!groups[k]) groups[k] = [];
-            groups[k].push(r);
-        });
-
-        const metric = (k, field) => {
-            const rows = groups[k];
-            if (!rows) return null;
-
-            if (state.timeRange !== '24h' && !hasEnoughDailyReadings(rows)) {
-                return null;
-            }
-
-            return average(rows.map(r =>
-                r.operationalMetrics ? r.operationalMetrics[field] : null
-            ));
-        };
-
-        const steamPressure = keys.map(k => metric(k, 'steamPressure'));
-
-        return {
-            temp1: keys.map(k => metric(k, 'returnTemp1')),
-            temp2: keys.map(k => metric(k, 'returnTemp2')),
-            steamPressure: steamPressure,
-            // REVIEW: % MCR approximated as steam pressure x 10,
-            // same approximation as the single-site chart.
-            mcrPct: steamPressure.map(v => v === null ? null : v * 10)
-        };
-    };
-
-    hhCgh = toSeries(cghSite);
-    hhChristie = toSeries(christieSite);
-
-    const chartDefaults = {
-        responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: '#94a3b8', boxWidth: 12, font: { size: 11 } } } },
-        scales: {
-            x: { ticks: { color: '#94a3b8', autoSkip: true, maxTicksLimit: 12, font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.03)' } },
-            y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } }
-        }
-    };
-
-    // Temp Chart
-    if (dbTempChart) dbTempChart.destroy();
-    const tempCtx = document.getElementById('dbTempChart');
-    if (tempCtx) {
-        dbTempChart = new Chart(tempCtx, {
-            type: 'line',
-            data: {
-                labels,
-                datasets: [
-                    { label: 'CGH Outside Air / Temp', data: hhCgh.temp1, borderColor: '#fb7185', tension: 0.3, pointRadius: 0 },
-                    { label: 'Christie Outside Air / Temp', data: hhChristie.temp1, borderColor: '#818cf8', tension: 0.3, pointRadius: 0 },
-                    { label: 'Christie Flow Temp', data: hhChristie.temp2, borderColor: '#34d399', tension: 0.3, pointRadius: 0 }
-                ]
-            },
-            options: chartDefaults
-        });
-        registerChart('dbTempChart', dbTempChart, 'Outside Air & Flow Temps Comparison (°C)');
-    }
-
-    // MCR Chart
-    if (dbMcrChart) dbMcrChart.destroy();
-    const mcrCtx = document.getElementById('dbMcrChart');
-    if (mcrCtx) {
-        dbMcrChart = new Chart(mcrCtx, {
-            type: 'line',
-            data: {
-                labels,
-                datasets: [
-                    { label: 'CGH % MCR', data: hhCgh.mcrPct, borderColor: '#34d399', tension: 0.3, pointRadius: 0 },
-                    { label: 'Christie % MCR', data: hhChristie.mcrPct, borderColor: '#fb7185', tension: 0.3, pointRadius: 0 },
-                    { label: 'CGH Steam Pressure', data: hhCgh.steamPressure, borderColor: '#34d399', borderDash: [2, 2], tension: 0.3, pointRadius: 0, yAxisID: 'y1' },
-                    { label: 'Christie Steam Pressure', data: hhChristie.steamPressure, borderColor: '#fb7185', borderDash: [2, 2], tension: 0.3, pointRadius: 0, yAxisID: 'y1' }
-                ]
-            },
-            options: {
-                ...chartDefaults,
-                scales: {
-                    ...chartDefaults.scales,
-                    y1: { position: 'right', ticks: { color: '#94a3b8' }, grid: { drawOnChartArea: false } }
-                }
-            }
-        });
-        registerChart('dbMcrChart', dbMcrChart, '% MCR & Steam Pressure Comparison');
-    }
-}
 
 // --- Energy Optimization Helpers & Modals ---
 
