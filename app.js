@@ -5,13 +5,14 @@
 // Physical and fiscal constants. Change them here as needed.
 // =====================================================================
 const CONSTANTS = {
-    GAS_CV_DEFAULT: 11.1,           // m3 -> kWh (overridden per-site by calorificValues)
+    GAS_CV_DEFAULT: 40,             // MJ/m^3 - this may change
+    MJ_PER_KWH: 3.6,                // exact conversion
+    KJ_PER_KWH: 3600,
     CARBON_GAS: 0.18,               // tCO2e per MWh of gas
     CARBON_ELEC: 0.21,              // tCO2e per MWh of electricity
     CCL_ELEC: 0.00775,              // Climate Change Levy, GBP/kWh - changes annually
     CCL_GAS: 0.00672,               // Climate Change Levy, GBP/kWh - changes annually
     PERIODS_PER_DAY: 48,            // Half-hourly settlement periods
-    STEAM_ENTHALPY: 2415.60 / 3600, // kWh per kg of steam
     MOCK_DAYS: 120,                 // Days of synthetic telemetry to generate - remove later temporary
     NIGHT_TARIFF_FACTOR: 0.7,       // Night electricity price as fraction of day
     DEFAULT_PRICE_GAS: 0.04,
@@ -57,6 +58,9 @@ const SITES = {
             correctedSuffix: " corrected",
             parser: "cgh"
         },
+        calculationFactors: {
+            steamEnthalpyKJPerKg: 2425
+        },
         metrics: {
             expectedGas: 1826, expectedElec: 673,
             carbonFactorGas: CONSTANTS.CARBON_GAS, carbonFactorElec: CONSTANTS.CARBON_ELEC,
@@ -78,10 +82,14 @@ const SITES = {
             correctedSuffix: " corrected",
             parser: "christie"
         },
+        calculationFactors: {
+            combiBoilerEfficiency: 0.79,
+            steamEnthalpyKJPerKg: 2415.60
+        },
         metrics: {
             expectedGas: 1900, expectedElec: 750,
             carbonFactorGas: CONSTANTS.CARBON_GAS, carbonFactorElec: CONSTANTS.CARBON_ELEC,
-            contractualPriceGas: 0.04, contractualPriceElec: 0.15,
+            contractualPriceGas: CONSTANTS.DEFAULT_PRICE_GAS , contractualPriceElec: 0.15,
             actualPriceGas: 0.04, actualPriceElec: 0.15
         }
     },
@@ -253,7 +261,8 @@ const defaultSiteData = (() => {
     return map;
 })();
 
-// big json string - // TEMPORARY LEGACY SUPPORT
+// big json string
+// TEMPORARY LEGACY SUPPORT
 const christieFallbackData = "{\"dashboardData\": {\"siteName\": \"The Christie Hospital\", \"reportDate\": \"2026-04-23\", \"monthlySavingsVariance\": 0.0, \"ytdSavingsVariance\": 0.0, \"chpRunHrsPlan\": 0, \"chpRunHrsActual\": 24, \"chpElecEff\": 0.35057355409235647, \"chpThermalEff\": 0.33949500575472813, \"combiEfficiency\": null, \"chpElecGenerated\": 32076, \"exportElectricity\": 12293, \"chpLthwGenerated\": 15991, \"boiler1Eff\": 0.6348776807639838, \"avgHourlyGen\": 1336.5, \"importElectricity\": 45140, \"chpLthwRejected\": 4455, \"boiler2Eff\": 0.9788684718498658, \"chpOutput\": 0.49850801939574785, \"solarGeneration\": 1283, \"chpLthwUtilisedPct\": 0.7214057907573009, \"boiler3Eff\": null, \"invertor1Gen\": 210, \"invertor2Gen\": 334, \"invertor3Gen\": 300, \"invertor4Gen\": 439, \"chpGas\": 91495.77777777777, \"combiGas\": 7539.888888888889, \"boiler1Gas\": 16288.88888888889, \"boiler2Gas\": 8288.88888888889, \"boiler3Gas\": 0, \"chpSteam\": 19526.359603199988, \"fsCombiSteam\": 11841.22222222222, \"boiler1Steam\": 5864.540000000001, \"boiler2Steam\": 3785.1110000000017, \"boiler3Steam\": 0, \"ashp1Gen\": 0, \"ashp1Cons\": 0, \"ashp1Cop\": \"-\", \"ashp2Gen\": 0, \"ashp2Cons\": 7, \"ashp2Cop\": 0, \"wshpGen\": 0, \"wshpCons\": 0, \"wshpCop\": 0, \"chartData\": {\"labels\": [\"1900-06-03 01:00:00\", \"1900-06-03 01:30:00\", \"1900-06-03 02:00:00\", \"1900-06-03 02:30:00\", \"1900-06-03 03:00:00\", \"1900-06-03 03:30:00\", \"1900-06-03 04:00:00\", \"1900-06-03 04:30:00\", \"1900-06-03 05:00:00\", \"1900-06-03 05:30:00\", \"1900-06-03 06:00:00\", \"1900-06-03 06:30:00\", \"1900-06-03 07:00:00\", \"1900-06-03 07:30:00\", \"1900-06-03 08:00:00\", \"1900-06-03 08:30:00\", \"1900-06-03 09:00:00\", \"1900-06-03 09:30:00\", \"1900-06-03 10:00:00\", \"1900-06-03 10:30:00\", \"1900-06-03 11:00:00\", \"1900-06-03 11:30:00\", \"1900-06-03 12:00:00\", \"1900-06-03 12:30:00\", \"1900-06-03 13:00:00\", \"1900-06-03 13:30:00\", \"1900-06-03 14:00:00\", \"1900-06-03 14:30:00\", \"1900-06-03 15:00:00\", \"1900-06-03 15:30:00\", \"1900-06-03 16:00:00\", \"1900-06-03 16:30:00\", \"1900-06-03 17:00:00\", \"1900-06-03 17:30:00\", \"1900-06-03 18:00:00\", \"1900-06-03 18:30:00\", \"1900-06-03 19:00:00\", \"1900-06-03 19:30:00\", \"1900-06-03 20:00:00\", \"1900-06-03 20:30:00\", \"1900-06-03 21:00:00\", \"1900-06-03 21:30:00\", \"1900-06-03 22:00:00\", \"1900-06-03 22:30:00\", \"1900-06-03 23:00:00\", \"1900-06-03 23:30:00\", \"1900-06-04 00:00:00\", \"Period 48\"], \"electricalProfile\": {\"generationKWh\": [668.0, 668.0, 670.0, 668.0, 668.0, 668.0, 668.0, 666.0, 668.0, 670.0, 666.0, 668.0, 668.0, 668.0, 670.0, 668.0, 668.0, 666.0, 668.0, 670.0, 668.0, 668.0, 670.0, 668.0, 668.0, 668.0, 668.0, 668.0, 670.0, 666.0, 668.0, 670.0, 668.0, 670.0, 668.0, 668.0, 668.0, 670.0, 670.0, 668.0, 668.0, 668.0, 668.0, 668.0, 668.0, 668.0, 668.0, 0.0], \"importKWh\": [152.0, 147.0, 146.0, 147.0, 147.0, 144.0, 144.0, 145.0, 144.0, 143.0, 145.0, 149.0, 163.0, 171.0, 169.0, 173.0, 179.0, 184.0, 192.0, 189.0, 193.0, 197.0, 195.0, 198.0, 191.0, 195.0, 193.0, 230.0, 213.0, 198.0, 213.0, 202.0, 189.0, 186.0, 183.0, 184.0, 174.0, 173.0, 173.0, 167.0, 153.0, 147.0, 150.0, 146.0, 142.0, 148.0, 144.0, 0.0], \"exportKWh\": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], \"solarGen\": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 8.0, 4.0, 14.0, 28.0, 42.0, 54.0, 74.0, 98.0, 122.0, 138.0, 146.0, 158.0, 166.0, 170.0, 166.0, 168.0, 160.0, 156.0, 142.0, 132.0, 114.0, 94.0, 76.0, 58.0, 40.0, 24.0, 10.0, 4.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}, \"thermalProfile\": {\"chpLthwKWh\": [327.0, 325.0, 325.0, 325.0, 326.0, 325.0, 324.0, 325.0, 316.0, 324.0, 324.0, 323.0, 323.0, 324.0, 325.0, 327.0, 328.0, 329.0, 332.0, 333.0, 335.0, 336.0, 339.0, 335.0, 345.0, 345.0, 344.0, 342.0, 343.0, 335.0, 344.0, 344.0, 344.0, 345.0, 345.0, 343.0, 336.0, 342.0, 341.0, 340.0, 338.0, 338.0, 335.0, 326.0, 333.0, 332.0, 330.0, 0.0], \"chpSteamKWh\": [406.7638791999999, 406.7638791999999, 407.04769999999996, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.4776775999999, 406.7638791999999, 407.04769999999996, 406.4776775999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 407.04769999999996, 406.7638791999999, 406.7638791999999, 406.4776775999999, 406.7638791999999, 407.04769999999996, 406.7638791999999, 406.7638791999999, 407.04769999999996, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 407.04769999999996, 406.4776775999999, 406.7638791999999, 407.04769999999996, 406.7638791999999, 407.04769999999996, 406.7638791999999, 406.7638791999999, 406.7638791999999, 407.04769999999996, 407.04769999999996, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 0.0], \"boilerSteamKWh\": [432.7950000000001, 430.1110000000001, 456.95100000000014, 463.66100000000006, 488.48800000000006, 483.12, 566.3240000000001, 488.48800000000006, 457.62200000000007, 478.42300000000006, 502.57900000000006, 550.22, 570.3500000000001, 503.92100000000005, 493.85600000000005, 507.2760000000001, 509.9600000000001, 485.1330000000001, 431.4530000000001, 407.297, 327.448, 331.47400000000005, 314.69900000000007, 453.59600000000006, 399.24500000000006, 360.32700000000006, 347.5780000000001, 338.855, 314.0280000000001, 265.0450000000001, 216.06200000000004, 296.58200000000005, 289.87200000000007, 193.24800000000005, 257.66400000000004, 289.87200000000007, 220.08800000000002, 244.91500000000002, 294.5690000000001, 262.3610000000001, 267.72900000000004, 293.22700000000003, 337.51300000000003, 339.52600000000007, 360.99800000000005, 362.3400000000001, 346.90700000000004, 0.0]}, \"steam\": {\"chpSteamKWh\": [406.7638791999999, 406.7638791999999, 407.04769999999996, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.4776775999999, 406.7638791999999, 407.04769999999996, 406.4776775999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 407.04769999999996, 406.7638791999999, 406.7638791999999, 406.4776775999999, 406.7638791999999, 407.04769999999996, 406.7638791999999, 406.7638791999999, 407.04769999999996, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 407.04769999999996, 406.4776775999999, 406.7638791999999, 407.04769999999996, 406.7638791999999, 407.04769999999996, 406.7638791999999, 406.7638791999999, 406.7638791999999, 407.04769999999996, 407.04769999999996, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 0.0], \"fsCombiSteamKWh\": [298.44444444444446, 175.55555555555557, 368.66666666666663, 316.0, 316.0, 245.77777777777777, 351.11111111111114, 298.44444444444446, 263.3333333333333, 280.8888888888889, 298.44444444444446, 351.11111111111114, 333.5555555555556, 280.8888888888889, 280.8888888888889, 316.0, 351.11111111111114, 333.5555555555556, 298.44444444444446, 298.44444444444446, 245.77777777777777, 245.77777777777777, 298.44444444444446, 158.0, 193.11111111111111, 140.44444444444446, 0.0, 0.0, 263.3333333333333, 245.77777777777777, 140.44444444444446, 193.11111111111111, 316.0, 158.0, 193.11111111111111, 263.3333333333333, 122.88888888888889, 210.66666666666669, 263.3333333333333, 245.77777777777777, 210.66666666666669, 193.11111111111111, 280.8888888888889, 263.3333333333333, 245.77777777777777, 263.3333333333333, 298.44444444444446, 0.0], \"boiler1SteamKWh\": [207.33900000000003, 213.37800000000004, 220.08800000000005, 214.72000000000003, 238.87600000000003, 293.22700000000003, 312.01500000000004, 265.045, 234.17900000000003, 222.77200000000002, 246.92800000000005, 268.40000000000003, 313.357, 264.374, 251.62500000000003, 246.92800000000005, 256.32200000000006, 261.01900000000006, 212.70700000000002, 195.26100000000002, 137.555, 154.33000000000004, 93.94000000000001, 228.81100000000004, 141.58100000000002, 143.59400000000002, 118.09600000000003, 137.555, 239.54700000000005, 190.56400000000005, 165.06600000000003, 224.11400000000003, 217.40400000000002, 135.54200000000003, 203.31300000000005, 220.08800000000005, 152.317, 195.93200000000002, 220.08800000000005, 180.49900000000005, 193.91900000000004, 230.15300000000005, 248.94100000000003, 246.92800000000005, 263.03200000000004, 260.34800000000007, 252.29600000000002, 0.0], \"boiler2SteamKWh\": [225.45600000000002, 216.73300000000003, 236.86300000000006, 248.94100000000003, 249.61200000000005, 189.893, 254.30900000000003, 223.44300000000004, 223.44300000000004, 255.65100000000004, 255.65100000000004, 281.82000000000005, 256.99300000000005, 239.54700000000005, 242.23100000000002, 260.34800000000007, 253.63800000000003, 224.11400000000003, 218.74600000000004, 212.03600000000003, 189.893, 177.14400000000003, 220.75900000000004, 224.78500000000003, 257.66400000000004, 216.73300000000003, 229.48200000000003, 201.30000000000004, 74.48100000000001, 74.48100000000001, 50.99600000000001, 72.46800000000002, 72.46800000000002, 57.70600000000001, 54.351000000000006, 69.784, 67.77100000000002, 48.983000000000004, 74.48100000000001, 81.86200000000002, 73.81000000000002, 63.074000000000005, 88.57200000000002, 92.59800000000001, 97.96600000000001, 101.99200000000002, 94.611, 0.0], \"boiler3SteamKWh\": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}, \"lthw\": {\"chpLthwGenerated\": [327.0, 325.0, 325.0, 325.0, 326.0, 325.0, 324.0, 325.0, 316.0, 324.0, 324.0, 323.0, 323.0, 324.0, 325.0, 327.0, 328.0, 329.0, 332.0, 333.0, 335.0, 336.0, 339.0, 335.0, 345.0, 345.0, 344.0, 342.0, 343.0, 335.0, 344.0, 344.0, 344.0, 345.0, 345.0, 343.0, 336.0, 342.0, 341.0, 340.0, 338.0, 338.0, 335.0, 326.0, 333.0, 332.0, 330.0, 0.0], \"chpLthwRejected\": [74.5, 76.0, 75.5, 76.0, 77.0, 76.0, 74.5, 71.5, 75.0, 71.5, 68.5, 67.0, 58.0, 58.5, 55.5, 63.0, 64.0, 71.5, 78.0, 76.0, 83.0, 93.0, 106.0, 114.0, 115.0, 117.5, 118.0, 117.5, 118.5, 118.0, 109.5, 112.5, 117.0, 122.5, 122.5, 118.5, 122.5, 121.0, 121.5, 119.0, 110.0, 107.0, 99.5, 97.0, 97.5, 95.0, 87.0, 0.0], \"chpLthwUtilised\": [505.0, 498.0, 499.0, 498.0, 498.0, 498.0, 499.0, 507.0, 482.0, 505.0, 511.0, 512.0, 530.0, 531.0, 539.0, 528.0, 528.0, 515.0, 508.0, 514.0, 504.0, 486.0, 466.0, 442.0, 460.0, 455.0, 452.0, 449.0, 449.0, 434.0, 469.0, 463.0, 454.0, 445.0, 445.0, 449.0, 427.0, 442.0, 439.0, 442.0, 456.0, 462.0, 471.0, 458.0, 471.0, 474.0, 486.0, 0.0]}, \"heatPumps\": {\"ashp1Heat\": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], \"ashp1Elec\": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], \"ashp2Heat\": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], \"ashp2Elec\": [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0], \"wshpHeat\": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], \"wshpElec\": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}}, \"hhProfiles\": {\"times\": [\"1900-06-03 01:00:00\", \"1900-06-03 01:30:00\", \"1900-06-03 02:00:00\", \"1900-06-03 02:30:00\", \"1900-06-03 03:00:00\", \"1900-06-03 03:30:00\", \"1900-06-03 04:00:00\", \"1900-06-03 04:30:00\", \"1900-06-03 05:00:00\", \"1900-06-03 05:30:00\", \"1900-06-03 06:00:00\", \"1900-06-03 06:30:00\", \"1900-06-03 07:00:00\", \"1900-06-03 07:30:00\", \"1900-06-03 08:00:00\", \"1900-06-03 08:30:00\", \"1900-06-03 09:00:00\", \"1900-06-03 09:30:00\", \"1900-06-03 10:00:00\", \"1900-06-03 10:30:00\", \"1900-06-03 11:00:00\", \"1900-06-03 11:30:00\", \"1900-06-03 12:00:00\", \"1900-06-03 12:30:00\", \"1900-06-03 13:00:00\", \"1900-06-03 13:30:00\", \"1900-06-03 14:00:00\", \"1900-06-03 14:30:00\", \"1900-06-03 15:00:00\", \"1900-06-03 15:30:00\", \"1900-06-03 16:00:00\", \"1900-06-03 16:30:00\", \"1900-06-03 17:00:00\", \"1900-06-03 17:30:00\", \"1900-06-03 18:00:00\", \"1900-06-03 18:30:00\", \"1900-06-03 19:00:00\", \"1900-06-03 19:30:00\", \"1900-06-03 20:00:00\", \"1900-06-03 20:30:00\", \"1900-06-03 21:00:00\", \"1900-06-03 21:30:00\", \"1900-06-03 22:00:00\", \"1900-06-03 22:30:00\", \"1900-06-03 23:00:00\", \"1900-06-03 23:30:00\", \"1900-06-04 00:00:00\", \"Period 48\"], \"steamPressure\": [76.521, 76.674, 76.73, 76.601, 76.547, 76.501, 76.493, 76.602, 76.671, 76.035, 76.116, 76.083, 76.353, 76.606, 76.791, 76.711, 76.774, 76.787, 76.623, 76.596, 76.552, 76.656, 76.399, 75.596, 75.181, 75.456, 75.213, 74.146, 73.628, 72.946, 72.767, 73.9, 74.229, 73.201, 73.139, 73.235, 72.806, 73.518, 73.521, 72.952, 71.544, 73.764, 74.541, 75.781, 76.044, 75.876, 75.98, 0.0], \"mcrPct\": [2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 0.0], \"importKWh\": [152.0, 147.0, 146.0, 147.0, 147.0, 144.0, 144.0, 145.0, 144.0, 143.0, 145.0, 149.0, 163.0, 171.0, 169.0, 173.0, 179.0, 184.0, 192.0, 189.0, 193.0, 197.0, 195.0, 198.0, 191.0, 195.0, 193.0, 230.0, 213.0, 198.0, 213.0, 202.0, 189.0, 186.0, 183.0, 184.0, 174.0, 173.0, 173.0, 167.0, 153.0, 147.0, 150.0, 146.0, 142.0, 148.0, 144.0, 0.0], \"exportKWh\": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], \"temp1\": [6.47187614440917, 5.97187614440917, 5.69062614440917, 5.47812461853027, 5.671875, 5.61874961853027, 5.76250076293945, 5.14999961853027, 4.69375038146972, 4.90937614440917, 4.53437614440917, 4.55624961853027, 6.24374961853027, 13.6749992370605, 22.2906265258789, 23.7156257629394, 18.75, 23.171875, 16.4000015258789, 13.0499992370605, 13.7781257629394, 14.7562522888183, 15.6906242370605, 16.0437507629394, 16.8875007629394, 17.4656257629394, 17.7625007629394, 18.8093757629394, 19.09375, 19.2437515258789, 19.6593742370605, 19.5875015258789, 19.4437522888183, 19.2593765258789, 18.9156265258789, 18.6593742370605, 18.2374992370605, 17.3187522888183, 16.4187507629394, 15.1875, 13.8812522888183, 12.6343765258789, 11.5718765258789, 10.6500015258789, 9.79999923706054, 9.21562576293945, 8.52499961853027, 0.0], \"temp2\": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], \"temp3\": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}, \"tempLabels\": {\"temp1\": \"Outside Air Temp (\\u00b0C)\", \"temp2\": \"ASHP1 Flow Temp (\\u00b0C)\", \"temp3\": \"ASHP2 Flow Temp (\\u00b0C)\"}}, \"calorificValues\": {\"2026-01\": 4.051699999999999, \"2026-02\": 3.7994}, \"indexationValues\": {}}";
 
 const cefFallbackData = '{"2026-04": {"Bridlington": {"siteName": "Bridlington", "lastReportDate": "2026-05-01", "startDate": "2026-04-01", "endDate": "2027-03-31", "elapsedDays": 30, "fullYearDays": 364, "annualTarget": 178813.0, "ytdForecast": 16288.976573966072, "ytdActual": 15704.517707502026, "ytdExcusing": 7.021384508567534, "ytdRunHours": 0.0, "annualRunHours": 0.0, "monthlyAvailTarget": null, "monthlyAvailActual": null, "ytdAvailTarget": null, "ytdAvailActual": null, "notes": "Notes: Solar at 118.29 % of generation forecast.\\nHeat pumps + heat pump carbon \\u00a3(3,323) in the month. YTD excusing causes:\\nExcusing Cause (rtn temps): \\u00a30 (to be agreed)\\nExcusing Cause (solar): \\u00a37 (to be agreed)\\nCOP of heat pumps 1.36 in the month vs 2.19 forecast.", "solutionsJobNo": "CE20005", "veulsJobNo": "VC90214", "chpRunHoursActualMonth": 50, "expectedYtdSavings": 14737.335164835165, "adjustedYtdSavings": 15711.539092010593, "rawSavingsVariance": 967.1825426668602, "adjustedSavingsVariance": 974.2039271754275, "progressPercentage": 8.241758241758241, "expectedRunHoursYtd": 0.0, "outageHoursYtd": 0.0, "outageCostYtd": 0.0, "status": "Ahead (Raw & Adj)", "statusClass": "badge-success"}, "Coventry": {"siteName": "Coventry", "lastReportDate": "2026-05-01", "startDate": "2025-06-24", "endDate": "2026-06-23", "elapsedDays": 311, "fullYearDays": 364, "annualTarget": 2224815.0, "ytdForecast": 1883281.196800559, "ytdActual": 1921219.477951884, "ytdExcusing": 139704.0909129071, "ytdRunHours": 0.0, "annualRunHours": 0.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 1.0, "ytdAvailTarget": 0.9163987138263665, "ytdAvailActual": 0.9384378349410504, "notes": "Year 5: (Apr 2026) \\nMonthly CHP availability: 100% vs. 93.33% target   (720 hrs v 672)                                                                \\nMonthly savings: \\u00a3 8,384 (Based on base tariffs.)\\n\\nYear 5: YTD\\nYTD CHP availability: 93.84% vs. 91.64% target  (7,004.5 v 6,840)                                                                   \\nYTD savings: \\u00a3180,587 (Based on base tariffs.)\\n\\nYTD Excusing Causes-\\nCHP downtime: \\u00a322,766 (partially agreed)\\nLTHW utilisation: \\u00a361,571 (to be agreed)\\n MTHW high return temps: \\u00a378,133 (to be agreed)\\n\\u2022\\tCHP generated MTHW above hourly forecast of 891 kW. Actual was 954 kW in the month. The associated gain was \\u00a32,070 in the month.\\n\\u2022\\tExport issue investigated and found that the engine has not been modulating. The overnight site electrical demand is now less than MCR. Acer have accessed the meter, but, there is still an ongoing issue. Questions raised by Stewart Willliams to Mitie.", "expectedYtdSavings": 1900872.1565934066, "adjustedYtdSavings": 2060923.5688647912, "rawSavingsVariance": 20347.321358477464, "adjustedSavingsVariance": 160051.41227138462, "progressPercentage": 85.43956043956044, "expectedRunHoursYtd": 0.0, "outageHoursYtd": 455.3, "outageCostYtd": 22766.0, "status": "Ahead (Raw & Adj)", "statusClass": "badge-success"}, "Cheltenham General Hospital": {"siteName": "Cheltenham General Hospital", "lastReportDate": "2026-05-01", "startDate": "2025-11-14", "endDate": "2026-11-13", "elapsedDays": 168, "fullYearDays": 364, "annualTarget": 801040.0, "ytdForecast": 384404.39786994416, "ytdActual": 344690.6700565131, "ytdExcusing": 33172.208946266015, "ytdRunHours": 635.8, "annualRunHours": 1456.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 0.9111111111111111, "ytdAvailTarget": 0.9285714285714286, "ytdAvailActual": 0.9027777777777778, "notes": "Reduced thermal demand: \\u00a34,3224 (to be agreed)\\nCHP downtime: \\u00a3187 (partially agreed)\\nBoiler 1 & 3 Economiser Excusing Cause: \\u00a386 (to be agreed)\\nYTD excusing causes:\\nReduced thermal demand: \\u00a328,694 (to be agreed)\\nCHP downtime: \\u00a33,848 (partially agreed)\\nBoiler 1 & 3 Economiser Excusing Cause: \\u00a3487 (to be agreed)", "solutionsJobNo": "CE20003", "veulsJobNo": "VC90190", "chpRunHoursActualMonth": 656, "expectedYtdSavings": 369710.76923076925, "adjustedYtdSavings": 377862.87900277914, "rawSavingsVariance": -25020.099174256145, "adjustedSavingsVariance": 8152.1097720098915, "progressPercentage": 46.15384615384615, "expectedRunHoursYtd": 672.0, "outageHoursYtd": 36.200000000000045, "outageCostYtd": 3848.0, "status": "Ahead (Adj Only)", "statusClass": "badge-warning"}, "Gloucestershire": {"siteName": "Gloucestershire", "lastReportDate": "2026-05-01", "startDate": "2025-11-14", "endDate": "2026-11-13", "elapsedDays": 168, "fullYearDays": 364, "annualTarget": 2069753.0, "ytdForecast": 1011845.3575969402, "ytdActual": 860494.6787472423, "ytdExcusing": 98319.57088450716, "ytdRunHours": 0.0, "annualRunHours": 8232.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 0.9583333333333334, "ytdAvailTarget": 0.9286954365079365, "ytdAvailActual": 0.8937251984126984, "notes": "Monthly excusing causes:\\nCHP Downtime: \\u00a3879 (to be agreed)\\nLow demand: \\u00a314,568 (agreed in principle).\\n\\nYTD excusing causes:\\nCHP Downtime: \\u00a34,859 (partially agreed).\\nLow demand: \\u00a393,460 (agreed in principle).", "solutionsJobNo": "CE20011", "veulsJobNo": "VC90252", "chpRunHoursActualMonth": 690, "expectedYtdSavings": 955270.6153846155, "adjustedYtdSavings": 958814.2496317495, "rawSavingsVariance": -94775.93663737318, "adjustedSavingsVariance": 3543.634247133974, "progressPercentage": 46.15384615384615, "expectedRunHoursYtd": 3799.3846153846157, "outageHoursYtd": 3799.3846153846157, "outageCostYtd": 4859.0, "status": "Ahead (Adj Only)", "statusClass": "badge-warning"}, "Imperial College London": {"siteName": "Imperial College London", "lastReportDate": "2026-05-01", "startDate": "2026-01-01", "endDate": "2026-12-31", "elapsedDays": 120, "fullYearDays": 364, "annualTarget": 7700000.0, "ytdForecast": 0.0, "ytdActual": 0.0, "ytdExcusing": 0.0, "ytdRunHours": 0.0, "annualRunHours": 0.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 0.9694444444444444, "ytdAvailTarget": 0.9333333333333333, "ytdAvailActual": 0.9451388888888889, "notes": "Agreement not live so no guaranteed savings to report on", "solutionsJobNo": "CE20010", "veulsJobNo": "VC90203", "chpRunHoursActualMonth": 1402, "expectedYtdSavings": 2538461.5384615385, "adjustedYtdSavings": 0.0, "rawSavingsVariance": -2538461.5384615385, "adjustedSavingsVariance": -2538461.5384615385, "progressPercentage": 32.967032967032964, "expectedRunHoursYtd": 0.0, "outageHoursYtd": 0.0, "outageCostYtd": 0.0, "status": "Behind Target", "statusClass": "badge-danger"}, "Leeds St James": {"siteName": "Leeds St James", "lastReportDate": "2026-05-01", "startDate": "2025-06-13", "endDate": "2026-06-12", "elapsedDays": 322, "fullYearDays": 364, "annualTarget": 2832420.0, "ytdForecast": 2484844.389672509, "ytdActual": 2380012.1113577066, "ytdExcusing": 44318.18350790805, "ytdRunHours": 36.0, "annualRunHours": 8064.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 0.9833333333333333, "ytdAvailTarget": 0.9192546583850931, "ytdAvailActual": 0.8962215320910973, "notes": "Notes: \\n\\u2022\\tPlease note that combi steam calculates from \\u00bd hour header pressure, and CHP steam is calculated from the data sheet, with f/s the remainder.\\n\\u2022\\tAvailability of the engine is up  on forecast and the CHP LTHW utilisation kW are higher:\\nF/c LTHW / hr\\t1,460 kW\\tMonth = +185,306 kWh\\nActual LTHW/ hr\\t1,683 kW\\t\\u00a37,149\\n\\n\\n\\u2022\\tSite thermal demand is down 1,128 MWh in the month. \\n\\u2022\\tElectrical demand is down in the month 63.4 MWh in the month, and down -448 MWh YTD.\\n\\t\\tMONTH Variance\\nF/c day elec generation / hr\\t4,174 kW\\tMonth = +83,141 kWh\\nActual day elec generation/ hr\\t4,181 kW\\t\\u00a3712\\n\\t\\tMONTH Variance\\nF/c night elec generation / hr\\t3,625 kW\\tMonth = +83,930 kWh\\nActual night elec generation/ hr\\t3,888 kW\\t\\u00a3300\\n\\n\\n\\u2022\\tVariance \\u00a318,867 due to update of LTHW utilisation data and updated cv rate and gas / electricity tariffs for January.", "solutionsJobNo": "CE20015", "veulsJobNo": "VC90261", "chpRunHoursActualMonth": 708, "expectedYtdSavings": 2505602.3076923075, "adjustedYtdSavings": 2424330.2948656147, "rawSavingsVariance": -125590.19633460091, "adjustedSavingsVariance": -81272.01282669278, "progressPercentage": 88.46153846153845, "expectedRunHoursYtd": 7133.538461538461, "outageHoursYtd": 7097.538461538461, "outageCostYtd": 0.0, "status": "Behind Target", "statusClass": "badge-danger"}, "Lothian": {"siteName": "Lothian", "lastReportDate": "2026-05-01", "startDate": "2025-07-01", "endDate": "2026-06-30", "elapsedDays": 304, "fullYearDays": 364, "annualTarget": 1334692.7314763109, "ytdForecast": 1130206.9128956227, "ytdActual": 973170.4322204666, "ytdExcusing": 120383.09927613141, "ytdRunHours": 6792.5, "annualRunHours": 8064.0, "monthlyAvailTarget": 0.9347222222222222, "monthlyAvailActual": 0.8902777777777777, "ytdAvailTarget": 0.9210526315789473, "ytdAvailActual": 0.9309895833333334, "notes": "Monthly Excusing Causes:\\n\\u00a3185 (CHP downtime) (to be agreed)\\n\\u00a311,837 (electrical demand including CCL remodel) (to be agreed)  \\n\\nYTD Excusing Causes:\\n\\u00a3431 (CHP downtime) (to be agreed)\\n\\u00a3119,952  (electrical demand including CCL remodel) (to be agreed)  \\u2022\\tThe generated LTHW is below data sheet expectations. What is utilised is a higher percent of what is actually generated. \\n\\u2022\\tElectrical demand Excusing Cause has been included and has been re- based on the updated Year 7 demand. This includes CCL payable.\\nVariance of \\u00a3 (1,303) due to gas updates and a wkbook change to combi steam. A quote for a new replacement is being sought.", "solutionsJobNo": "CE20014", "veulsJobNo": "VC90299", "chpRunHoursActualMonth": 641, "expectedYtdSavings": 1114688.4350791168, "adjustedYtdSavings": 1093553.531496598, "rawSavingsVariance": -141518.0028586503, "adjustedSavingsVariance": -21134.90358251892, "progressPercentage": 83.51648351648352, "expectedRunHoursYtd": 6734.769230769231, "outageHoursYtd": 0.0, "outageCostYtd": 0.0, "status": "Behind Target", "statusClass": "badge-danger"}, "Natural History Museum": {"siteName": "Natural History Museum", "lastReportDate": "2026-05-01", "startDate": "2025-06-21", "endDate": "2026-06-20", "elapsedDays": 314, "fullYearDays": 364, "annualTarget": 1279742.1354487392, "ytdForecast": 1101936.6682932663, "ytdActual": 1228214.2339427222, "ytdExcusing": 29261.939519815096, "ytdRunHours": 0.0, "annualRunHours": 0.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 1.0, "ytdAvailTarget": 0.9171974522292994, "ytdAvailActual": 0.9867303609341825, "notes": "Year 2: (Apr 2026)\\nMonthly CHP availability: 100% vs. 93.33% target. (Ran 720 v 672 hrs)\\nMonthly solar: 5,966 kWh v 5,174 kWh target. \\nMonthly ASHP CoP:  4.0  v 3.6 target. \\nMonthly WSHP CoP: 3.48 v 3.59 target.  \\nMonthly absorption chiller COP: 0.11 v 0.7 forecast (did not run)\\nMonthly electric chiller EER: 4.6 v forecast 5.0 target.   \\nMonthly Excusing Causes \\nCHP downtime: \\u00a30 (to be agreed)\\nWSHP high RT Excusing Cause: \\u00a30 (to be agreed)\\nASHP high RT Excusing Cause: \\u00a394 (to be agreed)", "expectedYtdSavings": 1103953.3805794069, "adjustedYtdSavings": 1257476.1734625374, "rawSavingsVariance": 124260.85336331534, "adjustedSavingsVariance": 153522.7928831305, "progressPercentage": 86.26373626373626, "expectedRunHoursYtd": 0.0, "outageHoursYtd": 0.0, "outageCostYtd": 0.0, "status": "Ahead (Raw & Adj)", "statusClass": "badge-success"}, "New Cross": {"siteName": "New Cross", "lastReportDate": "2026-05-01", "startDate": "2025-10-10", "endDate": "2026-10-09", "elapsedDays": 203, "fullYearDays": 364, "annualTarget": 631843.1646430587, "ytdForecast": 220510.88292616012, "ytdActual": 195251.00484850106, "ytdExcusing": 184.395789443196, "ytdRunHours": 0.0, "annualRunHours": 0.0, "monthlyAvailTarget": null, "monthlyAvailActual": null, "ytdAvailTarget": null, "ytdAvailActual": null, "notes": "Down in the month due to low site electrical demand resulting in exporting generated electricity and throttling generation.\\n\\u00a31,494 variance in Solar PV as export calculation updated. \\nNo heat pump csv data, so meter reads used to approximate electrical consumption in day and night periods, as well as heat output.\\n\\u00a385 variance due to heat pump COP (1.8 vs 1.7 target) and calculations/approximations using the meter reads.\\n\\nStill awaiting confirmation from ECS.", "expectedYtdSavings": 352374.0725893981, "adjustedYtdSavings": 195435.40063794426, "rawSavingsVariance": -157123.06774089707, "adjustedSavingsVariance": -156938.67195145387, "progressPercentage": 55.769230769230774, "expectedRunHoursYtd": 0.0, "outageHoursYtd": 0.0, "outageCostYtd": 0.0, "status": "Behind Target", "statusClass": "badge-danger"}, "Ninewells": {"siteName": "Ninewells", "lastReportDate": "2026-05-01", "startDate": "2026-03-01", "endDate": "2027-02-28", "elapsedDays": 61, "fullYearDays": 364, "annualTarget": 3975015.4695444647, "ytdForecast": 715450.2899435408, "ytdActual": 678109.7835729291, "ytdExcusing": 24018.915360104205, "ytdRunHours": 1352.0, "annualRunHours": 8064.0, "monthlyAvailTarget": 0.8333333333333334, "monthlyAvailActual": 0.8513888888888889, "ytdAvailTarget": 0.8524590163934426, "ytdAvailActual": 0.9234972677595629, "notes": "Down in the month due to:\\n\\u2022\\tVery low LTHW utilisation, CHP LTHW \\u00a3(27,714).\\n\\u2022\\tCHP steam \\u00a3(4,004)\\n\\u2022\\tFREME heat recovery \\u00a3(3,318)\\n\\nAs a silver lining, the capacity market payment is \\u00a311.8k.", "solutionsJobNo": "CE20006", "veulsJobNo": "VC90224", "chpRunHoursActualMonth": 613, "expectedYtdSavings": 666142.7023137702, "adjustedYtdSavings": 702128.6989330333, "rawSavingsVariance": 11967.081259158906, "adjustedSavingsVariance": 35985.99661926308, "progressPercentage": 16.758241758241756, "expectedRunHoursYtd": 1351.3846153846152, "outageHoursYtd": 0.0, "outageCostYtd": 0.0, "status": "Ahead (Raw & Adj)", "statusClass": "badge-success"}, "Northampton": {"siteName": "Northampton", "lastReportDate": "2026-05-01", "startDate": "2025-08-24", "endDate": "2026-08-23", "elapsedDays": 250, "fullYearDays": 364, "annualTarget": 1156552.0, "ytdForecast": 885321.1811398052, "ytdActual": 691845.665983592, "ytdExcusing": 109946.33270362565, "ytdRunHours": 0.0, "annualRunHours": 8232.0, "monthlyAvailTarget": 0.9334467257927348, "monthlyAvailActual": 0.9777777777777777, "ytdAvailTarget": 0.9439480217065566, "ytdAvailActual": 0.8768333333333334, "notes": "Monthly result supported by excusing values :\\u00a35,764 biomass \\u00a3 2036 CHP downtime, \\u00a3108 hot well temp , all to be agreed                                                                                YTD \\u00a388,699  biomass, \\u00a3 19705 downtime and \\u00a3 256 hotwell all partially agreed", "solutionsJobNo": "CE20004", "veulsJobNo": "VC90206", "chpRunHoursActualMonth": 704, "expectedYtdSavings": 794335.1648351648, "adjustedYtdSavings": 801791.9986872177, "rawSavingsVariance": -102489.49885157275, "adjustedSavingsVariance": 7456.833852052921, "progressPercentage": 68.68131868131869, "expectedRunHoursYtd": 5653.846153846154, "outageHoursYtd": 5653.846153846154, "outageCostYtd": 19705.0, "status": "Ahead (Adj Only)", "statusClass": "badge-warning"}, "Nottingham": {"siteName": "Nottingham", "lastReportDate": "2026-05-01", "startDate": "2026-04-01", "endDate": "2027-03-31", "elapsedDays": 30, "fullYearDays": 364, "annualTarget": 3322315.127278623, "ytdForecast": 285364.8201000801, "ytdActual": 262022.74820271216, "ytdExcusing": 52598.492366233426, "ytdRunHours": 719.0, "annualRunHours": 16464.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 0.0, "ytdAvailTarget": 0.9333333333333333, "ytdAvailActual": 0.0, "notes": "CHP 2 under availability target but operating at 100% output when on.\\n\\nClient still awaiting further evidence for the fractured alternator excusing cause (from meeting minutes).\\n\\nIssue with heat pump data, until resolved will register as a negative value, currently (\\u00a31,388) in the month.\\n\\nUpdated CV rates to average of the previous contract year.%", "expectedYtdSavings": 273817.1808196667, "adjustedYtdSavings": 314621.2405689456, "rawSavingsVariance": -11794.432616954553, "adjustedSavingsVariance": 40804.05974927888, "progressPercentage": 8.241758241758241, "expectedRunHoursYtd": 1356.923076923077, "outageHoursYtd": 637.9230769230769, "outageCostYtd": 0.0, "status": "Ahead (Adj Only)", "statusClass": "badge-warning"}, "Northwick Park": {"siteName": "Northwick Park", "lastReportDate": "2026-05-01", "startDate": "2026-04-01", "endDate": "2027-03-31", "elapsedDays": 30, "fullYearDays": 364, "annualTarget": 2759882.0, "ytdForecast": 234336.73799518857, "ytdActual": 248111.1043711367, "ytdExcusing": 1121.6222626187566, "ytdRunHours": 711.5, "annualRunHours": 8232.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 0.9881944444444445, "ytdAvailTarget": 0.9333333333333333, "ytdAvailActual": 0.9881944444444445, "notes": "Monthly excusing causes:Missing Block J solar panels: \\u00a3630 (agreed in principle)\\nCHP downtime: \\u00a31,122 (to be agreed)", "expectedYtdSavings": 227462.8021978022, "adjustedYtdSavings": 249232.72663375546, "rawSavingsVariance": 20648.302173334494, "adjustedSavingsVariance": 21769.92443595326, "progressPercentage": 8.241758241758241, "expectedRunHoursYtd": 678.4615384615385, "outageHoursYtd": 24.0, "outageCostYtd": 1122.0, "status": "Ahead (Raw & Adj)", "statusClass": "badge-success"}, "Manchester Energy Network": {"siteName": "Manchester Energy Network", "lastReportDate": "2026-05-01", "startDate": "2026-04-01", "endDate": "2027-03-31", "elapsedDays": 30, "fullYearDays": 364, "annualTarget": 625245.1278421538, "ytdForecast": 50558.70738174549, "ytdActual": 56579.65068786245, "ytdExcusing": 0.0, "ytdRunHours": 0.0, "annualRunHours": 0.0, "monthlyAvailTarget": 0.92, "monthlyAvailActual": 0.9958333333333333, "ytdAvailTarget": 0.92, "ytdAvailActual": 0.9958333333333333, "notes": "0", "expectedYtdSavings": 51531.19185512256, "adjustedYtdSavings": 56579.65068786245, "rawSavingsVariance": 5048.458832739889, "adjustedSavingsVariance": 5048.458832739889, "progressPercentage": 8.241758241758241, "expectedRunHoursYtd": 0.0, "outageHoursYtd": 0.0, "outageCostYtd": 0.0, "status": "Ahead (Raw & Adj)", "statusClass": "badge-success"}, "Oxford": {"siteName": "Oxford", "lastReportDate": "2026-05-01", "startDate": "2025-10-01", "endDate": "2026-09-30", "elapsedDays": 212, "fullYearDays": 364, "annualTarget": 3567085.130125938, "ytdForecast": 2029876.0571875009, "ytdActual": 2027251.2030453377, "ytdExcusing": 6002.782032142859, "ytdRunHours": 4940.0, "annualRunHours": 8232.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 0.9763888888888889, "ytdAvailTarget": 0.9339622641509434, "ytdAvailActual": 0.9709119496855346, "notes": "CHP heat utilised lower than forecast, (\\u00a3 9K) exhaust and (\\u00a38K jacket water, Churchill heat lower than forecast (\\u00a38K), Electrical effciency lower than forecast (\\u00a36K)and demand side savings always below forecast (\\u00a32K)", "solutionsJobNo": "CE20008", "veulsJobNo": "VC90223", "chpRunHoursActualMonth": 703, "expectedYtdSavings": 2077533.0977656564, "adjustedYtdSavings": 2033253.9850774806, "rawSavingsVariance": -50281.89472031873, "adjustedSavingsVariance": -44279.11268817587, "progressPercentage": 58.24175824175825, "expectedRunHoursYtd": 4794.461538461539, "outageHoursYtd": 0.0, "outageCostYtd": 0.0, "status": "Behind Target", "statusClass": "badge-danger"}, "Salford": {"siteName": "Salford", "lastReportDate": "2026-05-01", "startDate": "2025-05-15", "endDate": "2026-05-14", "elapsedDays": 351, "fullYearDays": 364, "annualTarget": 2211502.002106055, "ytdForecast": 2128579.2882955093, "ytdActual": 1845810.605881732, "ytdExcusing": 229885.09288202613, "ytdRunHours": 7365.0, "annualRunHours": 8064.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 0.95, "ytdAvailTarget": 0.9230769230769231, "ytdAvailActual": 0.8742877492877493, "notes": "Monthly excusing causes:\\nCHP downtime: \\u00a3170 (to be agreed)\\nLow methane content excusing cause: \\u00a36,845 (agreed in principle)                          There is a positive variance in the month of \\u00a36,757,\\nLTHW shortfall due to trauma unit high temps: \\u00a314,182 (not agreed)                                                YTD excusing causes\\nCHP downtime: \\u00a32,458 (partially agreed).\\nLow methane excusing cause: \\u00a362,273 (agreed in principle)\\nElectrical incomer excusing cause: \\u00a318,672 (agreed in principle)\\nLTHW shortfall due to trauma unit high temps: \\u00a3139,683 (not agreed)\\nTurnberg Isolation Excusing Cause: \\u00a36,681 (to be agreed)  There is a positive variance in the month of \\u00a36,757, this is due to a correction being made to the combi gas, as it was discovered to have been over recording.", "solutionsJobNo": "CE20007", "veulsJobNo": "VC90225", "chpRunHoursActualMonth": 684, "expectedYtdSavings": 2132519.7877451247, "adjustedYtdSavings": 2075695.6987637582, "rawSavingsVariance": -286709.1818633927, "adjustedSavingsVariance": -56824.08898136648, "progressPercentage": 96.42857142857143, "expectedRunHoursYtd": 7776.0, "outageHoursYtd": 411.0, "outageCostYtd": 2458.0, "status": "Behind Target", "statusClass": "badge-danger"}, "Scarborough": {"siteName": "Scarborough", "lastReportDate": "2026-05-01", "startDate": "2026-04-01", "endDate": "2027-03-31", "elapsedDays": 30, "fullYearDays": 364, "annualTarget": 751864.4344180995, "ytdForecast": 59068.64643824022, "ytdActual": 32005.412136972715, "ytdExcusing": 316.57649195325234, "ytdRunHours": 50.0, "annualRunHours": 8232.0, "monthlyAvailTarget": 0.8333333333333334, "monthlyAvailActual": 0.06944444444444445, "ytdAvailTarget": 0.8333333333333334, "ytdAvailActual": 0.06944444444444445, "notes": "Excusing Month and Year to data as first month of contract year.\\nCHP downtime: \\u00a3255 (to be agreed)\\nHigh return temp: \\u00a361 (to be agreed)", "solutionsJobNo": "CE20005", "veulsJobNo": "VC90214", "chpRunHoursActualMonth": 50, "expectedYtdSavings": 61966.8489905027, "adjustedYtdSavings": 32321.988628925967, "rawSavingsVariance": -29961.436853529987, "adjustedSavingsVariance": -29644.860361576735, "progressPercentage": 8.241758241758241, "expectedRunHoursYtd": 678.4615384615385, "outageHoursYtd": 628.4615384615385, "outageCostYtd": 255.0, "status": "Behind Target", "statusClass": "badge-danger"}, "York": {"siteName": "York", "lastReportDate": "2026-05-01", "startDate": "2025-09-24", "endDate": "2026-09-23", "elapsedDays": 219, "fullYearDays": 364, "annualTarget": 1227443.6611466648, "ytdForecast": 764466.4926795746, "ytdActual": 697879.4748070639, "ytdExcusing": 43798.04456635525, "ytdRunHours": 0.0, "annualRunHours": 8232.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 0.6361111111111111, "ytdAvailTarget": 0.9269406392694064, "ytdAvailActual": 0.8236301369863014, "notes": "Notes:\\nYear 2: (Apr 2026 ) \\nMonthly Excusing Causes-\\nHigh return temps: \\u00a32,599 (agreed in principle)\\n        Year 2: YTD\\nYTD Excusing Causes-\\nCHP downtime: \\u00a328,226 (to be agreed)\\n High return temps: \\u00a36,119 (agreed in principle)\\nReduced output CHP (90% 20 Feb \\u2013 18 Mar) \\u00a39,453 (to be agreed)", "solutionsJobNo": "CE20002", "veulsJobNo": "VC90189", "chpRunHoursActualMonth": 458, "expectedYtdSavings": 738489.4554701087, "adjustedYtdSavings": 741677.5193734192, "rawSavingsVariance": -40609.98066304473, "adjustedSavingsVariance": 3188.063903310569, "progressPercentage": 60.16483516483516, "expectedRunHoursYtd": 4952.7692307692305, "outageHoursYtd": 4952.7692307692305, "outageCostYtd": 28226.0, "status": "Ahead (Adj Only)", "statusClass": "badge-warning"}, "Grampian": {"siteName": "Grampian", "lastReportDate": "2026-05-01", "startDate": "2025-12-12", "endDate": "2026-12-11", "elapsedDays": 140, "fullYearDays": 364, "annualTarget": 2457422.0104264678, "ytdForecast": 1208745.6219928109, "ytdActual": 765682.7420427478, "ytdExcusing": 334705.9099731264, "ytdRunHours": 0.0, "annualRunHours": 0.0, "monthlyAvailTarget": 0.94, "monthlyAvailActual": 0.953, "ytdAvailTarget": 0.94, "ytdAvailActual": 0.8585, "notes": "CEF Q1 report in agreement with zero position .Excusing cause in place for all CHP downtime and reduced output, but uses seasonal electrical efficiency target of 26% vs monthly target of 27.2% resulting in reported shortfall  to the customer , zeroed in this format pending review next month", "solutionsJobNo": "CE20009", "veulsJobNo": "VC90242", "chpRunHoursActualMonth": 707, "expectedYtdSavings": 945162.3117024876, "adjustedYtdSavings": 1100388.6520158742, "rawSavingsVariance": -179479.56965973985, "adjustedSavingsVariance": 155226.34031338652, "progressPercentage": 38.46153846153847, "expectedRunHoursYtd": 0.0, "outageHoursYtd": 0.0, "outageCostYtd": 0.0, "status": "Ahead (Adj Only)", "statusClass": "badge-warning"}, "The Christie": {"siteName": "The Christie", "lastReportDate": "2026-05-01", "startDate": "2025-11-19", "endDate": "2026-11-18", "elapsedDays": 163, "fullYearDays": 364, "annualTarget": 1999345.0, "ytdForecast": 962562.5059706263, "ytdActual": 659032.8542445591, "ytdExcusing": 350885.91545237345, "ytdRunHours": 3893.0, "annualRunHours": 8088.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 0.9930555555555556, "ytdAvailTarget": 0.9386503067484663, "ytdAvailActual": 0.9951431492842536, "notes": "Year 2: (Apr 2026 ) \\nMonthly CHP availability: 99.31% vs 93.33% target (715 hours v 672)\\nMonthly Excusing Causes:\\n\\u00a38,999 (reduced CHP output (50%)) (agreed in principle)\\nYear 2: YTD\\nCHP availability: 99.51% vs. 93.87% target                                                                      \\nSavings: \\u00a347,356 (Based on base tariffs.)\\nExcusing Causes-\\n\\u00a3350,886 (reduced CHP output (50%)) (agreed in principle)", "expectedYtdSavings": 895311.0851648352, "adjustedYtdSavings": 1009918.7696969325, "rawSavingsVariance": -236278.23092027614, "adjustedSavingsVariance": 114607.68453209731, "progressPercentage": 44.78021978021978, "expectedRunHoursYtd": 3621.824175824176, "outageHoursYtd": 0.0, "outageCostYtd": 0.0, "status": "Ahead (Adj Only)", "statusClass": "badge-warning"}}}';
@@ -263,8 +272,6 @@ let state = {
     selectedSite: null,   // set from DEFAULT_SITE during init()
     viewMode: 'site', // 'site' | 'home' | 'compare'
     comparisonSites: [],
-    comparisonExplorerMetric: 'Actual Gas',
-    comparisonExplorerType: 'line',
     timeRange: 'year',
     liveModel: false,
     actualTariffs: false,
@@ -337,16 +344,16 @@ function generateHourlyTelemetry(expectedGas, expectedElec, siteName) {
     // and general consistency if we can avoid it
     
     // Base values per period (48 periods per day)
-    const baseGas = expectedGas / 120 / 48; // 120 days? why hardcode this?
-    const baseElec = expectedElec / 120 / 48;
+    const baseGas = expectedGas / CONSTANTS.MOCK_DAYS / CONSTANTS.PERIODS_PER_DAY;
+    const baseElec = expectedElec / CONSTANTS.MOCK_DAYS / CONSTANTS.PERIODS_PER_DAY;
 
     // call function to get generated site perfomance factor
     const perfFactor = getSitePerformanceFactor(siteName);
 
-    for (let i = 0; i < 120; i++) { // 120 days of data loop
+    for (let i = 0; i < CONSTANTS.MOCK_DAYS; i++) { // 120 days of data loop
         const date = new Date(now);
                 // Last generated day = the anchor day itself (i = 119 -> 0 days back)
-        date.setDate(now.getDate() - (119 - i));
+        date.setDate(now.getDate() - (CONSTANTS.MOCK_DAYS -1 - i));
         // Local date, not UTC: toISOString() shifts dates back a day during BST
         const isoDate = toISODateLocal(date);
         
@@ -356,10 +363,10 @@ function generateHourlyTelemetry(expectedGas, expectedElec, siteName) {
         
         // 2. Seasonal Factor (weather-driven sine/cos wave over 120 days)
         // Gas declines as we move from winter (Jan) to spring/summer
-        const seasonalFactorGas = 1.0 + Math.cos((i / 120) * Math.PI) * 0.25; // hardcoded for 25%?
-        const seasonalFactorElec = 1.0 + Math.cos((i / 120) * Math.PI) * 0.08; // hardcoded for 8%, why?
+        const seasonalFactorGas = 1.0 + Math.cos((i / CONSTANTS.MOCK_DAYS) * Math.PI) * 0.25; // hardcoded for 25%?
+        const seasonalFactorElec = 1.0 + Math.cos((i / CONSTANTS.MOCK_DAYS) * Math.PI) * 0.08; // hardcoded for 8%, why?
 
-        for (let p = 0; p < 48; p++) { // generating the time data 
+        for (let p = 0; p < CONSTANTS.PERIODS_PER_DAY; p++) { // generating the time data 
             const hour = Math.floor(p / 2);
             const min = p % 2 === 0 ? '00' : '30';
             const time = `${String(hour).padStart(2, '0')}:${min}`;
@@ -433,7 +440,6 @@ function generateHourlyTelemetry(expectedGas, expectedElec, siteName) {
 // have an override for Chelenham (CGH) and the Christie
 function generateMockData() {
     const data = []; // array that will hold all site data
-    const now = new Date();
 
     sites.forEach((site, index) => { // loop so we can process one site at a time
         const siteScale = getSiteScale(site);
@@ -445,10 +451,10 @@ function generateMockData() {
             metrics: {
                 expectedGas: Math.round((500 + Math.random() * 200) * siteScale), // generate random value
                 expectedElec: Math.round((300 + Math.random() * 150) * siteScale), // generate random value
-                carbonFactorGas: 0.18, // hardcoded values, replace with const? uncertain if necessary as being written into site data varible 
-                carbonFactorElec: 0.21,  
-                contractualPriceGas: 0.04, // where does this come from? will it change on a yearly basis? if so don't hardcode this
-                contractualPriceElec: 0.15, // same as above
+                carbonFactorGas: CONSTANTS.CARBON_GAS,
+                carbonFactorElec: CONSTANTS.CARBON_ELEC,
+                contractualPriceGas: CONSTANTS.DEFAULT_PRICE_GAS,
+                contractualPriceElec: 0.15,
                 actualPriceGas: 0.045 + (Math.random() * 0.02 - 0.01), // randomised variations? do tariffs vary like this?
                 actualPriceElec: 0.18 + (Math.random() * 0.05 - 0.02),
                 // not sure what the point of this is since all sites in dashboard heve defaultSiteData?
@@ -462,8 +468,8 @@ function generateMockData() {
             siteData.metrics = { // override metrics with site specific values
                 expectedGas: Math.round(600 * siteScale),
                 expectedElec: Math.round(400 * siteScale),
-                carbonFactorGas: 0.18,
-                carbonFactorElec: 0.21,
+                carbonFactorGas: CONSTANTS.CARBON_GAS,
+                carbonFactorElec: CONSTANTS.CARBON_ELEC,
                 contractualPriceGas: 0.035 + (priceHash % 10) * 0.001, // still kinda random but site dependent for these four variables
                 contractualPriceElec: 0.13 + (priceHash % 10) * 0.005,
                 actualPriceGas: 0.040 + (priceHash % 10) * 0.001,
@@ -521,7 +527,7 @@ function generateMockData() {
                     electricalProfile: { // values randomised using dailyProfile and siteScale
                         generationKWh: dailyProfile.map(v => Math.round(600 * siteScale * v)),
                         importKWh: dailyProfile.map(v => Math.round(100 * siteScale * (2 - v))),
-                        exportKWh: Array.from({length: 48}, () => 0)
+                        exportKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 0)
                     },
                     thermalProfile: { // values randomised using dailyProfile and siteScale
                         chpLthwKWh: dailyProfile.map(v => Math.round(200 * siteScale * v)),
@@ -699,10 +705,8 @@ function generateMockData() {
 // --- Dashboard Logic --- 
 // global variables any function can use
 // this section is chart management
-let explorerCharts = {};
-let dbElecProfileChart, dbThermalProfileChart, dbSteamChart, dbLthwChart;
-let dbTempChart, dbMcrChart, regionalSavingsChart;
-let mainChart;
+let dbElecProfileChart, dbSolarProfileChart, dbThermalProfileChart, dbSteamChart, dbLthwChart;
+let dbTempChart, dbMcrChart;
 let comparisonConsumptionChart = null;
 let comparisonHeatChart = null;
 let comparisonAvailabilityChart = null;
@@ -736,12 +740,13 @@ const DASHBOARD_CANVAS_IDS = [
 // the dbTempChart/dbMcrChart still held Christie's title AND Christie's data
 function destroyDashboardCharts() {
     const instances = {
-        dbElecProfileChart: dbElecProfileChart,
-        dbThermalProfileChart: dbThermalProfileChart,
-        dbSteamChart: dbSteamChart,
-        dbLthwChart: dbLthwChart,
-        dbTempChart: dbTempChart,
-        dbMcrChart: dbMcrChart
+        dbElecProfileChart,
+        dbThermalProfileChart,
+        dbSteamChart,
+        dbLthwChart,
+        dbSolarProfileChart,
+        dbTempChart,
+        dbMcrChart
     };
 
     // actual loop to find every chart in list and destroy if exists 
@@ -755,6 +760,7 @@ function destroyDashboardCharts() {
         delete chartRegistry[id];
     });
     dbElecProfileChart = null;
+    dbSolarProfileChart = null;
     dbThermalProfileChart = null;
     dbSteamChart = null;
     dbLthwChart = null;
@@ -819,9 +825,29 @@ function openZoomModal(canvasId) {
             plugins: {
                 ...(entry.config.options ? entry.config.options.plugins : {}),
                 legend: {
-                    ...((entry.config.options && entry.config.options.plugins) ? entry.config.options.plugins.legend : {}),
-                    display: true
+                ...(
+                    entry.config.options &&
+                    entry.config.options.plugins
+                        ? entry.config.options.plugins.legend
+                        : {}
+                ),
+
+                display: true,
+
+                labels: {
+                    ...(
+                        entry.config.options &&
+                        entry.config.options.plugins &&
+                        entry.config.options.plugins.legend
+                            ? entry.config.options.plugins.legend.labels
+                            : {}
+                    ),
+
+                    usePointStyle: true,
+                    generateLabels:
+                        getLegendLabelsWithDatasetStyles
                 }
+            }
             }
         }
     };
@@ -1053,6 +1079,17 @@ function parseCSVTimestamp(timestamp) {
 
 function parseChristieCSVRow(cols) {
     // Christie-specific column mapping
+    const christieConfig = getSiteConfig("The Christie");
+
+    const steamEnthalpyKWhPerKg =
+        christieConfig
+            .calculationFactors
+            .steamEnthalpyKJPerKg /
+        CONSTANTS.KJ_PER_KWH;
+
+    const combiBoilerEfficiency =
+        christieConfig.calculationFactors.combiBoilerEfficiency;
+
     const chpGasM3 = parseFloat(cols[3]) || 0;
     const combiGasM3 = parseFloat(cols[7]) || 0;
 
@@ -1063,10 +1100,22 @@ function parseChristieCSVRow(cols) {
         (parseFloat(cols[6]) || 0) +
         combiGasM3;
 
-    const elecGenDay = parseFloat(cols[12]) || 0;   // M
+    const elecGenDay = parseFloat(cols[12]) || 0; // M
     const elecGenNight = parseFloat(cols[13]) || 0; // N
     const heatKWh = parseFloat(cols[72]) || 0;
     const elecTotal = elecGenDay + elecGenNight;
+
+    const cvKWhPerM3 =
+        CONSTANTS.GAS_CV_DEFAULT /
+        CONSTANTS.MJ_PER_KWH;
+
+    const combiSteamKW =
+        2 *
+        combiGasM3 *
+        cvKWhPerM3 *
+        combiBoilerEfficiency;
+
+    const combiSteamKWh = combiSteamKW / 2;
 
     // Reporting Electrical Profile values in kW
     const generationKW = elecTotal * 2;
@@ -1105,26 +1154,72 @@ function parseChristieCSVRow(cols) {
         (parseFloat(cols[62]) || 0)   // BK
     ) * 2;
 
-    const enthalpyKWh = 2415.60 / 3600;
-
-    const chpSteam = elecTotal === 0
-        ? 0
-        : (
+    const chpSteamKW = Math.max(
+            0,
             0.0000006 * Math.pow(elecTotal, 3) -
             0.0015 * Math.pow(elecTotal, 2) +
             1.3433 * elecTotal -
             0.0711
+        ) * 2;
+
+    const chpSteamKWh = chpSteamKW / 2;
+
+    // Boiler steam columns I, J and K are steam mass in kg.
+    // Multiply by 2 to convert half-hour kWh to average kW.
+    const boiler1SteamKWh =
+        (parseFloat(cols[8]) || 0) *
+        steamEnthalpyKWhPerKg;
+
+    const boiler2SteamKWh =
+        (parseFloat(cols[9]) || 0) *
+        steamEnthalpyKWhPerKg;
+
+    const boiler3SteamKWh =
+        (parseFloat(cols[10]) || 0) *
+        steamEnthalpyKWhPerKg;
+
+    const boiler1SteamKW = boiler1SteamKWh * 2;
+    const boiler2SteamKW = boiler2SteamKWh * 2;
+    const boiler3SteamKW = boiler3SteamKWh * 2;
+
+    // CHP LTHW columns BW and BX contain half-hour energy.
+    const chpLthwGeneratedKWh =
+        parseFloat(cols[74]) || 0; // BW
+
+    const chpLthwRejectedKWh =
+        parseFloat(cols[75]) || 0; // BX
+
+    const chpLthwUtilisedKWh =
+        Math.max(
+            0,
+            chpLthwGeneratedKWh - chpLthwRejectedKWh
         );
 
-    const combiSteamKg = parseFloat(cols[11]) || 0;
+    const chpLthwUtilisedKW =
+        chpLthwUtilisedKWh * 2;
 
-    const combiSteam = elecTotal === 0
-        ? combiSteamKg * enthalpyKWh
-        : 2 * ((combiGasM3 * 11.1) * 0.79);
+    const chpLthwToDACKW =
+        -2 * chpLthwRejectedKWh;
 
-    const b1Steam = (parseFloat(cols[8]) || 0) * enthalpyKWh;
-    const b2Steam = (parseFloat(cols[9]) || 0) * enthalpyKWh;
-    const b3Steam = (parseFloat(cols[10]) || 0) * enthalpyKWh;
+    // ASHP heat = BP + BQ, converted from half-hour kWh to kW.
+    const ashpHeatKW = (
+        (parseFloat(cols[67]) || 0) +
+        (parseFloat(cols[68]) || 0)
+    ) * 2;
+
+    // WSHP heat = BT, converted from half-hour kWh to kW.
+    const wshpHeatKW =
+        (parseFloat(cols[71]) || 0) * 2;
+
+    // Outside-air temperature is BZ.
+    // Missing data remains null rather than becoming a false 0°C.
+    const outsideAirTemperatureRaw =
+        parseFloat(cols[77]);
+
+    const outsideAirTemperature =
+        Number.isFinite(outsideAirTemperatureRaw)
+            ? outsideAirTemperatureRaw
+            : null;
 
     let solar = 0;
 
@@ -1132,8 +1227,33 @@ function parseChristieCSVRow(cols) {
         solar += parseFloat(cols[i]) || 0;
     }
 
-    const chpLthwGen = parseFloat(cols[74]) || 0;
-    const chpLthwRej = parseFloat(cols[75]) || 0;
+    // Additional block-level series for the Solar Profile.
+    // Source columns contain half-hour kWh.
+    // Multiply by 2 to obtain average kW over the half hour.
+
+    const solarBlock30KW =
+        (
+            (parseFloat(cols[20]) || 0) + // U: EPV Day 1
+            (parseFloat(cols[21]) || 0)   // V: EPV Night 1
+        ) * 2;
+
+    const solarBlock32EastKW =
+        (
+            (parseFloat(cols[22]) || 0) + // W: EPV Day 2
+            (parseFloat(cols[23]) || 0)   // X: EPV Night 2
+        ) * 2;
+
+    const solarBlock32WestKW =
+        (
+            (parseFloat(cols[24]) || 0) + // Y: EPV Day 3
+            (parseFloat(cols[25]) || 0)   // Z: EPV Night 3
+        ) * 2;
+
+    const solarBlock51KW =
+        (
+            (parseFloat(cols[26]) || 0) + // AA: EPV Day 4
+            (parseFloat(cols[27]) || 0)   // AB: EPV Night 4
+        ) * 2;
 
     const operationalMetrics = {
         generationKWh: elecTotal,
@@ -1150,18 +1270,81 @@ function parseChristieCSVRow(cols) {
             (parseFloat(cols[42]) || 0),
 
         solarGen: solar,
-        chpLthwKWh: chpLthwGen,
-        chpSteamKWh: chpSteam,
-        boilerSteamKWh: b1Steam + b2Steam + b3Steam,
-        fsCombiSteamKWh: combiSteam,
-        boiler1SteamKWh: b1Steam,
-        boiler2SteamKWh: b2Steam,
-        boiler3SteamKWh: b3Steam,
-        chpLthwGenerated: chpLthwGen,
-        chpLthwUtilised: Math.max(0, chpLthwGen - chpLthwRej),
-        ashp1Heat: parseFloat(cols[67]) || 0,
-        ashp2Heat: parseFloat(cols[68]) || 0,
-        wshpHeat: parseFloat(cols[71]) || 0
+
+            solarProfile: [
+        {
+            key: 'solar1',
+            label: 'Block 30',
+            valueKW: solarBlock30KW
+        },
+        {
+            key: 'solar2',
+            label: 'Block 32 East',
+            valueKW: solarBlock32EastKW
+        },
+        {
+            key: 'solar3',
+            label: 'Block 32 West',
+            valueKW: solarBlock32WestKW
+        },
+        {
+            key: 'solar4',
+            label: 'Block 51',
+            valueKW: solarBlock51KW
+        },
+    ],
+
+        // Half-hour thermal energy in kWh.
+        // Used for totals, optimisation and energy calculations.
+        chpLthwKWh: chpLthwUtilisedKWh,
+        chpSteamKWh: chpSteamKWh,
+        combiSteamKWh: combiSteamKWh,
+
+        fsCombiSteamKWh: combiSteamKWh,
+
+        chpLthwGenerated: chpLthwGeneratedKWh,
+        chpLthwUtilised: chpLthwUtilisedKWh,
+
+        boiler1SteamKWh,
+        boiler2SteamKWh,
+        boiler3SteamKWh,
+
+        boilerSteamKWh:
+            boiler1SteamKWh +
+            boiler2SteamKWh +
+            boiler3SteamKWh,
+
+        // Standard thermal-profile values in kW.
+        chpLthwKW: chpLthwUtilisedKW,
+        chpSteamKW: chpSteamKW,
+
+        boilerSteamKW:
+            boiler1SteamKW +
+            boiler2SteamKW +
+            boiler3SteamKW,
+        combiSteamKW: combiSteamKW,
+
+        boiler1SteamKW,
+        boiler2SteamKW,
+        boiler3SteamKW,
+
+        chpLthwGeneratedKW:
+            chpLthwGeneratedKWh * 2,
+
+        chpLthwUtilisedKW:
+            chpLthwUtilisedKW,
+
+        chpLthwToDACKW:
+            chpLthwToDACKW,
+
+        ashpHeatKW:
+            ashpHeatKW,
+
+        wshpHeatKW:
+            wshpHeatKW,
+
+        outsideAirTemperature:
+            outsideAirTemperature
     };
 
     return {
@@ -1175,6 +1358,15 @@ function parseChristieCSVRow(cols) {
 
 function parseCheltenhamCSVRow(cols) {
     // Standard Cheltenham column mapping
+    const cheltenhamConfig =
+        getSiteConfig("Cheltenham General Hospital");
+
+    const steamEnthalpyKWhPerKg =
+        cheltenhamConfig
+            .calculationFactors
+            .steamEnthalpyKJPerKg /
+        CONSTANTS.KJ_PER_KWH;
+
     const gasM3 = parseFloat(cols[3]) || 0;
     const elecGenDay = parseFloat(cols[4]) || 0;
     const elecGenNight = parseFloat(cols[5]) || 0;
@@ -1190,46 +1382,77 @@ function parseCheltenhamCSVRow(cols) {
         (parseFloat(cols[19]) || 0)   // T
     ) * 2;
 
-    const exportKW = (
-        (parseFloat(cols[8]) || 0) + // I
-        (parseFloat(cols[9]) || 0)   // J
-    ) * 2;
+    const exportKWh =
+    (parseFloat(cols[8]) || 0) + // I
+    (parseFloat(cols[9]) || 0);  // J
+
+    const exportKW =
+        exportKWh * 2;
 
     const importKWh =
         (parseFloat(cols[18]) || 0) +
         (parseFloat(cols[19]) || 0);
 
+    // Daily CSV columns:
+    // N = CHP WHB steam mass flow total (kg)
+    // O = CHP LTHW heat flow total (half-hour kWh)
+    // R = Steam from fired boilers (kg)
     const chpSteamKg = parseFloat(cols[13]) || 0;
+    const chpLthwKWh = parseFloat(cols[14]) || 0;
     const boilerSteamKg = parseFloat(cols[17]) || 0;
-    const chpLthw = parseFloat(cols[14]) || 0;
+
+    const chpSteamKWh =
+        chpSteamKg *
+        steamEnthalpyKWhPerKg;
+
+    const boilerSteamKWh =
+        boilerSteamKg *
+        steamEnthalpyKWhPerKg;
+
+    // Profile values are average kW over each half-hour.
+    const chpSteamKW =
+        chpSteamKWh * 2;
+
+    const boilerSteamKW =
+        boilerSteamKWh * 2;
+
+    const chpLthwKW =
+        chpLthwKWh * 2;
 
     const operationalMetrics = {
+        // Electrical half-hour energy in kWh
         generationKWh: elecTotal,
         importKWh: importKWh,
-        exportKWh: 0,
+        exportKWh: exportKWh,
 
+        // Electrical profile power in kW
         generationKW: generationKW,
         importKW: importKW,
         exportKW: exportKW,
 
-        solarGen: 0,
-        chpLthwKWh: chpLthw,
-        chpSteamKWh: chpSteamKg * 0.75,
-        boilerSteamKWh: boilerSteamKg * 0.75,
-        fsCombiSteamKWh: 0,
-        boiler1SteamKWh: boilerSteamKg * 0.75,
-        boiler2SteamKWh: 0,
-        boiler3SteamKWh: 0,
-        chpLthwGenerated: chpLthw,
-        chpLthwUtilised: chpLthw,
-        ashp1Heat: 0,
-        ashp2Heat: 0,
-        wshpHeat: 0,
+        // Thermal half-hour energy in kWh
+        chpLthwKWh: chpLthwKWh,
+        chpSteamKWh: chpSteamKWh,
+        boilerSteamKWh: boilerSteamKWh,
+
+        chpLthwGenerated: chpLthwKWh,
+        chpLthwUtilised: chpLthwKWh,
+
+        // Thermal profile power in kW
+        chpLthwKW: chpLthwKW,
+        chpSteamKW: chpSteamKW,
+        boilerSteamKW: boilerSteamKW,
+
+        chpLthwGeneratedKW: chpLthwKW,
+        chpLthwUtilisedKW: chpLthwKW,
+
+        // Cheltenham temperature and steam-pressure fields
         returnTemp1: parseFloat(cols[23]) || null,
         returnTemp2: parseFloat(cols[25]) || null,
         returnTemp3: parseFloat(cols[27]) || null,
         steamPressure: parseFloat(cols[20]) || null
     };
+
 
     return {
         gasM3,
@@ -1253,7 +1476,7 @@ function parseSiteCSVMultiple(csvTexts, siteName = state.selectedSite, options =
     const exposeRawData = options.exposeRawData !== undefined
         ? options.exposeRawData
         : siteName === state.selectedSite;
-    let allRows = [];
+    const allRows = [];
     let headers = [];
 
     csvTexts.forEach((csvText) => {
@@ -1345,13 +1568,7 @@ function parseSiteCSVMultiple(csvTexts, siteName = state.selectedSite, options =
 
             const isoDate = parsedTimestamp.isoDate;
 
-            let gasM3 = 0;
-            let elecGenDay = 0;
-            let elecGenNight = 0;
-            let heatKWh = 0;
-
-            let operationalMetrics = null;
-                        const parserName = getSiteParser(siteName);
+            const parserName = getSiteParser(siteName);
             const parseRow = SITE_PARSERS[parserName];
 
             if (!parseRow) {
@@ -1362,15 +1579,15 @@ function parseSiteCSVMultiple(csvTexts, siteName = state.selectedSite, options =
                 return;
             }
 
-            const parsedRow = parseRow(cols);
+            const {
+                gasM3,
+                elecGenDay,
+                elecGenNight,
+                heatKWh,
+                operationalMetrics
+            } = parseRow(cols);
 
-            gasM3 = parsedRow.gasM3;
-            elecGenDay = parsedRow.elecGenDay;
-            elecGenNight = parsedRow.elecGenNight;
-            heatKWh = parsedRow.heatKWh;
-            operationalMetrics = parsedRow.operationalMetrics;
-
-            const gasKWh = gasM3 * 11.1;
+            const gasKWh = gasM3 * (CONSTANTS.GAS_CV_DEFAULT / CONSTANTS.MJ_PER_KWH);
             const totalElecKWh = elecGenDay + elecGenNight;
 
             const rawData = {};
@@ -1402,11 +1619,6 @@ function parseSiteCSVMultiple(csvTexts, siteName = state.selectedSite, options =
         renderRawDataTable();
     }
     // The caller decides whether the visible dashboard should render.
-}
-
-// Legacy single-file parser (kept for compatibility)
-function parseSiteCSV(csvText) {
-    parseSiteCSVMultiple([csvText]);
 }
 
 // Dropdown order: alphabetical, ignoring a leading "The " so
@@ -2350,6 +2562,9 @@ function renderCefTracker() {
                         legend: {
                             labels: {
                                 color: '#94a3b8',
+                                usePointStyle: true,
+                                generateLabels:
+                                    getLegendLabelsWithDatasetStyles,
                                 font: { family: 'Outfit', size: 11 }
                             }
                         },
@@ -2712,6 +2927,158 @@ function mergeDashboardConfigInSavedOrder(existingItems, defaultItems, keyName) 
     return merged;
 }
 
+function renderSiteProfileChartsSection(site) {
+    const section =
+        document.getElementById(
+            'siteProfileChartsSection'
+        );
+
+    const grid =
+        document.getElementById(
+            'siteProfileChartsGrid'
+        );
+
+    if (!section || !grid) {
+        return;
+    }
+
+    const rows =
+        getFilteredRows(site?.hourly || []);
+
+    const hasNumericMetric = fields =>
+        rows.some(row =>
+            fields.some(field =>
+                Number.isFinite(
+                    row.operationalMetrics?.[field]
+                )
+            )
+        );
+
+    const hasSolarProfile =
+        rows.some(row =>
+            Array.isArray(
+                row.operationalMetrics?.solarProfile
+            ) &&
+            row.operationalMetrics.solarProfile.some(
+                series =>
+                    series &&
+                    series.key &&
+                    Number.isFinite(series.valueKW)
+            )
+        );
+
+    const chartCards = [];
+
+    if (
+        hasNumericMetric([
+            'generationKW',
+            'importKW',
+            'exportKW'
+        ])
+    ) {
+        chartCards.push({
+            id: 'dbElecProfileChart',
+            title: 'Electrical Profile'
+        });
+    }
+
+    if (hasSolarProfile) {
+        chartCards.push({
+            id: 'dbSolarProfileChart',
+            title: 'Solar Profile'
+        });
+    }
+
+    if (
+        hasNumericMetric([
+            'chpLthwKW',
+            'chpSteamKW',
+            'boilerSteamKW',
+            'combiSteamKW',
+            'ashpHeatKW',
+            'wshpHeatKW'
+        ])
+    ) {
+        chartCards.push({
+            id: 'dbThermalProfileChart',
+            title: 'Thermal Profile'
+        });
+    }
+
+    if (
+        hasNumericMetric([
+            'chpSteamKWh',
+            'fsCombiSteamKWh',
+            'boiler1SteamKWh',
+            'boiler2SteamKWh',
+            'boiler3SteamKWh'
+        ])
+    ) {
+        chartCards.push({
+            id: 'dbSteamChart',
+            title: 'Detailed Steam Output'
+        });
+    }
+
+    if (
+        hasNumericMetric([
+            'chpLthwGenerated',
+            'chpLthwUtilised',
+            'ashp1Heat',
+            'ashp2Heat',
+            'wshpHeat'
+        ])
+    ) {
+        chartCards.push({
+            id: 'dbLthwChart',
+            title: 'LTHW Utilisation & Heat Pumps'
+        });
+    }
+
+    if (chartCards.length === 0) {
+        grid.replaceChildren();
+        section.style.display = 'none';
+        return;
+    }
+
+    grid.replaceChildren();
+
+    chartCards.forEach(chart => {
+        const card =
+            document.createElement('div');
+
+        card.className = 'card';
+        card.style.cssText = `
+            padding: 1rem;
+            height: 350px;
+            cursor: zoom-in;
+        `;
+
+        const title =
+            document.createElement('p');
+
+        title.className = 'metric-label';
+        title.textContent = chart.title;
+
+        const chartContainer =
+            document.createElement('div');
+
+        chartContainer.style.height =
+            'calc(100% - 2rem)';
+
+        const canvas =
+            document.createElement('canvas');
+
+        canvas.id = chart.id;
+
+        chartContainer.appendChild(canvas);
+        card.append(title, chartContainer);
+        grid.appendChild(card);
+    });
+
+    section.style.display = 'block';
+}
+
 function renderDashboardSection(site) {
     const container = document.getElementById('excelDashboardSection');
     if (!container) return;
@@ -2908,17 +3275,17 @@ function renderDashboardSection(site) {
     // Chart canvases - 4 charts matching Excel
     if (db.chartData) {
         html += `<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 2rem;">
-            <div class="card" style="padding: 1rem;"><p class="metric-label">Electrical Profile (kW)</p><div style="height: 280px;"><canvas id="dbElecProfileChart"></canvas></div></div>
-            <div class="card" style="padding: 1rem;"><p class="metric-label">Thermal Profile (kWh)</p><div style="height: 280px;"><canvas id="dbThermalProfileChart"></canvas></div></div>
-            <div class="card" style="padding: 1rem;"><p class="metric-label">CHP Steam (kWh)</p><div style="height: 280px;"><canvas id="dbSteamChart"></canvas></div></div>
-            <div class="card" style="padding: 1rem;"><p class="metric-label">CHP LTHW Generated (kWh)</p><div style="height: 280px;"><canvas id="dbLthwChart"></canvas></div></div>
+            <div class="card" style="padding: 1rem;"><p class="metric-label">Electrical Profile</p><div style="height: 280px;"><canvas id="dbElecProfileChart"></canvas></div></div>
+            <div class="card" style="padding: 1rem;"><p class="metric-label">Thermal Profile</p><div style="height: 280px;"><canvas id="dbThermalProfileChart"></canvas></div></div>
+            <div class="card" style="padding: 1rem;"><p class="metric-label">CHP Steam</p><div style="height: 280px;"><canvas id="dbSteamChart"></canvas></div></div>
+            <div class="card" style="padding: 1rem;"><p class="metric-label">CHP LTHW Generated</p><div style="height: 280px;"><canvas id="dbLthwChart"></canvas></div></div>
         </div>`;
     }
 
     // HH Profiles - Temperature & MCR charts
     if (db.hhProfiles && db.hhProfiles.times.length > 0) {
         html += `<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 2rem;">
-            <div class="card" style="padding: 1rem;"><p class="metric-label">Return Temperatures (°C)</p><div style="height: 280px;"><canvas id="dbTempChart"></canvas></div></div>
+            <div class="card" style="padding: 1rem;"><p class="metric-label">Return Temperatures</p><div style="height: 280px;"><canvas id="dbTempChart"></canvas></div></div>
             <div class="card" style="padding: 1rem;"><p class="metric-label">% MCR & Steam Pressure</p><div style="height: 280px;"><canvas id="dbMcrChart"></canvas></div></div>
         </div>`;
     }
@@ -3081,6 +3448,113 @@ function resetNoDataStates() {
     });
 }
 
+function getLegendLabelsWithDatasetStyles(chart) {
+    return Chart.defaults.plugins.legend.labels
+        .generateLabels(chart)
+        .map(label => {
+            const dataset =
+                chart.data.datasets[label.datasetIndex];
+
+            const isLine =
+                dataset.type === 'line' ||
+                chart.config.type === 'line';
+
+            return {
+                ...label,
+
+                pointStyle:
+                    isLine
+                        ? 'line'
+                        : 'rect',
+
+                lineDash:
+                    isLine && Array.isArray(dataset.borderDash)
+                        ? dataset.borderDash
+                        : [],
+
+                strokeStyle:
+                    dataset.borderColor ||
+                    label.strokeStyle
+            };
+        });
+}
+
+function getPaddedAxisMinimum(values) {
+    const numericValues = values.filter(value =>
+        Number.isFinite(value)
+    );
+
+    const lowestValue =
+        numericValues.length > 0
+            ? Math.min(...numericValues)
+            : 0;
+
+    if (lowestValue >= 0) {
+        return 0;
+    }
+
+    const axisStep =
+        Math.abs(lowestValue) >= 100
+            ? 100
+            : 10;
+
+    return Math.floor(
+        (lowestValue * 1.2) / axisStep
+    ) * axisStep;
+}
+
+function getDashboardChartDefaults() {
+    return {
+        responsive: true,
+        maintainAspectRatio: false,
+
+        plugins: {
+            legend: {
+                labels: {
+                    color: '#94a3b8',
+                    boxWidth: 12,
+                    usePointStyle: true,
+                    generateLabels:
+                        getLegendLabelsWithDatasetStyles,
+                    font: {
+                        size: 11
+                    }
+                }
+            }
+        },
+
+        scales: {
+            x: {
+                ticks: {
+                    color: '#94a3b8',
+                    autoSkip: true,
+                    maxTicksLimit: 15,
+                    font: {
+                        size: 10
+                    }
+                },
+                grid: {
+                    color: 'rgba(255,255,255,0.03)'
+                },
+                title: {
+                    display: true,
+                    text: getTimeAxisTitle(),
+                    color: '#64748b'
+                }
+            },
+
+            y: {
+                ticks: {
+                    color: '#94a3b8'
+                },
+                grid: {
+                    color: 'rgba(255,255,255,0.05)'
+                }
+            }
+        }
+    };
+}
+
 // operationalMetrics was created earlier by the site's parser.
 // The chart code doesn't read CSV columns itself.
 // It sums the already-processed operational measurements into
@@ -3093,8 +3567,24 @@ function renderDashboardCharts(db, site) {
         return;
     }
     
-    let cd = db.chartData;
-    let labels = cd.labels.map(l => (typeof l === 'string' && l.includes(' ')) ? l.split(' ')[1].substring(0, 5) : l);
+    const fallbackChartData =
+        db?.chartData || null;
+
+    let cd = fallbackChartData;
+
+    let labels =
+        fallbackChartData?.labels
+            ? fallbackChartData.labels.map(label =>
+                (
+                    typeof label === 'string' &&
+                    label.includes(' ')
+                )
+                    ? label
+                        .split(' ')[1]
+                        .substring(0, 5)
+                    : label
+            )
+            : [];
 
     // If timeRange is not 24h, build a dynamic cd from site.hourly if available
     if (site && site.hourly && site.hourly.length > 0) {
@@ -3107,31 +3597,60 @@ function renderDashboardCharts(db, site) {
                     dailyData[telemetryBucketKey(r)] = {
                         count: 0,
                         metrics: {
-                            generationKWh: 0,
-                            importKWh: 0,
-                            exportKWh: 0,
-
-                            generationKW: 0,
-                            importKW: 0,
-                            exportKW: 0,
-
-                            solarGen: 0,
-                            chpLthwKWh: 0,
-                            chpSteamKWh: 0,
-                            boilerSteamKWh: 0,
-                            fsCombiSteamKWh: 0, boiler1SteamKWh: 0, boiler2SteamKWh: 0, boiler3SteamKWh: 0,
-                            chpLthwGenerated: 0, chpLthwUtilised: 0, ashp1Heat: 0, ashp2Heat: 0, wshpHeat: 0
+                            solarProfile: {}
                         }
                     };
                 }
-                // REVIEW:
-                // operationalMetrics also contains profile fields such as temperatures.
-                // This accumulator should only add metrics initialised for these charts,
-                // otherwise undefined + value can create unused NaN fields.
+
                 dailyData[telemetryBucketKey(r)].count++;
                 if (r.operationalMetrics) {
-                    for (const key in r.operationalMetrics) {
-                        dailyData[telemetryBucketKey(r)].metrics[key] += r.operationalMetrics[key];
+                    const bucket =
+                        dailyData[telemetryBucketKey(r)];
+
+                    for (
+                        const [key, value]
+                        of Object.entries(r.operationalMetrics)
+                    ) {
+                        if (!Number.isFinite(value)) {
+                            continue;
+                        }
+
+                        if (!Number.isFinite(bucket.metrics[key])) {
+                            bucket.metrics[key] = 0;
+                        }
+
+                        bucket.metrics[key] += value;
+                    }
+
+                    const solarSeries =
+                        r.operationalMetrics.solarProfile;
+
+                    if (Array.isArray(solarSeries)) {
+                        solarSeries.forEach(series => {
+                            if (
+                                !series ||
+                                !series.key ||
+                                !Number.isFinite(series.valueKW)
+                            ) {
+                                return;
+                            }
+
+                            if (!bucket.metrics.solarProfile[series.key]) {
+                                bucket.metrics.solarProfile[series.key] = {
+                                    label: series.label || series.key,
+                                    totalKW: 0,
+                                    count: 0
+                                };
+                            }
+
+                            const accumulatedSeries =
+                                bucket.metrics.solarProfile[series.key];
+
+                            accumulatedSeries.totalKW +=
+                                series.valueKW;
+
+                            accumulatedSeries.count++;
+                        });
                     }
                 }
             });
@@ -3154,43 +3673,89 @@ function renderDashboardCharts(db, site) {
                 // Longer ranges use daily totals.
                 return dailyData[key].count >= 12;
             };
-            const electricalValue = (key, field) => {
+            
+            const profileValue = (key, field) => {
                 if (!hasEnoughData(key)) {
                     return null;
                 }
 
-                const total = dailyData[key].metrics[field];
+                const total =
+                    dailyData[key].metrics[field];
 
-                // Yesterday has one reading in each half-hour bucket.
+                if (!Number.isFinite(total)) {
+                    return null;
+                }
+
                 if (state.timeRange === '24h') {
                     return total;
                 }
 
-                // For longer ranges, show average power for the day.
                 return total / dailyData[key].count;
             };
 
             const genArray = labels.map(key =>
-                electricalValue(key, 'generationKW')
+                profileValue(key, 'generationKW')
             );
 
             const impArray = labels.map(key =>
-                electricalValue(key, 'importKW')
+                profileValue(key, 'importKW')
             );
 
             const expArray = labels.map(key => {
-                const exportKW = electricalValue(key, 'exportKW');
+                const exportKW = profileValue(key, 'exportKW');
 
                 return exportKW === null
                     ? null
                     : -exportKW;
             });
 
-            const solarArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.solarGen : null);
+            const solarArray = labels.map(key =>
+                profileValue(key, 'solarGen')
+            );
 
-            const chpLthwArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.chpLthwKWh : null);
-            const chpSteamArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.chpSteamKWh : null);
-            const boilerSteamArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.boilerSteamKWh : null);
+            const chpLthwArray = labels.map(key =>
+                profileValue(key, 'chpLthwKW')
+            );
+
+            const chpSteamArray = labels.map(key =>
+                profileValue(key, 'chpSteamKW')
+            );
+
+            const boilerSteamArray = labels.map(key =>
+                profileValue(key, 'boilerSteamKW')
+            );
+
+            const combiSteamArrayKW = labels.map(key =>
+                profileValue(key, 'combiSteamKW')
+            );
+
+            const boiler1SteamArrayKW = labels.map(key =>
+                profileValue(key, 'boiler1SteamKW')
+            );
+
+            const boiler2SteamArrayKW = labels.map(key =>
+                profileValue(key, 'boiler2SteamKW')
+            );
+
+            const boiler3SteamArrayKW = labels.map(key =>
+                profileValue(key, 'boiler3SteamKW')
+            );
+
+            const chpLthwToDACArrayKW = labels.map(key =>
+                profileValue(key, 'chpLthwToDACKW')
+            );
+
+            const ashpHeatArrayKW = labels.map(key =>
+                profileValue(key, 'ashpHeatKW')
+            );
+
+            const wshpHeatArrayKW = labels.map(key =>
+                profileValue(key, 'wshpHeatKW')
+            );
+
+            const outsideAirTemperatureArray = labels.map(key =>
+                profileValue(key, 'outsideAirTemperature')
+            );
 
             const combiSteamArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.fsCombiSteamKWh : null);
             const b1SteamArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.boiler1SteamKWh : null);
@@ -3203,12 +3768,86 @@ function renderDashboardCharts(db, site) {
             const ashp2Array = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.ashp2Heat : null);
             const wshpArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.wshpHeat : null);
 
+            const solarSeriesKeys = [
+                ...new Set(
+                    Object.values(dailyData).flatMap(bucket =>
+                        Object.keys(
+                            bucket.metrics.solarProfile || {}
+                        )
+                    )
+                )
+            ];
+
+            const solarProfile = solarSeriesKeys.map(seriesKey => {
+                const firstAvailableSeries =
+                    Object.values(dailyData)
+                        .map(bucket =>
+                            bucket.metrics.solarProfile?.[seriesKey]
+                        )
+                        .find(Boolean);
+
+                return {
+                    key: seriesKey,
+
+                    label:
+                        firstAvailableSeries?.label ||
+                        seriesKey,
+
+                    values: labels.map(key => {
+                        if (!hasEnoughData(key)) {
+                            return null;
+                        }
+
+                        const series =
+                            dailyData[key]
+                                .metrics
+                                .solarProfile?.[seriesKey];
+
+                        if (
+                            !series ||
+                            !Number.isFinite(series.totalKW) ||
+                            series.count === 0
+                        ) {
+                            return null;
+                        }
+
+                        if (state.timeRange === '24h') {
+                            return series.totalKW;
+                        }
+
+                        return (
+                            series.totalKW /
+                            series.count
+                        );
+                    })
+                };
+            });
+
             // Re-map labels from YYYY-MM-DD to DD/MM
             labels = labels.map(formatBucketLabel);
 
             cd = {
                 electricalProfile: {generationKW: genArray, importKW: impArray, exportKW: expArray, solarGen: solarArray},
-                thermalProfile: { chpLthwKWh: chpLthwArray, chpSteamKWh: chpSteamArray, boilerSteamKWh: boilerSteamArray },
+                solarProfile,
+                thermalProfile: {
+                    // Shared thermal series
+                    chpLthwKW: chpLthwArray,
+                    chpSteamKW: chpSteamArray,
+                    boilerSteamKW: boilerSteamArray,
+
+                    // Optional thermal series
+                    combiSteamKW: combiSteamArrayKW,
+
+                    boiler1SteamKW: boiler1SteamArrayKW,
+                    boiler2SteamKW: boiler2SteamArrayKW,
+                    boiler3SteamKW: boiler3SteamArrayKW,
+
+                    chpLthwToDACKW: chpLthwToDACArrayKW,
+
+                    ashpHeatKW: ashpHeatArrayKW,
+                    wshpHeatKW: wshpHeatArrayKW,
+                    outsideAirTemperature: outsideAirTemperatureArray
+                },
                 steam: { chpSteamKWh: chpSteamArray, fsCombiSteamKWh: combiSteamArray, boiler1SteamKWh: b1SteamArray, boiler2SteamKWh: b2SteamArray, boiler3SteamKWh: b3SteamArray },
                 lthw: { chpLthwUtilised: chpLthwUtilArray, chpLthwGenerated: chpLthwArray },
                 heatPumps: { ashp1Heat: ashp1Array, ashp2Heat: ashp2Array, wshpHeat: wshpArray }
@@ -3216,19 +3855,10 @@ function renderDashboardCharts(db, site) {
         }
     }
 
-    const chartDefaults = {
-        responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: '#94a3b8', boxWidth: 12, font: { size: 11 } } } },
-        scales: {
-            x: { ticks: { color: '#94a3b8', autoSkip: true, maxTicksLimit: 15, font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.03)' } },
-            y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } }
-        }
-    };
+    const chartDefaults =
+        getDashboardChartDefaults();
 
     // Chart 1: Electrical Profile
-    // Local defensive cleanup- just in case?
-    // Mostly redundant when full dashboard cleanup already ran (ie destryoyDashboardCharts)
-    if (dbElecProfileChart) dbElecProfileChart.destroy();
     const elecCtx = document.getElementById('dbElecProfileChart');
     if (elecCtx) {
         const elecDatasets = [
@@ -3260,22 +3890,10 @@ function renderDashboardCharts(db, site) {
                 backgroundColor: 'rgba(52, 211, 153, 0.75)'
             });
         }
-        const exportValues = (
-            cd.electricalProfile.exportKW || []
-        ).filter(value => typeof value === 'number');
-
-        // calculate sensible graph minima
-        const lowestExport = exportValues.length > 0
-            ? Math.min(...exportValues)
-            : 0;
-        const exportAxisStep =
-            Math.abs(lowestExport) >= 100
-                ? 100
-                : 10;
-        const electricalAxisMin = lowestExport < 0
-            ? Math.floor((lowestExport * 1.2) / exportAxisStep
-            ) * exportAxisStep
-            : 0;
+        const electricalAxisMin =
+            getPaddedAxisMinimum(
+                cd.electricalProfile.exportKW || []
+            );
 
         dbElecProfileChart = new Chart(elecCtx, {
             type: 'bar',
@@ -3290,7 +3908,7 @@ function renderDashboardCharts(db, site) {
                     x: {
                         ...chartDefaults.scales.x,
                         stacked: true
-                    },
+                    }, 
                     y: {
                         ...chartDefaults.scales.y,
                         stacked: true,
@@ -3308,22 +3926,194 @@ function renderDashboardCharts(db, site) {
     }
 
     // Chart 2: Thermal Profile
-    if (dbThermalProfileChart) dbThermalProfileChart.destroy();
     const thermCtx = document.getElementById('dbThermalProfileChart');
     if (thermCtx) {
-        dbThermalProfileChart = new Chart(thermCtx, { type: 'bar', data: {
-            labels,
-            datasets: [
-                { label: 'CHP LTHW', data: cd.thermalProfile.chpLthwKWh, backgroundColor: 'rgba(129, 140, 248, 0.7)' },
-                { label: 'CHP Steam', data: cd.thermalProfile.chpSteamKWh, backgroundColor: 'rgba(167, 139, 250, 0.7)' },
-                { label: 'Boiler Steam', data: cd.thermalProfile.boilerSteamKWh, backgroundColor: 'rgba(251, 113, 133, 0.7)' }
-            ]
-        }, options: { ...chartDefaults, scales: { ...chartDefaults.scales, x: { ...chartDefaults.scales.x, stacked: true }, y: { ...chartDefaults.scales.y, stacked: true } } } });
-        registerChart('dbThermalProfileChart', dbThermalProfileChart, 'Thermal Profile (kWh)');
+        const hasValues = values =>
+            Array.isArray(values) &&
+            values.some(value =>
+                Number.isFinite(value) &&
+                value !== 0
+            );
+
+        const thermalDatasets = [];
+
+        if (hasValues(cd.thermalProfile.chpLthwKW)) {
+            thermalDatasets.push({
+                label: 'CHP LTHW Utilised',
+                data: cd.thermalProfile.chpLthwKW,
+                backgroundColor: 'rgba(95, 49, 204, 0.81)'
+            });
+        }
+
+        if (hasValues(cd.thermalProfile.chpLthwToDACKW)) {
+            thermalDatasets.push({
+                label: 'CHP LTHW to DAC',
+                data: cd.thermalProfile.chpLthwToDACKW,
+                backgroundColor: 'rgba(252, 19, 58, 0.7)'
+            });
+        }
+
+        if (hasValues(cd.thermalProfile.chpSteamKW)) {
+            thermalDatasets.push({
+                label: 'CHP Steam',
+                data: cd.thermalProfile.chpSteamKW,
+                backgroundColor: 'rgba(141, 78, 167, 0.94)'
+            });
+        }
+
+        if (hasValues(cd.thermalProfile.combiSteamKW)) {
+            thermalDatasets.push({
+                label: 'Combi-Fired Steam',
+                data: cd.thermalProfile.combiSteamKW,
+                backgroundColor: 'rgba(52, 211, 153, 0.7)'
+            });
+        }
+
+        const hasIndividualBoilers =
+            hasValues(cd.thermalProfile.boiler1SteamKW) ||
+            hasValues(cd.thermalProfile.boiler2SteamKW) ||
+            hasValues(cd.thermalProfile.boiler3SteamKW);
+
+        if (hasIndividualBoilers) {
+            if (hasValues(cd.thermalProfile.boiler1SteamKW)) {
+                thermalDatasets.push({
+                    label: 'Boiler 1 Steam',
+                    data: cd.thermalProfile.boiler1SteamKW,
+                    backgroundColor: 'rgba(255, 149, 27, 0.97)'
+                });
+            }
+
+            if (hasValues(cd.thermalProfile.boiler2SteamKW)) {
+                thermalDatasets.push({
+                    label: 'Boiler 2 Steam',
+                    data: cd.thermalProfile.boiler2SteamKW,
+                    backgroundColor: 'rgb(253, 205, 81)'
+                });
+            }
+
+            if (hasValues(cd.thermalProfile.boiler3SteamKW)) {
+                thermalDatasets.push({
+                    label: 'Boiler 3 Steam',
+                    data: cd.thermalProfile.boiler3SteamKW,
+                    backgroundColor: 'rgb(238, 143, 159)'
+                });
+            }
+        } else if (hasValues(cd.thermalProfile.boilerSteamKW)) {
+            thermalDatasets.push({
+                label: 'Fired Boiler Steam',
+                data: cd.thermalProfile.boilerSteamKW,
+                backgroundColor: 'rgb(223, 133, 147)'
+            });
+        }
+
+        if (hasValues(cd.thermalProfile.ashpHeatKW)) {
+            thermalDatasets.push({
+                label: 'ASHP Heat',
+                data: cd.thermalProfile.ashpHeatKW,
+                backgroundColor: 'rgba(35, 209, 186, 0.7)'
+            });
+        }
+
+        if (hasValues(cd.thermalProfile.wshpHeatKW)) {
+            thermalDatasets.push({
+                label: 'WSHP Heat',
+                data: cd.thermalProfile.wshpHeatKW,
+                backgroundColor: 'rgba(14, 165, 233, 0.7)'
+            });
+        }
+
+        const hasOutsideAirTemperature =
+            hasValues(
+                cd.thermalProfile.outsideAirTemperature
+            );
+
+        if (hasOutsideAirTemperature) {
+            thermalDatasets.push({
+                label: 'Outside Air Temperature',
+                data: cd.thermalProfile.outsideAirTemperature,
+                type: 'line',
+                borderColor: '#c6f79e',
+                backgroundColor: 'transparent',
+                borderWidth: 2,
+                pointRadius:
+                    state.timeRange === '24h'
+                        ? 2
+                        : 0,
+                tension: 0.3,
+                fill: false,
+                yAxisID: 'temperatureAxis',
+                order: -1
+            });
+        }
+
+        const thermalAxisMin =
+            getPaddedAxisMinimum(
+                thermalDatasets
+                    .filter(dataset =>
+                        dataset.yAxisID !== 'temperatureAxis'
+                    )
+                    .flatMap(dataset =>
+                        dataset.data || []
+                    )
+            );
+
+        dbThermalProfileChart = new Chart(thermCtx, {
+            type: 'bar',
+            data: {
+                labels,
+                datasets: thermalDatasets
+            },
+            options: {
+                ...chartDefaults,
+                scales: {
+                    ...chartDefaults.scales,
+
+                    x: {
+                        ...chartDefaults.scales.x,
+                        stacked: true
+                    },
+
+                    y: {
+                        ...chartDefaults.scales.y,
+                        stacked: true,
+                        min: thermalAxisMin,
+                        title: {
+                            display: true,
+                            text: 'Thermal Power (kW)',
+                            color: '#64748b'
+                        }
+                    },
+
+                    ...(hasOutsideAirTemperature
+                        ? {
+                            temperatureAxis: {
+                                position: 'right',
+                                grid: {
+                                    drawOnChartArea: false
+                                },
+                                ticks: {
+                                    color: '#c6f79e'
+                                },
+                                title: {
+                                    display: true,
+                                    text: 'Outside Air Temperature (°C)',
+                                    color: '#c6f79e'
+                                }
+                            }
+                        }
+                        : {})
+                }
+            }
+        });
+
+        registerChart(
+            'dbThermalProfileChart',
+            dbThermalProfileChart,
+            'Thermal Profile (kW)'
+        );
     }
 
     // Chart 3: Steam
-    if (dbSteamChart) dbSteamChart.destroy();
     const steamCtx = document.getElementById('dbSteamChart');
     if (steamCtx) {
         const steamDatasets = [];
@@ -3347,7 +4137,6 @@ function renderDashboardCharts(db, site) {
     }
 
     // Chart 4: LTHW Generated
-    if (dbLthwChart) dbLthwChart.destroy();
     const lthwCtx = document.getElementById('dbLthwChart');
     if (lthwCtx) {
         const lthwDatasets = [];
@@ -3395,8 +4184,7 @@ function renderTempAndSteamCharts(db, site) {
                         t1: r.operationalMetrics.returnTemp1 || 0,
                         t2: r.operationalMetrics.returnTemp2 || 0,
                         t3: r.operationalMetrics.returnTemp3 || 0,
-                        sp: r.operationalMetrics.steamPressure || 0,
-                        mcr: 0
+                        sp: r.operationalMetrics.steamPressure || 0
                     };
                 });
 
@@ -3423,8 +4211,7 @@ function renderTempAndSteamCharts(db, site) {
                 t1: 0,
                 t2: 0,
                 t3: 0,
-                sp: 0,
-                mcr: 0
+                sp: 0
             };
 
             dayRows.forEach(r => {
@@ -3457,17 +4244,10 @@ function renderTempAndSteamCharts(db, site) {
             };
         }
     }
-    const chartDefaults = {
-        responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: '#94a3b8', boxWidth: 12, font: { size: 11 } } } },
-        scales: {
-            x: { ticks: { color: '#94a3b8', autoSkip: true, maxTicksLimit: 15, font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.03)' } },
-            y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } }
-        }
-    };
+    const chartDefaults =
+        getDashboardChartDefaults();
 
     // Temperature Chart
-    if (dbTempChart) dbTempChart.destroy();
     const tempCtx = document.getElementById('dbTempChart');
     if (tempCtx) {
         // Temperature series are labelled per-site (Christie uses outside-air /
@@ -3491,7 +4271,6 @@ function renderTempAndSteamCharts(db, site) {
     }
 
     // MCR & Steam Pressure Chart
-    if (dbMcrChart) dbMcrChart.destroy();
     const mcrCtx = document.getElementById('dbMcrChart');
     if (mcrCtx) {
         dbMcrChart = new Chart(mcrCtx, { type: 'line', data: {
@@ -3789,11 +4568,9 @@ function renderChart(filteredData) {
     } else {
         // Daily Aggregate mode
         const dateMap = {};
-        const siteSeries = {};
 
         filteredData.forEach(site => {
             const periodRows = getFilteredRows(site.hourly);
-            siteSeries[site.name] = {};
 
             const rowsByDate = {};
 
@@ -3805,20 +4582,10 @@ function renderChart(filteredData) {
                 rowsByDate[h.date].push(h);
             });
 
-            Object.entries(rowsByDate).forEach(([date, rows]) => {
-                // Keep the date on the shared portfolio axis even if this
-                // particular site does not have enough data for a daily total.
+            Object.keys(rowsByDate).forEach(date => {
+                // Keep the date on the shared axis even if there is not
+                // enough data for a daily total.
                 dateMap[date] = true;
-
-                if (!hasEnoughDailyReadings(rows)) {
-                    return;
-                }
-
-                siteSeries[site.name][date] = rows.reduce(
-                    (total, h) =>
-                        total + (h.actualGas || 0) + (h.actualElec || 0),
-                    0
-                );
             });
         });
 
@@ -3901,7 +4668,8 @@ function renderChart(filteredData) {
             plugins: {
                 legend: {
                     position: 'top',
-                    labels: { color: '#94a3b8', font: { family: 'Outfit' } },
+                    labels: { color: '#94a3b8', usePointStyle: true,
+                    generateLabels: getLegendLabelsWithDatasetStyles, font: { family: 'Outfit' } },
                     onClick: (e, legendItem, legend) => {
                         const index = legendItem.datasetIndex;
                         const ci = legend.chart;
@@ -3924,7 +4692,12 @@ function renderChart(filteredData) {
                 },
                 x: {
                     grid: { display: false },
-                    ticks: { color: '#94a3b8', autoSkip: true, maxTicksLimit: 20 }
+                    ticks: { color: '#94a3b8', autoSkip: true, maxTicksLimit: 20 },
+                    title: {
+                        display: true,
+                        text: getTimeAxisTitle(),
+                        color: '#64748b'
+                    }
                 }
             }
         }
@@ -3958,6 +4731,11 @@ function groupOperationalBuckets(site) {
     return buckets;
 }
 
+function getTimeAxisTitle() {
+    return state.timeRange === '24h'
+        ? 'Time (hours)'
+        : 'Date (days)';
+}
 // Shared y-axis/options helper for both Operational Detailed Analysis
 // renderers (single site and All Sites).
 // Y-axis always starts at zero so bar heights are honest, and the top
@@ -3976,7 +4754,9 @@ function chartOpts(yLabel, dataArray, referenceArray = []) {
             legend: {
                 labels: {
                     color: '#94a3b8',
-                    boxWidth: 14
+                    boxWidth: 14,
+                    usePointStyle: true,
+                    generateLabels: getLegendLabelsWithDatasetStyles,
                 }
             },
             tooltip: {
@@ -4004,6 +4784,11 @@ function chartOpts(yLabel, dataArray, referenceArray = []) {
                 },
                 grid: {
                     color: 'rgba(255,255,255,0.05)'
+                },
+                title: {
+                        display: true,
+                        text: getTimeAxisTitle(),
+                        color: '#64748b'
                 }
             },
 
@@ -4038,9 +4823,7 @@ function renderOperationalCharts(site) {
     if (typeof Chart === 'undefined') return;
     
     // --- Filter hourly data using the global sidebar time range presets/custom dates ---
-    let data = getFilteredRows(site.hourly);
-
-    if (data.length === 0) {
+    if (getFilteredRows(site.hourly).length === 0) {
         renderNoDataCharts(
             [
                 'heatChart',
@@ -4090,7 +4873,7 @@ function renderOperationalCharts(site) {
     const siteDefaults = getSiteDefaultMetrics(site.name);
     const expElec = site.metrics ? site.metrics.expectedElec : siteDefaults.expectedElec;
     const expGas = site.metrics ? site.metrics.expectedGas : siteDefaults.expectedGas;
-    const perBucket = state.timeRange === '24h' ? 30 * 48 : 30;
+    const perBucket = state.timeRange === '24h' ? 30 * CONSTANTS.PERIODS_PER_DAY : 30;
     const forecastElec = dateKeys.map(() => parseFloat((expElec / perBucket).toFixed(3)));
     const forecastLTHW = dateKeys.map(() => parseFloat((expGas / perBucket * 0.9).toFixed(3)));
 
@@ -4213,8 +4996,12 @@ function renderTable() {
         // data is used in the dashboard so this is a quick fix for now
         // since seeing some of the forecast/expected stuff visually
         // at least tells me it works as intended even if values wrong
+        const siteConfig =
+            getSiteConfig(site.name);
+
         const hasExpected =
-        isSyntheticSite(site.name) || site.hasExpectedData === true;
+            isSyntheticSite(site.name) ||
+            siteConfig?.hasExpectedData === true;
         const varPct = hasExpected && exp > 0
             ? ((actual / exp) - 1) * 100
             : null;
@@ -5035,19 +5822,6 @@ function renderCompareSitesPage() {
     if (window.lucide) lucide.createIcons();
 }
 
-
-function updateComparisonExplorerMetric(metric) {
-    state.comparisonExplorerMetric = metric;
-    renderComparisonDataExplorer();
-    saveState();
-}
-
-function updateComparisonExplorerType(type) {
-    state.comparisonExplorerType = type;
-    renderComparisonDataExplorer();
-    saveState();
-}
-
 function renderComparisonDataExplorer() {
     if (!state.explorerConfigs) {
         return;
@@ -5223,6 +5997,8 @@ function renderComparisonExplorerChart(id) {
                             boxWidth: 12,
                             boxHeight: 12,
                             padding: 14,
+                            usePointStyle: true,
+                            generateLabels: getLegendLabelsWithDatasetStyles,
                             font: {
                                 family: 'Outfit',
                                 size: 11
@@ -5273,6 +6049,11 @@ function renderComparisonExplorerChart(id) {
                         },
                         grid: {
                             display: false
+                        },
+                        title: {
+                            display: true,
+                            text: getTimeAxisTitle(),
+                            color: '#64748b'
                         }
                     },
                     y: {
@@ -5320,29 +6101,6 @@ function renderComparisonConsumptionChart() {
         comparisonConsumptionChart = null;
     }
 
-    const colors = [
-        '#6366f1',
-        '#f43f5e',
-        '#10b981',
-        '#f59e0b',
-        '#8b5cf6',
-        '#06b6d4',
-        '#eab308',
-        '#d946ef',
-        '#ff7a00',
-        '#14b8a6',
-        '#ec4899',
-        '#22c55e',
-        '#3b82f6',
-        '#f97316',
-        '#a855f7',
-        '#0ea5e9',
-        '#84cc16',
-        '#f472b6',
-        '#fbbf24',
-        '#4facfe'
-    ];
-
     let axisKeys = [];
     let labels = [];
 
@@ -5357,17 +6115,8 @@ function renderComparisonConsumptionChart() {
     }
 
     const datasets = selectedSites.map((site, index) => {
-        const siteIndex = state.data.findIndex(
-            item => item.name === site.name
-        );
-
-        const colorIndex =
-            siteIndex >= 0
-                ? siteIndex
-                : index;
-
         const color =
-            colors[colorIndex % colors.length];
+            getComparisonSiteColor(site, index);
 
         let data;
 
@@ -5464,6 +6213,8 @@ function renderComparisonConsumptionChart() {
                             boxWidth: 12,
                             boxHeight: 12,
                             padding: 14,
+                            usePointStyle: true,
+                            generateLabels: getLegendLabelsWithDatasetStyles,
 
                             font: {
                                 family: 'Outfit',
@@ -5515,6 +6266,11 @@ function renderComparisonConsumptionChart() {
 
                         grid: {
                             display: false
+                        },
+                        title: {
+                            display: true,
+                            text: getTimeAxisTitle(),
+                            color: '#64748b'
                         }
                     },
 
@@ -5703,6 +6459,8 @@ function renderSelectedKpiComparisonCharts() {
                     boxWidth: 12,
                     boxHeight: 12,
                     padding: 12,
+                    usePointStyle: true,
+                    generateLabels: getLegendLabelsWithDatasetStyles,
 
                     font: {
                         family: 'Outfit',
@@ -5740,6 +6498,11 @@ function renderSelectedKpiComparisonCharts() {
 
                 grid: {
                     color: 'rgba(255,255,255,0.03)'
+                },
+                title: {
+                    display: true,
+                    text: getTimeAxisTitle(),
+                    color: '#64748b'
                 }
             },
 
@@ -6153,42 +6916,6 @@ function renderSelectedOperationalComparisonCharts() {
             `${rangeText} CHP LTHW Utilisation (MWh)`;
     }
 
-    const colors = [
-        '#6366f1',
-        '#f43f5e',
-        '#10b981',
-        '#f59e0b',
-        '#8b5cf6',
-        '#06b6d4',
-        '#eab308',
-        '#d946ef',
-        '#ff7a00',
-        '#14b8a6',
-        '#ec4899',
-        '#22c55e',
-        '#3b82f6',
-        '#f97316',
-        '#a855f7',
-        '#0ea5e9',
-        '#84cc16',
-        '#f472b6',
-        '#fbbf24',
-        '#4facfe'
-    ];
-
-    const getSiteColor = (site, fallbackIndex) => {
-        const siteIndex = state.data.findIndex(
-            item => item.name === site.name
-        );
-
-        const colorIndex =
-            siteIndex >= 0
-                ? siteIndex
-                : fallbackIndex;
-
-        return colors[colorIndex % colors.length];
-    };
-
     const allHeatValues = [];
     const allAvailabilityValues = [];
     const allElectricityValues = [];
@@ -6196,7 +6923,7 @@ function renderSelectedOperationalComparisonCharts() {
 
     const heatDatasets = selectedSites.map(
         (site, index) => {
-            const color = getSiteColor(site, index);
+            const color = getComparisonSiteColor(site, index)
 
             const data = dateKeys.map(key => {
                 const bucket =
@@ -6234,7 +6961,7 @@ function renderSelectedOperationalComparisonCharts() {
 
     const availabilityDatasets = selectedSites.map(
         (site, index) => {
-            const color = getSiteColor(site, index);
+            const color = getComparisonSiteColor(site, index)
 
             const data = dateKeys.map(key => {
                 const bucket =
@@ -6287,7 +7014,7 @@ function renderSelectedOperationalComparisonCharts() {
 
     const electricityDatasets = selectedSites.map(
         (site, index) => {
-            const color = getSiteColor(site, index);
+            const color = getComparisonSiteColor(site, index)
 
             const data = dateKeys.map(key => {
                 const bucket =
@@ -6325,7 +7052,7 @@ function renderSelectedOperationalComparisonCharts() {
 
     const lthwDatasets = selectedSites.map(
         (site, index) => {
-            const color = getSiteColor(site, index);
+            const color = getComparisonSiteColor(site, index)
 
             const data = dateKeys.map(key => {
                 const bucket =
@@ -6949,7 +7676,7 @@ function renderRawDataTable() {
             let allRows = [];
             state.data.forEach(s => {
                 if (s.hourly && s.hourly.length > 0) {
-                    let rows = getFilteredRows(s.hourly);
+                    const rows = getFilteredRows(s.hourly);
                     rows.forEach(h => {
                         allRows.push({
                             siteName: s.name,
@@ -7009,7 +7736,7 @@ function renderRawDataTable() {
             header.appendChild(hRow);
 
             // Filter and Render Rows
-            let rows = getFilteredRows(site.hourly);
+            const rows = getFilteredRows(site.hourly);
 
             rows.slice(0, 500).forEach(h => {
                 const tr = document.createElement('tr');
@@ -7151,10 +7878,35 @@ function renderPortfolioDeepDive(type, title, content) {
                 val = stats.energyVal;
                 detailText = `Gas: ${stats.gasVol.toFixed(1)} MWh | Elec: ${(stats.elecDayVol + stats.elecNightVol).toFixed(1)} MWh`;
                 break;
-            case 'carbon':
+            case 'carbon': {
+                const gasCarbonFactor =
+                    site.metrics?.carbonFactorGas ??
+                    CONSTANTS.CARBON_GAS;
+
+                const elecCarbonFactor =
+                    site.metrics?.carbonFactorElec ??
+                    CONSTANTS.CARBON_ELEC;
+
                 val = stats.carbonVal;
-                detailText = `Gas CO2: ${(stats.gasVol * 0.18).toFixed(1)}t | Elec CO2: ${((stats.elecDayVol + stats.elecNightVol) * 0.21).toFixed(1)}t`;
+
+                detailText =
+                    `Gas CO2: ${
+                        (
+                            stats.gasVol *
+                            gasCarbonFactor
+                        ).toFixed(1)
+                    }t | Elec CO2: ${
+                        (
+                            (
+                                stats.elecDayVol +
+                                stats.elecNightVol
+                            ) *
+                            elecCarbonFactor
+                        ).toFixed(1)
+                    }t`;
+
                 break;
+            }
             case 'financial':
                 val = stats.costVal;
                 detailText = `Gas: £${(stats.gasCost / 1000).toFixed(1)}k | Elec: £${(stats.elecCost / 1000).toFixed(1)}k`;
@@ -7194,7 +7946,7 @@ function renderPortfolioDeepDive(type, title, content) {
     const visualSegments = [];
     let otherSum = 0;
 
-    siteStats.forEach((item, idx) => {
+    siteStats.forEach(item => {
         if (item.val <= 0) return;
         if (visualSegments.length < 5) {
             visualSegments.push({
@@ -7305,42 +8057,6 @@ function renderPortfolioDeepDive(type, title, content) {
             </table>
         </div>`;
 
-    // TEMPORARY LEGACY SUPPORT
-    if (type === 'deductions') {
-        const cghStats = siteStats.find(s => s.site.name === 'Cheltenham General Hospital');
-        if (cghStats && cghStats.site.deductionIncidents && cghStats.site.deductionIncidents.length > 0) {
-            html += `
-                <div style="margin-top: 1.5rem; padding: 1.2rem; border: 1px solid rgba(239, 68, 68, 0.2); background: rgba(239, 68, 68, 0.03); border-radius: 1rem;">
-                    <h3 style="margin-bottom: 0.8rem; color: #fb7185; font-size: 0.95rem; font-weight: bold; display: flex; align-items: center; gap: 0.5rem;">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-alert-triangle"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" x2="12" y1="9" y2="13"/><line x1="12" x2="12.01" y1="17" y2="17"/></svg>
-                        Incident Logs (Cheltenham General Hospital)
-                    </h3>
-                    <table style="width: 100%; border-collapse: collapse; font-size: 0.8rem;">
-                        <thead>
-                            <tr style="border-bottom: 1px solid rgba(239, 68, 68, 0.1); color: #fb7185; text-align: left;">
-                                <th style="padding: 0.4rem; width: 25%;">Date/Time</th>
-                                <th style="padding: 0.4rem; width: 45%;">Reason</th>
-                                <th style="padding: 0.4rem; width: 15%; text-align: right;">Points</th>
-                                <th style="padding: 0.4rem; width: 15%; text-align: right;">Cost Impact</th>
-                            </tr>
-                        </thead>
-                        <tbody>`;
-            cghStats.site.deductionIncidents.forEach(inc => {
-                html += `
-                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.01);">
-                        <td style="padding: 0.4rem; color: var(--text-muted);">${inc.date} ${inc.time}</td>
-                        <td style="padding: 0.4rem; color: white;">${inc.reason}</td>
-                        <td style="padding: 0.4rem; text-align: right; color: #fb7185; font-weight: bold;">${inc.points}</td>
-                        <td style="padding: 0.4rem; text-align: right; color: #fb7185; font-weight: bold;">£${inc.cost}</td>
-                    </tr>`;
-            });
-            html += `
-                        </tbody>
-                    </table>
-                </div>`;
-        }
-    }
-
     content.innerHTML = html;
 }
 
@@ -7349,17 +8065,28 @@ function openDeepDive(type) {
     const modal = document.getElementById('deepDiveModal');
     const title = document.getElementById('deepDiveTitle');
     const content = document.getElementById('deepDiveContent');
-    
+
     if (siteName === 'all') {
-        renderPortfolioDeepDive(type, title, content);
+        renderPortfolioDeepDive(
+            type,
+            title,
+            content
+        );
         modal.style.display = 'flex';
         return;
     }
-    
-    let site = state.data.find(s => s.name === siteName);
-    if (siteName === 'all' || !site) {
-        site = state.data.find(s => s.name === DEFAULT_SITE) || state.data[0];
-    }
+
+    let site = state.data.find(
+        s => s.name === siteName
+    );
+
+    if (!site) {
+    site =
+        state.data.find(
+            s => s.name === DEFAULT_SITE
+        ) ||
+        state.data[0];
+}
 
     if (!site) {
         alert("Please select or add a site first.");
@@ -7520,27 +8247,25 @@ function renderCarbonDeepDive(site, title, content) {
         'Night (00:00-06:00)': { actual: 0, target: 0 }
     };
 
-    if (stats.rows && stats.rows.length > 0) {
-        stats.rows.forEach(h => {
-            if (!h.time) return;
-            const hour = parseInt(h.time.split(':')[0] || 0);
-            let segKey = 'Night (00:00-06:00)';
-            if (hour >= 6 && hour < 12) segKey = 'Morning (06:00-12:00)';
-            else if (hour >= 12 && hour < 18) segKey = 'Day / Afternoon (12:00-18:00)';
-            else if (hour >= 18 && hour < 24) segKey = 'Evening (18:00-00:00)';
+    stats.rows.forEach(h => {
+        if (!h.time) return;
+        const hour = parseInt(h.time.split(':')[0] || 0);
+        let segKey = 'Night (00:00-06:00)';
+        if (hour >= 6 && hour < 12) segKey = 'Morning (06:00-12:00)';
+        else if (hour >= 12 && hour < 18) segKey = 'Day / Afternoon (12:00-18:00)';
+        else if (hour >= 18 && hour < 24) segKey = 'Evening (18:00-00:00)';
 
-            const actualCarbon =
-                (h.actualGas * gasCarbonFactor) +
-                (h.actualElec * elecCarbonFactor);
+        const actualCarbon =
+            (h.actualGas * gasCarbonFactor) +
+            (h.actualElec * elecCarbonFactor);
 
-            const targetCarbon =
-                (h.expectedGas * gasCarbonFactor) +
-                (h.expectedElec * elecCarbonFactor);
+        const targetCarbon =
+            (h.expectedGas * gasCarbonFactor) +
+            (h.expectedElec * elecCarbonFactor);
 
-            segments[segKey].actual += actualCarbon;
-            segments[segKey].target += targetCarbon;
-        });
-    }
+        segments[segKey].actual += actualCarbon;
+        segments[segKey].target += targetCarbon;
+    });
 
     const fmt = (v) => v !== null && v !== undefined && !isNaN(v) ? v.toFixed(1) : '0.0';
 
@@ -7792,7 +8517,9 @@ function renderSavingsDeepDive(site, title, content) {
                             color: '#94a3b8',
                             font: { size: 10, family: "'Outfit', sans-serif" },
                             boxWidth: 8,
-                            padding: 10
+                            padding: 10,
+                            usePointStyle: true,
+                            generateLabels: getLegendLabelsWithDatasetStyles
                         }
                     },
                     tooltip: {
@@ -8105,25 +8832,25 @@ async function handleFinancialReportImport(event, siteName) {
                 db.energyBalance = [];
                 // Row 34 (index 33)
                 const energyItems = [
-                    { row: 33, items: [
+                    { items: [
                         { label: getCell(dashData, 33, 1), unit: getCell(dashData, 33, 2), value: getCell(dashData, 33, 3) },
                         { label: getCell(dashData, 33, 5), unit: getCell(dashData, 33, 6), value: getCell(dashData, 33, 7) },
                         { label: getCell(dashData, 33, 9), unit: getCell(dashData, 33, 10), value: getCell(dashData, 33, 11) },
                         { label: getCell(dashData, 33, 13), unit: getCell(dashData, 33, 14), value: getCell(dashData, 33, 15) }
                     ]},
-                    { row: 34, items: [
+                    { items: [
                         { label: getCell(dashData, 34, 1), unit: getCell(dashData, 34, 2), value: getCell(dashData, 34, 3) },
                         { label: getCell(dashData, 34, 5), unit: getCell(dashData, 34, 6), value: getCell(dashData, 34, 7) },
                         { label: getCell(dashData, 34, 9), unit: getCell(dashData, 34, 10), value: getCell(dashData, 34, 11) },
                         { label: getCell(dashData, 34, 13), unit: getCell(dashData, 34, 14), value: getCell(dashData, 34, 15) }
                     ]},
-                    { row: 35, items: [
+                    { items: [
                         { label: getCell(dashData, 35, 1), unit: getCell(dashData, 35, 2), value: getCell(dashData, 35, 3) },
                         { label: getCell(dashData, 35, 5), unit: getCell(dashData, 35, 6), value: getCell(dashData, 35, 7) },
                         { label: getCell(dashData, 35, 9), unit: getCell(dashData, 35, 10), value: getCell(dashData, 35, 11) },
                         { label: getCell(dashData, 35, 13), unit: getCell(dashData, 35, 14), value: getCell(dashData, 35, 15) }
                     ]},
-                    { row: 36, items: [
+                    { items: [
                         { label: getCell(dashData, 36, 1), unit: getCell(dashData, 36, 2), value: getCell(dashData, 36, 3) }
                     ]}
                 ];
@@ -8606,7 +9333,7 @@ const settingsPanel = panelTemplate.content
         
         const updateIdxInput = () => {
             const selectedYear = yearSelect.value;
-            let val = site.indexationValues[selectedYear];
+            const val = site.indexationValues[selectedYear];
             idxInput.value = val !== undefined ? val : '';
         };
 
@@ -8723,12 +9450,12 @@ async function handleAddSite(e) {
         metrics: {
             expectedGas: gas,
             expectedElec: elec,
-            carbonFactorGas: 0.18,
-            carbonFactorElec: 0.21,
-            contractualPriceGas: 0.04,
-            contractualPriceElec: 0.15,
-            actualPriceGas: 0.045,
-            actualPriceElec: 0.18,
+            carbonFactorGas: CONSTANTS.CARBON_GAS,
+            carbonFactorElec: CONSTANTS.CARBON_ELEC,
+            contractualPriceGas: CONSTANTS.DEFAULT_PRICE_GAS,
+            contractualPriceElec: CONSTANTS.DEFAULT_PRICE_ELEC,
+            actualPriceGas: CONSTANTS.DEFAULT_PRICE_GAS,
+            actualPriceElec: CONSTANTS.DEFAULT_PRICE_ELEC,
         }
     };
 
@@ -8759,10 +9486,6 @@ async function handleAddSite(e) {
             dataLines.forEach(line => {
                 const cols = line.split(',');
                 if (cols.length < 29) return;
-                // REVIEW: `cols[28]` is 29 column for heat kwh, 
-                // but this check only allows rows w/ less than 29 columns 
-                // (because indexing starts at 0) 
-                // Should this be `< 29`?
 
                 const timestamp = cols[0];
                 // Same timestamp parser as the main CSV loader (handles both date formats)
@@ -8774,6 +9497,16 @@ async function handleAddSite(e) {
                 const elecDay = parseFloat(cols[4]) || 0;
                 const elecNight = parseFloat(cols[5]) || 0;
                 const heatKWh = parseFloat(cols[28]) || 0;
+
+                const gasKWh =
+                    gasM3 *
+                    (
+                        CONSTANTS.GAS_CV_DEFAULT /
+                        CONSTANTS.MJ_PER_KWH
+                    );
+
+                const totalElecKWh =
+                    elecDay + elecNight;
                 
                 const rawData = {};
                 if (isHeader) {
@@ -8784,10 +9517,11 @@ async function handleAddSite(e) {
                     date: isoDate,
                     time: parsedTimestamp.time,
                     provenance: 'measured',
-                    actualGas: (gasM3 * CONSTANTS.GAS_CV_DEFAULT) / 1000,
-                    actualElec: (elecDay + elecNight) / 1000,
-                    forecastGas: (gasM3 * CONSTANTS.GAS_CV_DEFAULT) / 1000,
-                    forecastElec: (elecDay + elecNight) / 1000,
+                    actualGas: gasKWh / 1000,
+                    actualElec: totalElecKWh / 1000,
+
+                    forecastGas: gasKWh / 1000,
+                    forecastElec: totalElecKWh / 1000,
                     expectedGas: (gas / CONSTANTS.MOCK_DAYS / CONSTANTS.PERIODS_PER_DAY),
                     expectedElec: (elec / CONSTANTS.MOCK_DAYS / CONSTANTS.PERIODS_PER_DAY),
                     heatDemand: heatKWh,
@@ -8877,10 +9611,7 @@ function saveState() {
             explorerConfigs: state.explorerConfigs,
             timeRange: state.timeRange,
             liveModel: state.liveModel,
-            actualTariffs: state.actualTariffs,
-            
-            comparisonExplorerMetric: state.comparisonExplorerMetric,
-            comparisonExplorerType: state.comparisonExplorerType
+            actualTariffs: state.actualTariffs
         }));
     } catch (e) {
         console.error("Storage Error: LocalStorage might be full.", e);
@@ -8894,10 +9625,7 @@ function saveState() {
                 explorerConfigs: state.explorerConfigs,
                 timeRange: state.timeRange,
                 liveModel: state.liveModel,
-                actualTariffs: state.actualTariffs,
-                
-                comparisonExplorerMetric: state.comparisonExplorerMetric,
-                comparisonExplorerType: state.comparisonExplorerType
+                actualTariffs: state.actualTariffs
             }));
         } catch (e2) {
             alert("Warning: Browser storage is full. Changes may not be saved.");
@@ -8943,12 +9671,12 @@ function loadState() {
                     metrics: {
                         expectedGas: 600,
                         expectedElec: 400,
-                        carbonFactorGas: 0.18,
-                        carbonFactorElec: 0.21,
-                        contractualPriceGas: 0.04,
+                        carbonFactorGas: CONSTANTS.CARBON_GAS,
+                        carbonFactorElec: CONSTANTS.CARBON_ELEC,
+                        contractualPriceGas: CONSTANTS.DEFAULT_PRICE_GAS,
                         contractualPriceElec: 0.16,
                         actualPriceGas: 0.04,
-                        actualPriceElec: 0.16
+                        actualPriceElec: 0.16,
                     }
                 });
             }
@@ -8958,14 +9686,7 @@ function loadState() {
         state.timeRange = parsed.timeRange || 'year';
         state.liveModel = parsed.liveModel || false;
         state.actualTariffs = parsed.actualTariffs || false;
-        state.comparisonExplorerMetric =
-            parsed.comparisonExplorerMetric ||
-            'Actual Gas';
-
-        state.comparisonExplorerType =
-            parsed.comparisonExplorerType ||
-            'line';
-
+        
         // Migration & Regeneration Logic
         state.data.forEach(site => {
         // The registry is the source of truth for whether a site is real
@@ -9182,10 +9903,10 @@ function loadState() {
                     energyBalance: [{ label: 'Utilised CHP LTHW', unit: 'kWh', value: 150000 }, { label: 'Imported Electricity', unit: 'kWh', value: 100000 }],
                     chartData: {
                         labels: ["00:30","01:00","01:30","02:00","02:30","03:00","03:30","04:00","04:30","05:00","05:30","06:00","06:30","07:00","07:30","08:00","08:30","09:00","09:30","10:00","10:30","11:00","11:30","12:00","12:30","13:00","13:30","14:00","14:30","15:00","15:30","16:00","16:30","17:00","17:30","18:00","18:30","19:00","19:30","20:00","20:30","21:00","21:30","22:00","22:30","23:00","23:30","00:00"],
-                        electricalProfile: { generationKWh: Array.from({length: 48}, () => 600), importKWh: Array.from({length: 48}, () => 100), exportKWh: Array.from({length: 48}, () => 0) },
-                        thermalProfile: { chpLthwKWh: Array.from({length: 48}, () => 200), chpSteamKWh: Array.from({length: 48}, () => 300), boilerSteamKWh: Array.from({length: 48}, () => 400) },
-                        steam: { chpSteamKWh: Array.from({length: 48}, () => 300) },
-                        lthw: { chpLthwGenerated: Array.from({length: 48}, () => 150) }
+                        electricalProfile: { generationKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 600), importKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 100), exportKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 0) },
+                        thermalProfile: { chpLthwKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 200), chpSteamKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 300), boilerSteamKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 400) },
+                        steam: { chpSteamKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 300) },
+                        lthw: { chpLthwGenerated: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 150) }
                     }
                 };
             }
@@ -9339,7 +10060,6 @@ function populateDataExplorer() {
 
     // Toggle visibility of the entire section if needed
     const explorerSection = document.getElementById('explorerSection');
-    let isExplorerVisible = true;
 
     // Headers for dropdown
     let headers = [];
@@ -9399,7 +10119,7 @@ function populateDataExplorer() {
     
     
     if (explorerSection) {
-        explorerSection.style.display = isExplorerVisible ? 'block' : 'none';
+        explorerSection.style.display = 'block';
     }
 
     // Build cards for existing configs if they don't exist
@@ -9474,11 +10194,6 @@ container.appendChild(card);
             container.removeChild(child);
         }
     });
-
-    // REVIEW: existing cqrds in dynamic explorer keep the dropdown options created for 
-    // previous site - switching between Christie and other sites can leave invalid columns
-    // selected so see zero values - surely it should rebuild the card if a new site is selected
-    // using the options for that site?
 }
 
 function renderChartInstance(id) {
@@ -9491,30 +10206,30 @@ function renderChartInstance(id) {
     
     const ctx = canvas.getContext('2d');
     
-    let sitesToPlot = [];
-    
-        const site = state.data.find(s => s.name === state.selectedSite);
-        if (site && site.hourly && site.hourly.length > 0) {
-            sitesToPlot = [site];
-        }
-    
-    
-    if (sitesToPlot.length === 0) return;
+    const site = state.data.find(
+        s => s.name === state.selectedSite
+    );
 
-    const baseSite = sitesToPlot[0];
-    let rowsBase = getFilteredRows(baseSite.hourly);
+    if (
+        !site ||
+        !site.hourly ||
+        site.hourly.length === 0
+    ) {
+        return;
+    }
+
+    const rowsBase =
+        getFilteredRows(site.hourly);
         if (rowsBase.length === 0) {
         if (chartInstances[id]) {
             chartInstances[id].destroy();
             delete chartInstances[id];
         }
 
-        const canvas = document.getElementById(`canvas_${id}`);
-
-        if (canvas && canvas.parentElement) {
+        if (canvas.parentElement) {
             renderNoDataCharts(
                 [`canvas_${id}`],
-                baseSite
+                site
             );
         }
 
@@ -9561,16 +10276,8 @@ function renderChartInstance(id) {
     const cleanColName = colName.replace('CGH.', '').replace(/\(.*\)/, '');
     const yLabel = cleanColName.toLowerCase().includes('heat') ? 'kWh' : 'MWh';
 
-    const colors = [
-        '#6366f1', '#f43f5e', '#10b981', '#f59e0b', '#8b5cf6', 
-        '#06b6d4', '#eab308', '#d946ef', '#ff7a00', '#14b8a6', 
-        '#ec4899', '#22c55e', '#3b82f6', '#f97316', '#a855f7', 
-        '#0ea5e9', '#84cc16', '#f472b6', '#fbbf24', '#4facfe'
-    ];
-
-    const datasets = sitesToPlot.map((site, idx) => {
-        let rows = getFilteredRows(site.hourly);
-
+    const datasets = [site].map(site => {
+        const rows = rowsBase;
         let plotData;
 
         if (is24h) {
@@ -9648,16 +10355,13 @@ function renderChartInstance(id) {
             });
         }
 
-        const siteIndex = state.data.findIndex(s => s.name === site.name);
-        const color = colors[siteIndex !== -1 ? siteIndex % colors.length : idx % colors.length];
-        const isSingleSite = sitesToPlot.length === 1;
-
         return {
-            label: isSingleSite ? colName : site.name,
+            label: colName,
             data: plotData,
-            borderColor: isSingleSite ? '#818cf8' : color,
-            backgroundColor: isSingleSite ? 'rgba(129, 140, 248, 0.2)' : (config.type === 'line' ? `${color}33` : color),
-            fill: isSingleSite && config.type === 'line',
+            borderColor: '#818cf8',
+            backgroundColor:
+                'rgba(129, 140, 248, 0.2)',
+            fill: config.type === 'line',
             tension: 0.3,
             pointRadius: rowsBase.length > 50 ? 0 : 3
         };
@@ -9674,9 +10378,10 @@ function renderChartInstance(id) {
             maintainAspectRatio: false,
             animation: { duration: 400 },
             plugins: {
-                legend: { 
-                    display: sitesToPlot.length > 1,
-                    labels: { color: '#94a3b8', font: { family: 'Outfit', size: 10 } }
+                legend: {
+                    display: false,
+                    labels: { color: '#94a3b8', usePointStyle: true,
+                    generateLabels: getLegendLabelsWithDatasetStyles, font: { family: 'Outfit', size: 10 } }
                 }
             },
             scales: {
@@ -9699,7 +10404,12 @@ function renderChartInstance(id) {
 
                     grid: {
                         display: false
-                    }
+                    },
+                    title: {
+                    display: true,
+                    text: getTimeAxisTitle(),
+                    color: '#64748b'
+                }
                 },
                 y: { 
                     ticks: { color: '#94a3b8' }, 
@@ -9862,11 +10572,8 @@ init();
 // TEMPORARY LEGACY SUPPORT
 function renderChristieDashboard(site) {
     const container = document.getElementById('excelDashboardSection');
-    // renderDashboardSection() has already cleared charts, but this function is
-    // also reachable directly - clearing twice is harmless.
-    destroyDashboardCharts();
+
     const db = site.dashboardData;
-    const cd = db.chartData;
     
     const fmt = (v, dec = 1) => v !== null && v !== undefined && !isNaN(v) ? Number(v).toFixed(dec) : 'N/A';
     const fmtPct = (v) => v !== null && v !== undefined && !isNaN(v) ? (Number(v) * 100).toFixed(1) + '%' : 'N/A';
@@ -10110,7 +10817,9 @@ function renderChristieDashboard(site) {
     
     container.innerHTML = html;
     try {
-        if (cd) renderDashboardCharts(db, site);
+        if (db.chartData) {
+            renderDashboardCharts(db, site);
+        }
     } catch (err) {
         console.error(`Failed to render Christie dashboard charts:`, err);
     }
@@ -10441,6 +11150,8 @@ function renderRegionalSavingsChart() {
                     labels: {
                         color: '#94a3b8',
                         boxWidth: 12,
+                        usePointStyle: true,
+                        generateLabels: getLegendLabelsWithDatasetStyles,
                         font: { size: 11, family: 'Outfit' }
                     }
                 },
@@ -10467,7 +11178,7 @@ function renderRegionalSavingsChart() {
                             })}`;
                         }
                     },
-                    grid: { color: 'rgba(255,255,255,0.05)' }
+                    grid: { color: 'rgba(255,255,255,0.05)' },
                 },
                 y: {
                     ticks: {
@@ -10565,7 +11276,7 @@ function openActualTariffModal() {
     // Pre-populate prices
     const defaultGas = site.metrics ? (site.metrics.actualPriceGas * 100).toFixed(2) : "4.0";
     const defaultElecDay = site.metrics ? (site.metrics.actualPriceElec * 100).toFixed(2) : "18.0";
-    const defaultElecNight = site.metrics ? (site.metrics.actualPriceElec * 100 * 0.7).toFixed(2) : "12.0";
+    const defaultElecNight = site.metrics ? (site.metrics.actualPriceElec * 100 * CONSTANTS.NIGHT_TARIFF_FACTOR).toFixed(2) : "12.0";
     const defaultExportDay = "6.00";
     const defaultExportNight = "4.00";
     
@@ -10728,9 +11439,22 @@ function runSiteOptimization(site, params) {
         const actual_import = h.operationalMetrics ? h.operationalMetrics.importKWh : (h.actualElec * 1000 * 0.2);
         const actual_export = h.operationalMetrics ? h.operationalMetrics.exportKWh : 0;
         
-        const actual_gas_chp = (h.rawData && h.rawData['CGH.GCHPa.(m3)']) 
-            ? (h.rawData['CGH.GCHPa.(m3)'] * 11.1) 
-            : (actual_gen / eff_elec);
+        const actual_gas_chp =
+    (
+        h.rawData &&
+        h.rawData['CGH.GCHPa.(m3)']
+    )
+        ? (
+            h.rawData['CGH.GCHPa.(m3)'] *
+            (
+                CONSTANTS.GAS_CV_DEFAULT /
+                CONSTANTS.MJ_PER_KWH
+            )
+        )
+        : (
+            actual_gen /
+            eff_elec
+        );
         const total_actual_gas = h.actualGas * 1000;
         const actual_gas_boiler = Math.max(0, total_actual_gas - actual_gas_chp);
 
@@ -10758,7 +11482,6 @@ function runSiteOptimization(site, params) {
             actual_gen
         ];
 
-        let bestGen = actual_gen;
         let minCost = actual_cost;
         let bestGas = total_actual_gas;
         let bestElecOut = actual_gen;
@@ -10788,7 +11511,6 @@ function runSiteOptimization(site, params) {
 
             if (cost < minCost) {
                 minCost = cost;
-                bestGen = gen_clamped;
                 bestGas = total_gas;
                 bestElecOut = gen_clamped;
             }
@@ -11044,13 +11766,21 @@ function renderOptimizationResults() {
                         },
                         ticks: {
                             color: '#94a3b8'
+                        },
+                        title: {
+                            display: true,
+                            text: getTimeAxisTitle(),
+                            color: '#64748b'
                         }
                     }
                 },
+        
                 plugins: {
                     legend: {
                         labels: {
-                            color: '#f8fafc'
+                            color: '#f8fafc',
+                            usePointStyle: true,
+                            generateLabels: getLegendLabelsWithDatasetStyles
                         }
                     },
                     tooltip: {
