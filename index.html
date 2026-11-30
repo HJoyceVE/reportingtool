@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Energy Performance Dashboard | Vital Energi</title>
+    <script>
+        window.onerror = function(message, source, lineno, colno, error) {
+            const show = () => {
+                const errorDiv = document.createElement('div');
+                errorDiv.id = 'js-runtime-error-banner';
+                errorDiv.style.position = 'fixed';
+                errorDiv.style.top = '0';
+                errorDiv.style.left = '0';
+                errorDiv.style.width = '100%';
+                errorDiv.style.backgroundColor = '#ef4444';
+                errorDiv.style.color = 'white';
+                errorDiv.style.padding = '1.5rem';
+                errorDiv.style.zIndex = '999999';
+                errorDiv.style.fontFamily = 'monospace';
+                errorDiv.style.fontSize = '14px';
+                errorDiv.style.lineHeight = '1.5';
+                errorDiv.style.boxShadow = '0 10px 15px -3px rgba(0, 0, 0, 0.3)';
+                errorDiv.innerHTML = `
+                    <div style="max-width: 1200px; margin: 0 auto; display: flex; justify-content: space-between; align-items: flex-start;">
+                        <div>
+                            <strong style="font-size: 16px;">🚨 JavaScript Runtime Error Detected:</strong><br>
+                            <span style="opacity: 0.9;">${message}</span><br>
+                            <small style="opacity: 0.7;">Location: ${source}:${lineno}:${colno}</small>
+                        </div>
+                        <button onclick="try { localStorage.clear(); location.reload(); } catch(e) {}" style="background: white; color: #ef4444; border: none; padding: 0.5rem 1rem; border-radius: 0.25rem; font-weight: bold; cursor: pointer; font-family: sans-serif;">
+                            Force Reset & Reload
+                        </button>
+                    </div>
+                `;
+                document.body.appendChild(errorDiv);
+            };
+            if (document.body) {
+                show();
+            } else {
+                document.addEventListener('DOMContentLoaded', show);
+            }
+            return false;
+        };
+    </script>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+    <aside class="sidebar">
+        <div class="logo-container">
+            <div class="logo-icon-wrapper">
+                <i data-lucide="activity" class="pink-icon"></i>
+                <div class="flashing-dots">
+                    <span class="dot"></span>
+                    <span class="dot"></span>
+                    <span class="dot"></span>
+                </div>
+            </div>
+            <h2 class="logo-text">Vital Checker</h2>
+        </div>
+
+        <nav style="flex: 1;">
+            <div class="nav-section">
+                <p class="metric-label" style="color: #34d399;">SITE SELECTION</p>
+                <select id="siteSelect" class="select-site" style="border-color: rgba(52, 211, 153, 0.3);">
+                    <option value="all">Comparison: All Sites</option>
+                    <!-- Sites will be populated by JS -->
+                </select>
+            </div>
+
+            <div class="nav-section" style="margin-top: 3.5rem;">
+                <p class="metric-label">TIME RANGE</p>
+                <div style="display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.5rem;">
+                    <button class="btn btn-outline time-range-btn" id="timeBtn-24h" onclick="setTimeRange('24h')">Last 24 Hours</button>
+                    <button class="btn btn-outline time-range-btn" id="timeBtn-month" onclick="setTimeRange('month')">Last 30 Days</button>
+                    <button class="btn btn-outline time-range-btn" id="timeBtn-year" onclick="setTimeRange('year')">This Year</button>
+                    <input type="date" id="dateStart" class="select-site" style="margin-top: 0.5rem;" onchange="updateDashboard()" oninput="updateDashboard()">
+                    <input type="date" id="dateEnd" class="select-site" onchange="updateDashboard()" oninput="updateDashboard()">
+                </div>
+            </div>
+
+            <div class="nav-section" style="margin-top: 3.5rem;">
+                <p class="metric-label" style="color: #fbbf24;">MODEL SETTINGS</p>
+                <div style="display: flex; flex-direction: column; gap: 1rem; margin-top: 1rem;">
+                    <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; color: var(--text-main);">
+                        <input type="checkbox" id="liveModelToggle" style="accent-color: #fbbf24;"> Live Model Optimization
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; color: var(--text-main);">
+                        <input type="checkbox" id="actualTariffToggle" style="accent-color: #fbbf24;"> Use Actual Tariffs
+                    </label>
+                </div>
+            </div>
+            <div class="nav-section" style="margin-top: 3.5rem;">
+                <p class="metric-label" style="color: #a78bfa;">DATA MANAGEMENT</p>
+                <button class="btn btn-manage" style="width: 100%; margin-top: 0.5rem; background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); border: none; box-shadow: 0 4px 12px rgba(99, 102, 241, 0.2);" onclick="openManageModal()">
+                    <i data-lucide="settings" style="width: 14px; vertical-align: middle;"></i> Manage Sites
+                </button>
+            </div>
+        </nav>
+
+        <div class="sidebar-footer">
+            <button class="btn" style="width: 100%; background: linear-gradient(135deg, #10b981 0%, #059669 100%); border: none; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);" onclick="exportPDF()">
+                <i data-lucide="download" style="width: 16px; display: inline; vertical-align: middle;"></i>
+                Generate PDF Report
+            </button>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <header class="header">
+            <div>
+                <h1 id="currentSiteTitle">Comparison Across All Sites</h1>
+                <p class="text-muted" id="dateRangeSubtitle">Showing data for Jan 2026 - Dec 2026</p>
+            </div>
+            <div style="display: flex; gap: 1rem;">
+                <button id="toggleComparisonGraphsBtnHeader" class="btn btn-outline" style="display: none;" onclick="toggleComparisonGraphs()">
+                    <i data-lucide="eye"></i> Show Graphs
+                </button>
+                <button class="btn btn-outline" onclick="extractData()">
+                    <i data-lucide="file-text"></i> Extract Daily Data
+                </button>
+            </div>
+        </header>
+
+        <!-- Metric Summary -->
+        <div class="card-grid">
+            <div class="card animate-fade" style="cursor: pointer; transition: transform 0.2s; border: 1px solid var(--border);" onclick="openDeepDive('energy')" onmouseover="this.style.transform='translateY(-4px)'" onmouseout="this.style.transform='translateY(0)'">
+                <p class="metric-label">Total Energy Consumption</p>
+                <div class="metric-value" id="totalEnergyValue">0 MWh</div>
+                <div class="metric-diff" id="energyDiff">
+                    <span class="diff-down">-2.4%</span> vs Expected
+                </div>
+            </div>
+            <div class="card animate-fade" style="animation-delay: 0.1s; cursor: pointer; transition: transform 0.2s; border: 1px solid var(--border);" onclick="openDeepDive('carbon')" onmouseover="this.style.transform='translateY(-4px)'" onmouseout="this.style.transform='translateY(0)'">
+                <p class="metric-label">Carbon Emissions</p>
+                <div class="metric-value" id="totalCarbonValue">0 tCO2e</div>
+                <div class="metric-diff" id="carbonDiff">
+                    <span class="diff-up">+1.2%</span> vs Expected
+                </div>
+            </div>
+            <div class="card animate-fade" style="animation-delay: 0.2s; cursor: pointer; transition: transform 0.2s; border: 1px solid var(--border);" onclick="openDeepDive('financial')" onmouseover="this.style.transform='translateY(-4px)'" onmouseout="this.style.transform='translateY(0)'">
+                <p class="metric-label">Financial Cost</p>
+                <div class="metric-value" id="totalCostValue">£0</div>
+                <div class="metric-diff" id="costDiff">
+                    <span class="diff-down">-£4.2k</span> vs Budget
+                </div>
+            </div>
+            <div class="card animate-fade" style="animation-delay: 0.3s; cursor: pointer; transition: transform 0.2s; border: 1px solid var(--border);" onclick="openDeepDive('deductions')" onmouseover="this.style.transform='translateY(-4px)'" onmouseout="this.style.transform='translateY(0)'">
+                <p class="metric-label">Availability Deductions</p>
+                <div class="metric-value" id="deductionsValue">£0</div>
+                <div class="metric-diff" style="color: var(--danger);">Points: <span id="deductionPoints">0</span></div>
+            </div>
+            <div class="card animate-fade" style="animation-delay: 0.4s; cursor: pointer; transition: transform 0.2s; border: 1px solid var(--border);" onclick="openDeepDive('savings')" onmouseover="this.style.transform='translateY(-4px)'" onmouseout="this.style.transform='translateY(0)'">
+                <p class="metric-label">Avoided Costs (Savings)</p>
+                <div class="metric-value" id="avoidedCostsValue">£0</div>
+                <div class="metric-diff" style="color: var(--success);">Net Gain</div>
+            </div>
+            <div class="card animate-fade" style="animation-delay: 0.5s; cursor: pointer; transition: transform 0.2s; border: 1px solid var(--border);" onclick="openDeepDive('potential')" onmouseover="this.style.transform='translateY(-4px)'" onmouseout="this.style.transform='translateY(0)'">
+                <p class="metric-label">Potential Savings</p>
+                <div class="metric-value" id="savingsValue">£0</div>
+                <div class="metric-diff">From Live Model Optimization</div>
+            </div>
+        </div>
+
+        <!-- Optimization Results Section -->
+        <div id="optimizationResultsSection" style="display: none; margin-bottom: 3rem; background: rgba(15, 23, 42, 0.5); border: 1px solid rgba(251, 191, 36, 0.3); border-radius: 1rem; padding: 2rem; backdrop-filter: blur(12px); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+                <div>
+                    <h2 class="section-title" style="margin-bottom: 0.25rem; color: #fbbf24; display: flex; align-items: center; gap: 0.5rem;">
+                        <i data-lucide="zap" style="color: #fbbf24; width: 22px; height: 22px;"></i>
+                        <span id="optimizationResultsTitle">Model Optimization Results</span>
+                    </h2>
+                    <p style="color: var(--text-muted); font-size: 0.85rem;" id="optimizationResultsSubtitle">Comparing actual energy operations vs. optimized scenario</p>
+                </div>
+                <button class="btn btn-outline" style="border-color: rgba(239, 68, 68, 0.4); color: #ef4444;" onclick="resetOptimization()">
+                    <i data-lucide="x" style="width: 14px; margin-right: 0.35rem; vertical-align: middle;"></i> Clear Optimization
+                </button>
+            </div>
+
+            <!-- Summary KPI Grid -->
+            <div class="card-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 2rem; gap: 1rem;">
+                <div class="card" style="background: rgba(30, 41, 59, 0.3); border-color: rgba(255,255,255,0.05);">
+                    <p class="metric-label">Actual Cost (Tariff Baseline)</p>
+                    <div class="metric-value" id="optActualCost" style="font-size: 1.8rem; color: white;">£0</div>
+                </div>
+                <div class="card" style="background: rgba(30, 41, 59, 0.3); border-color: rgba(255,255,255,0.05);">
+                    <p class="metric-label">Optimized Cost</p>
+                    <div class="metric-value" id="optOptimizedCost" style="font-size: 1.8rem; color: #34d399;">£0</div>
+                </div>
+                <div class="card" style="background: rgba(251, 191, 36, 0.05); border-color: rgba(251, 191, 36, 0.3);">
+                    <p class="metric-label" style="color: #fbbf24;">Potential Savings</p>
+                    <div class="metric-value" id="optSavings" style="font-size: 1.8rem; color: #fbbf24; font-weight: 800;">£0</div>
+                </div>
+            </div>
+
+            <!-- Graph and Table Row -->
+            <div style="display: grid; grid-template-columns: 1fr; gap: 2rem;">
+                <div class="card" style="background: rgba(30, 41, 59, 0.2); border-color: rgba(255,255,255,0.05); padding: 1.5rem;">
+                    <p class="metric-label" style="margin-bottom: 1rem;">Daily Cost Savings Profile</p>
+                    <div style="height: 320px; position: relative;">
+                        <canvas id="optimizationChart"></canvas>
+                    </div>
+                </div>
+                
+                <div class="card" style="background: rgba(30, 41, 59, 0.2); border-color: rgba(255,255,255,0.05); padding: 1.5rem;">
+                    <p class="metric-label" style="margin-bottom: 1rem;">Daily Optimization Breakdown</p>
+                    <div class="table-container" style="max-height: 350px; overflow-y: auto;">
+                        <table style="width: 100%; border-collapse: collapse; text-align: left;">
+                            <thead>
+                                <tr style="border-bottom: 1px solid var(--border);">
+                                    <th style="padding: 0.75rem; color: var(--text-main);">Date</th>
+                                    <th style="padding: 0.75rem; color: var(--text-main); text-align: right;">Actual Gas (MWh)</th>
+                                    <th style="padding: 0.75rem; color: var(--text-main); text-align: right;">Actual Elec (MWh)</th>
+                                    <th style="padding: 0.75rem; color: var(--text-main); text-align: right;">Opt Gas (MWh)</th>
+                                    <th style="padding: 0.75rem; color: var(--text-main); text-align: right;">Opt Elec (MWh)</th>
+                                    <th style="padding: 0.75rem; color: var(--text-main); text-align: right;">Baseline Cost</th>
+                                    <th style="padding: 0.75rem; color: var(--text-main); text-align: right;">Optimized Cost</th>
+                                    <th style="padding: 0.75rem; color: var(--text-main); text-align: right; color: #fbbf24;">Additional Savings</th>
+                                </tr>
+                            </thead>
+                            <tbody id="optimizationTableBody">
+                                <!-- Populated dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="financialSummaryContainer" style="display: none; margin-bottom: 2rem;">
+            <!-- Financial metrics injected here -->
+        </div>
+
+        <!-- Excel Financial Dashboard (per-site, dynamically populated) -->
+        <div id="excelDashboardSection" style="display: none; margin-bottom: 2rem; background: rgba(30, 41, 59, 0.4); border: 1px solid var(--border); border-radius: 1rem; padding: 2rem; backdrop-filter: blur(12px);">
+            <!-- Populated dynamically by renderDashboardSection() -->
+        </div>
+
+
+        <!-- Main Graph Area -->
+        <div id="graphSection">
+            <h2 class="section-title">Consumption Trends (Actual vs Forecast)</h2>
+            <div class="chart-container">
+                <canvas id="mainChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Dynamic Data Explorer -->
+        <div id="explorerSection" style="margin-top: 3rem; margin-bottom: 4rem; background: var(--bg-card); padding: 1.5rem; border-radius: 1rem; border: 1px solid var(--border);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 1rem;">
+                <h2 class="section-title" style="margin-bottom: 0; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                    <span>Dynamic Data Explorer</span>
+                    <span id="explorerSiteBadge" style="font-size: 0.8rem; font-weight: normal; background: rgba(129, 140, 248, 0.15); border: 1px solid rgba(129, 140, 248, 0.3); color: #a5b4fc; padding: 0.25rem 0.75rem; border-radius: 2rem; display: inline-flex; align-items: center; gap: 0.35rem; vertical-align: middle;">
+                        <i data-lucide="map-pin" style="width: 12px; height: 12px; color: #a5b4fc;"></i>
+                        <span id="explorerSiteName">Cheltenham General Hospital</span>
+                    </span>
+                </h2>
+                <button class="btn btn-primary" style="height: 38px; padding: 0 1.5rem; font-size: 0.9rem;" onclick="addExplorerChart()">
+                    <i data-lucide="plus" style="width: 16px; margin-right: 0.5rem; vertical-align: middle;"></i> Add Graph
+                </button>
+            </div>
+            
+            <p id="explorerExplanation" style="color: var(--text-muted); font-size: 0.875rem; margin-top: 0.5rem; margin-bottom: 1.5rem; line-height: 1.6; max-width: 900px;">
+                This explorer displays high-resolution, half-hourly raw telemetry profiles (actual vs. forecast consumption and demand) from the active facility.
+                <span id="explorerComparisonNote" style="display: none; color: #818cf8; font-weight: 500; margin-left: 0.25rem;">
+                    <i data-lucide="info" style="width: 12px; height: 12px; display: inline-block; vertical-align: middle; margin-right: 0.15rem;"></i>
+                    Note: In portfolio comparison mode, since facilities maintain separate CSV telemetry datasets, this defaults to displaying data from <strong>Cheltenham General Hospital</strong>.
+                </span>
+            </p>
+            
+            <div id="explorerChartsContainer" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(600px, 1fr)); gap: 1.5rem;">
+                <!-- Chart Cards injected by JS -->
+            </div>
+
+            <div id="explorerEmptyState" style="display: none; padding: 4rem; text-align: center; color: var(--text-muted); flex-direction: column; gap: 1rem;">
+                <i data-lucide="bar-chart-3" style="width: 48px; height: 48px; opacity: 0.3; margin: 0 auto;"></i>
+                <p>No graphs added yet. Click "+ Add Graph" to begin exploring technical data.</p>
+            </div>
+        </div>
+
+        <!-- Operational Detailed Analysis -->
+        <div id="operationalSection" style="display: none;">
+            <h2 id="operationalSectionTitle" class="section-title">Operational Detailed Analysis (CGH)</h2>
+            <div class="card-grid" style="grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));">
+                <div class="card">
+                    <p class="metric-label">Heat Demand Analysis (kW)</p>
+                    <div style="height: 300px;"><canvas id="heatChart"></canvas></div>
+                </div>
+                <div class="card">
+                    <p id="label-availabilityChart" class="metric-label">Monthly CHP Availability (Hours)</p>
+                    <div style="height: 300px;"><canvas id="availabilityChart"></canvas></div>
+                </div>
+                <div class="card">
+                    <p id="label-elecGenChart" class="metric-label">Monthly CHP Generated Electricity (MWh)</p>
+                    <div style="height: 300px;"><canvas id="elecGenChart"></canvas></div>
+                </div>
+                <div class="card">
+                    <p id="label-lthwChart" class="metric-label">Monthly CHP LTHW Utilisation (MWh)</p>
+                    <div style="height: 300px;"><canvas id="lthwChart"></canvas></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- League Table / Site Breakdown -->
+        <div id="leagueTableSection">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+                <h2 class="section-title">Site League Table & Performance</h2>
+                <div class="badge badge-warning" id="priorityBadge" style="cursor: pointer; transition: all 0.2s;" onclick="toggleHighPriorityFilter()">High Priority: 3 Sites</div>
+            </div>
+            <div class="table-container">
+                <table id="performanceTable">
+                    <thead>
+                        <tr>
+                            <th onclick="handleSort('name')" style="cursor:pointer; position: relative; padding-right: 25px;">Site Name <span id="sort-name" class="sort-indicator"></span></th>
+                            <th onclick="handleSort('actual')" style="cursor:pointer; position: relative; padding-right: 25px;">Actual (MWh) <span id="sort-actual" class="sort-indicator"></span></th>
+                            <th onclick="handleSort('exp')" style="cursor:pointer; position: relative; padding-right: 25px;">Forecast (MWh) <span id="sort-exp" class="sort-indicator"></span></th>
+                            <th onclick="handleSort('varPct')" style="cursor:pointer; position: relative; padding-right: 25px;">Var % <span id="sort-varPct" class="sort-indicator"></span></th>
+                            <th onclick="handleSort('carbon')" style="cursor:pointer; position: relative; padding-right: 25px;">Carbon (t) <span id="sort-carbon" class="sort-indicator"></span></th>
+                            <th onclick="handleSort('contractualCost')" style="cursor:pointer; position: relative; padding-right: 25px;">Contractual Cost <span id="sort-contractualCost" class="sort-indicator"></span></th>
+                            <th onclick="handleSort('actualCost')" style="cursor:pointer; position: relative; padding-right: 25px;">Actual Cost <span id="sort-actualCost" class="sort-indicator"></span></th>
+                            <th onclick="handleSort('excusing')" style="cursor:pointer; position: relative; padding-right: 25px;" data-tooltip="Cumulative Year-to-Date (YTD) contractual savings guarantee relief parsed from summary reports.">Excusing Causes (YTD) <span id="sort-excusing" class="sort-indicator"></span></th>
+                            <th onclick="handleSort('statusScore')" style="cursor:pointer; position: relative; padding-right: 25px;">Status <span id="sort-statusScore" class="sort-indicator"></span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody">
+                        <!-- Populated by JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- CEF Contract Guarantee & Savings Tracker -->
+        <div id="cefTrackerSection" style="margin-top: 3rem; margin-bottom: 2rem;">
+            <!-- Rendered dynamically by app.js depending on select mode -->
+        </div>
+        
+        <!-- Raw Data Section -->
+        <div id="rawDataSection" style="margin-top: 3rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+                <h2 class="section-title">Detailed Interval Data (CSV)</h2>
+                <button class="btn btn-outline" onclick="toggleRawData()">
+                    <span id="toggleText">Show Raw Data</span>
+                </button>
+            </div>
+            <div id="rawDataContainer" class="table-container" style="display: none; max-height: 600px; overflow: auto; width: 100%;">
+                <table id="csvDataTable" style="width: 100%; min-width: 2500px; border-collapse: collapse;">
+                    <thead id="csvHeader">
+                        <!-- Populated by JS -->
+                    </thead>
+                    <tbody id="csvBody">
+                        <!-- Populated by JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Report Comments (Hidden until PDF generation or active view) -->
+        <div id="commentSection" style="margin-top: 3rem; background: var(--bg-card); padding: 1.5rem; border-radius: 1rem; border: 1px solid var(--border);">
+            <h3 style="margin-bottom: 1rem;">Report Comments</h3>
+            <textarea id="userComments" placeholder="Enter notes or analysis for this report..." style="width: 100%; background: rgba(0,0,0,0.2); border: 1px solid var(--border); border-radius: 0.5rem; padding: 1rem; color: white; min-height: 100px;"></textarea>
+        </div>
+    </main>
+
+    <!-- Management Modal -->
+    <div id="manageModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Manage Dashboard Sites</h2>
+                <button class="close-btn" onclick="closeManageModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="manage-section">
+                    <h3>Add New Site</h3>
+                    <form id="addSiteForm" onsubmit="handleAddSite(event)" class="add-form">
+                        <input type="text" id="newSiteName" placeholder="Site Name" required>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                            <input type="number" id="newSiteGas" placeholder="Exp. Gas (MWh/mo)" step="0.1" required>
+                            <input type="number" id="newSiteElec" placeholder="Exp. Elec (MWh/mo)" step="0.1" required>
+                        </div>
+                        <div style="margin-top: 1rem;">
+                            <p class="metric-label" style="font-size: 0.7rem; margin-bottom: 0.3rem;">OPTIONAL: UPLOAD HISTORICAL DATA (CSV)</p>
+                            <input type="file" id="newSiteFiles" multiple accept=".csv" class="select-site" style="margin-top: 0; padding: 0.5rem;">
+                        </div>
+                        <div style="display: flex; gap: 1rem; margin-top: 1rem;">
+                            <button type="submit" class="btn" style="flex: 1;">Add Site</button>
+                            <button type="button" class="btn btn-outline" style="flex: 1;" onclick="addMockSite()">Add Mock Site</button>
+                        </div>
+                    </form>
+                </div>
+                
+                <div class="manage-section" style="margin-top: 2rem;">
+                    <h3>Existing Sites</h3>
+                    <div id="siteListContainer" class="site-list">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Deep Dive Modal -->
+    <div id="deepDiveModal" class="modal">
+        <div class="modal-content">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+                <h2 class="section-title" id="deepDiveTitle">Deep Dive</h2>
+                <button class="btn btn-outline" onclick="closeDeepDive()">Close</button>
+            </div>
+            <div id="deepDiveContent">
+                <!-- Injected by JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirm Modal -->
+    <div id="confirmModal" class="modal" style="z-index: 10001; align-items: center; justify-content: center;">
+        <div class="modal-content" style="max-width: 400px; padding: 2rem; text-align: center; border-top: 4px solid var(--danger);">
+            <h3 style="margin-bottom: 1rem; color: white;" id="confirmModalTitle">Confirm Action</h3>
+            <p style="color: var(--text-muted); margin-bottom: 2rem; font-size: 0.95rem;" id="confirmModalText">Are you sure?</p>
+            <div style="display: flex; gap: 1rem; justify-content: center;">
+                <button class="btn btn-outline" id="confirmModalCancel" style="flex: 1;">Cancel</button>
+                <button class="btn" id="confirmModalOk" style="flex: 1; background: var(--danger); border-color: var(--danger);">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Tooltip -->
+    <div id="customTooltip" style="position: fixed; display: none; background: rgba(15, 23, 42, 0.95); color: white; padding: 0.8rem 1.2rem; border-radius: 0.5rem; border: 1px solid var(--border); backdrop-filter: blur(12px); z-index: 10000; pointer-events: none; font-size: 0.85rem; max-width: 300px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5); line-height: 1.4; font-family: 'Outfit', sans-serif;"></div>
+
+    <script src="app.js?v=9"></script>
+    <script>
+        if (window.lucide) {
+            lucide.createIcons();
+        }
+    </script>
+    <!-- Zoom Modal -->
+    <div id="zoomModal" class="modal">
+        <div class="modal-content" style="max-width: 95vw; width: 1400px; height: 85vh; display: flex; flex-direction: column; padding: 2rem;">
+            <div class="modal-header" style="margin-bottom: 1rem;">
+                <h3 id="zoomModalTitle" style="font-size: 1.5rem;">Chart Detail</h3>
+                <span class="close" onclick="closeZoomModal()">&times;</span>
+            </div>
+            <div style="flex: 1; position: relative; width: 100%;">
+                <canvas id="zoomChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <!-- Dashboard Customization Modal -->
+    <div id="dashboardSettingsModal" class="modal" style="display: none; z-index: 11000;">
+        <div class="modal-content" style="max-width: 800px; width: 90%; max-height: 85vh; display: flex; flex-direction: column; padding: 2rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+                <div>
+                    <h2 style="font-size: 1.25rem; color: white; margin-bottom: 0.25rem;">Customize Dashboard Display</h2>
+                    <p style="font-size: 0.8rem; color: var(--text-muted);">Manage visibility and order of metrics for the current site.</p>
+                </div>
+                <span class="close" onclick="closeDashboardSettings()">&times;</span>
+            </div>
+
+            <div style="flex: 1; overflow-y: auto; padding-right: 1rem; margin-bottom: 1.5rem;">
+                <div id="config-sections-container" style="display: grid; grid-template-columns: 1fr; gap: 2.5rem;">
+                    <!-- Sections will be generated dynamically by app.js -->
+                </div>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 1rem; border-top: 1px solid var(--border); padding-top: 1.5rem;">
+                <button class="btn" style="background: rgba(255,255,255,0.05); border: 1px solid var(--border);" onclick="closeDashboardSettings()">Cancel</button>
+                <button class="btn btn-primary" onclick="saveDashboardSettings()">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Live Model Optimisation Modal -->
+    <div id="liveModelModal" class="modal" style="z-index: 10002;">
+        <div class="modal-content" style="max-width: 500px;">
+            <div class="modal-header">
+                <h2 style="color: white; margin: 0;">Live Model Optimisation</h2>
+                <button class="close-btn" onclick="closeLiveModelModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p style="color: var(--text-muted); margin-bottom: 1.5rem; font-size: 0.95rem;">
+                    Enter the tariffs to evaluate if it would have been possible to optimize energy utilization for <strong id="liveModelSiteName" style="color: #fbbf24;">Site</strong>.
+                </p>
+                <form id="liveModelForm" onsubmit="handleLiveModelSubmit(event)" class="add-form">
+                    <div style="display: flex; flex-direction: column; gap: 1rem;">
+                        <div>
+                            <label style="display: block; margin-bottom: 0.5rem; color: var(--text-main); font-size: 0.9rem;">Electricity Import Price (p/kWh)</label>
+                            <input type="number" id="liveModelElecPrice" step="0.01" min="0" placeholder="e.g. 18.0" required style="width: 100%; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border); color: white; padding: 0.8rem; border-radius: 0.5rem;">
+                        </div>
+                        <div>
+                            <label style="display: block; margin-bottom: 0.5rem; color: var(--text-main); font-size: 0.9rem;">Electricity Export Price (p/kWh)</label>
+                            <input type="number" id="liveModelExportPrice" step="0.01" min="0" placeholder="e.g. 5.0" required style="width: 100%; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border); color: white; padding: 0.8rem; border-radius: 0.5rem;">
+                        </div>
+                        <div>
+                            <label style="display: block; margin-bottom: 0.5rem; color: var(--text-main); font-size: 0.9rem;">Gas Price (p/kWh)</label>
+                            <input type="number" id="liveModelGasPrice" step="0.01" min="0" placeholder="e.g. 4.0" required style="width: 100%; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border); color: white; padding: 0.8rem; border-radius: 0.5rem;">
+                        </div>
+                    </div>
+                    <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
+                        <button type="button" class="btn btn-outline" style="flex: 1;" onclick="closeLiveModelModal()">Cancel</button>
+                        <button type="submit" class="btn btn-primary" style="flex: 1; background: #fbbf24; border-color: #fbbf24; color: #1e293b;">Run Optimisation</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Use Actual Tariffs Modal -->
+    <div id="actualTariffModal" class="modal" style="z-index: 10002;">
+        <div class="modal-content" style="max-width: 600px;">
+            <div class="modal-header">
+                <h2 style="color: white; margin: 0;">Use Actual Tariffs (Time-of-Use)</h2>
+                <button class="close-btn" onclick="closeActualTariffModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p style="color: var(--text-muted); margin-bottom: 1.5rem; font-size: 0.95rem;">
+                    Configure day/night electricity tariffs and price periods for <strong id="actualTariffSiteName" style="color: #fbbf24;">Site</strong>.
+                </p>
+                <form id="actualTariffForm" onsubmit="handleActualTariffSubmit(event)" class="add-form">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                        <div>
+                            <label style="display: block; margin-bottom: 0.5rem; color: var(--text-main); font-size: 0.9rem;">Gas Price (p/kWh)</label>
+                            <input type="number" id="actualGasPrice" step="0.01" min="0" placeholder="e.g. 4.0" required style="width: 100%; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border); color: white; padding: 0.8rem; border-radius: 0.5rem;">
+                        </div>
+                        <div>
+                            <!-- Placeholder to balance grid -->
+                        </div>
+                        
+                        <div>
+                            <label style="display: block; margin-bottom: 0.5rem; color: var(--text-main); font-size: 0.9rem;">Day Elec Import Price (p/kWh)</label>
+                            <input type="number" id="actualElecPriceDay" step="0.01" min="0" placeholder="e.g. 18.0" required style="width: 100%; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border); color: white; padding: 0.8rem; border-radius: 0.5rem;">
+                        </div>
+                        <div>
+                            <label style="display: block; margin-bottom: 0.5rem; color: var(--text-main); font-size: 0.9rem;">Night Elec Import Price (p/kWh)</label>
+                            <input type="number" id="actualElecPriceNight" step="0.01" min="0" placeholder="e.g. 12.0" required style="width: 100%; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border); color: white; padding: 0.8rem; border-radius: 0.5rem;">
+                        </div>
+
+                        <div>
+                            <label style="display: block; margin-bottom: 0.5rem; color: var(--text-main); font-size: 0.9rem;">Day Elec Export Price (p/kWh)</label>
+                            <input type="number" id="actualExportPriceDay" step="0.01" min="0" placeholder="e.g. 6.0" required style="width: 100%; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border); color: white; padding: 0.8rem; border-radius: 0.5rem;">
+                        </div>
+                        <div>
+                            <label style="display: block; margin-bottom: 0.5rem; color: var(--text-main); font-size: 0.9rem;">Night Elec Export Price (p/kWh)</label>
+                            <input type="number" id="actualExportPriceNight" step="0.01" min="0" placeholder="e.g. 4.0" required style="width: 100%; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border); color: white; padding: 0.8rem; border-radius: 0.5rem;">
+                        </div>
+
+                        <div>
+                            <label style="display: block; margin-bottom: 0.5rem; color: var(--text-main); font-size: 0.9rem;">Day Period Start</label>
+                            <input type="time" id="actualDayStart" value="07:00" required style="width: 100%; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border); color: white; padding: 0.8rem; border-radius: 0.5rem;">
+                        </div>
+                        <div>
+                            <label style="display: block; margin-bottom: 0.5rem; color: var(--text-main); font-size: 0.9rem;">Day Period End</label>
+                            <input type="time" id="actualDayEnd" value="23:00" required style="width: 100%; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border); color: white; padding: 0.8rem; border-radius: 0.5rem;">
+                        </div>
+                    </div>
+                    <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
+                        <button type="button" class="btn btn-outline" style="flex: 1;" onclick="closeActualTariffModal()">Cancel</button>
+                        <button type="submit" class="btn btn-primary" style="flex: 1; background: #fbbf24; border-color: #fbbf24; color: #1e293b;">Run Optimisation</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
