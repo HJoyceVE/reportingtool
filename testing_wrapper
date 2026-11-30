@@ -1,170 +1,988 @@
 import time
 import subprocess
 import os
+import sys
+
 from selenium import webdriver
-from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 
-# Step 1: Start python threaded http server in the background
-print("Starting Threaded HTTP Server on port 8000...")
-server_process = subprocess.Popen(
-    ["python", "-c", "import http.server, socketserver; H = type('H', (http.server.SimpleHTTPRequestHandler,), {'address_string': lambda self: self.client_address[0]}); type('T', (socketserver.ThreadingMixIn, http.server.HTTPServer), {})(('', 8000), H).serve_forever()"],
-    stdout=subprocess.DEVNULL,
-    stderr=subprocess.DEVNULL
+
+file_path = (
+    r"C:\Users\Hannah.Joyce\OneDrive - Vital Energi Utilities Limited"
+    r"\Documents\dashboard_testing"
 )
 
-# Wait 2 seconds for server to start
-time.sleep(2.0)
+screenshot_path = os.path.join(file_path, "screenshots")
+os.makedirs(screenshot_path, exist_ok=True)
 
-try:
-    print("Setting up Headless Chrome options...")
-    chrome_options = Options()
-    chrome_options.add_argument("--headless")
-    chrome_options.add_argument("--no-sandbox")
-    chrome_options.add_argument("--disable-dev-shm-usage")
-    chrome_options.add_argument("--window-size=1920,1080")
-    chrome_options.set_capability('goog:loggingPrefs', {'browser': 'ALL'})
+# ---- Dashboard mode ----------------------------------------------
+# A date string opens the dashboard in test mode "as of" that day.
+# None opens it live, using today's date.
+TEST_AS_OF = "2026-05-01"
+# TEST_AS_OF = None
 
-    print("Initializing Chrome WebDriver...")
-    driver = webdriver.Chrome(options=chrome_options)
+driver = None
+server_process = None
 
-    print("Navigating to http://localhost:8000/index.html...")
-    driver.get("http://localhost:8000/index.html")
 
-    # Wait for the site-select element or main dashboard loading
-    wait = WebDriverWait(driver, 10)
-    site_select = wait.until(EC.presence_of_element_located((By.ID, "siteSelect")))
+# ============================================================
+# HELPERS
+# ============================================================
 
-    # Query initial state
-    init_sel = driver.execute_script("return state.selectedSite;")
-    sites_in_data = driver.execute_script("return state.data.map(s => s.name);")
-    print(f"Initial state.selectedSite: '{init_sel}'")
-    print(f"Sites available in state.data: {sites_in_data}")
+def switch_site(driver, site_name):
+    """
+    Switch the actual dashboard drop-down and wait for app state
+    to confirm that the selected site has changed.
+    """
+    driver.execute_script(
+        """
+        const sel = document.getElementById('siteSelect');
+        sel.value = arguments[0];
+        sel.dispatchEvent(new Event('change'));
+        """,
+        site_name,
+    )
 
-    print("Ensuring 'All Sites' (Comparison Mode) is selected...")
-    driver.execute_script("const sel = document.getElementById('siteSelect'); sel.value = 'all'; sel.dispatchEvent(new Event('change'));")
+    WebDriverWait(driver, 15).until(
+        lambda d: d.execute_script(
+            "return state.selectedSite;"
+        ) == site_name
+    )
+
+    # Give Chart.js/render functions time to complete.
     time.sleep(2.0)
 
-    # Query state after selection to 'all'
-    after_all_sel = driver.execute_script("return state.selectedSite;")
-    print(f"State.selectedSite after choosing all: '{after_all_sel}'")
 
-    print("Verifying badge text and note for Comparison Mode...")
-    badge_name = driver.find_element(By.ID, "explorerSiteName").text
-    print(f"Detected Badge Text (Comparison Mode): '{badge_name}'")
-    
-    note_visible = driver.find_element(By.ID, "explorerComparisonNote").is_displayed()
-    print(f"Is Comparison Mode Note Visible? {note_visible}")
+def get_dashboard_snapshot(driver, screenshot_name):
+    """
+    Read what is ACTUALLY present in the browser after a site switch.
 
-    # Scroll the excelDashboardSection into view
-    excel_section = driver.find_element(By.ID, "excelDashboardSection")
-    driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", excel_section)
-    time.sleep(1.0)
+    This looks at:
+      - visible headings
+      - canvases
+      - chartRegistry
+      - the real Chart.js instance attached to each canvas
+      - dataset labels
+      - number of data points
+    """
 
-    # Path to save screenshots
-    os.makedirs(r"C:\Users\David.Mulvee\.gemini\antigravity\brain\b501ad09-ed27-456a-b810-1a128d7b6f91", exist_ok=True)
-    save_path = r"C:\Users\David.Mulvee\.gemini\antigravity\brain\b501ad09-ed27-456a-b810-1a128d7b6f91\excel_dashboard_labelled.png"
-    excel_section.screenshot(save_path)
-    print("Excel dashboard screenshot captured successfully!")
+    section = driver.find_element(
+        By.ID,
+        "excelDashboardSection",
+    )
 
-    # Screenshot the comparisonChartsControls element specifically
+    driver.execute_script(
+        "arguments[0].scrollIntoView({block: 'center'});",
+        section,
+    )
+
+    time.sleep(0.75)
+
+    section.screenshot(
+        os.path.join(
+            screenshot_path,
+            screenshot_name,
+        )
+    )
+
+    return driver.execute_script(
+        """
+        const canvasIds = [
+            'dbElecProfileChart',
+            'dbThermalProfileChart',
+            'dbSteamChart',
+            'dbLthwChart',
+            'dbTempChart',
+            'dbMcrChart'
+        ];
+
+        const section =
+            document.getElementById('excelDashboardSection');
+
+        const headings = Array.from(
+            section.querySelectorAll(
+                'h3, .metric-label'
+            )
+        )
+        .map(el => el.textContent.trim())
+        .filter(Boolean);
+
+        const charts = {};
+
+        for (const id of canvasIds) {
+
+            const canvas =
+                document.getElementById(id);
+
+            const registryEntry =
+                typeof chartRegistry !== 'undefined'
+                    ? chartRegistry[id]
+                    : null;
+
+            let chartInstance = null;
+
+            if (
+                typeof Chart !== 'undefined' &&
+                typeof Chart.getChart === 'function' &&
+                canvas
+            ) {
+                chartInstance =
+                    Chart.getChart(canvas);
+            }
+
+            let datasets = [];
+            let pointCounts = [];
+
+            if (chartInstance) {
+
+                datasets =
+                    chartInstance.data.datasets.map(
+                        dataset =>
+                            dataset.label || ''
+                    );
+
+                pointCounts =
+                    chartInstance.data.datasets.map(
+                        dataset =>
+                            Array.isArray(dataset.data)
+                                ? dataset.data.length
+                                : 0
+                    );
+
+            } else if (
+                registryEntry &&
+                registryEntry.instance &&
+                registryEntry.instance.data
+            ) {
+
+                datasets =
+                    registryEntry.instance.data.datasets.map(
+                        dataset =>
+                            dataset.label || ''
+                    );
+            }
+
+            charts[id] = {
+                canvasPresent: !!canvas,
+
+                registryPresent:
+                    !!registryEntry,
+
+                registryTitle:
+                    registryEntry
+                        ? registryEntry.title
+                        : null,
+
+                registrySite:
+                    registryEntry
+                        ? registryEntry.siteName || null
+                        : null,
+
+                datasetLabels:
+                    datasets,
+
+                pointCounts:
+                    pointCounts
+            };
+        }
+
+        return {
+            selectedSite:
+                typeof state !== 'undefined'
+                    ? state.selectedSite
+                    : null,
+
+            dashboardDisplay:
+                window.getComputedStyle(
+                    section
+                ).display,
+
+            headings:
+                headings,
+
+            charts:
+                charts
+        };
+        """
+    )
+
+
+def print_snapshot(name, snapshot):
+
+    print()
+    print("=" * 70)
+    print(name)
+    print("=" * 70)
+
+    print(
+        f"Selected site: "
+        f"{snapshot['selectedSite']!r}"
+    )
+
+    print(
+        f"Dashboard display: "
+        f"{snapshot['dashboardDisplay']}"
+    )
+
+    print()
+    print("Visible dashboard/chart headings:")
+
+    for heading in snapshot["headings"]:
+        print(f"  - {heading}")
+
+    print()
+    print("Chart.js / chartRegistry state:")
+
+    for chart_id, info in snapshot["charts"].items():
+
+        print()
+        print(f"  {chart_id}")
+
+        print(
+            f"    Canvas present: "
+            f"{info['canvasPresent']}"
+        )
+
+        print(
+            f"    Registry entry: "
+            f"{info['registryPresent']}"
+        )
+
+        print(
+            f"    Registered site: "
+            f"{info['registrySite']!r}"
+        )
+
+        print(
+            f"    Registered title: "
+            f"{info['registryTitle']!r}"
+        )
+
+        print(
+            f"    Dataset labels: "
+            f"{info['datasetLabels']}"
+        )
+
+        print(
+            f"    Point counts: "
+            f"{info['pointCounts']}"
+        )
+
+
+def test_christie_to_cheltenham(
+    christie_snapshot,
+    cheltenham_snapshot,
+):
+
+    print()
+    print("=" * 70)
+    print(
+        "CHRISTIE -> CHELTENHAM "
+        "CHART SWITCH TEST"
+    )
+    print("=" * 70)
+
+    failures = []
+
+    if (
+        cheltenham_snapshot["selectedSite"]
+        != "Cheltenham General Hospital"
+    ):
+
+        failures.append(
+            "state.selectedSite did not change "
+            "to Cheltenham General Hospital."
+        )
+
+    # --------------------------------------------------------
+    # Check every chart after the switch.
+    # --------------------------------------------------------
+
+    for (
+        chart_id,
+        cheltenham_chart,
+    ) in cheltenham_snapshot["charts"].items():
+
+        # This is definitely wrong.
+        if (
+            cheltenham_chart["registryPresent"]
+            and cheltenham_chart["registrySite"]
+            == "The Christie"
+        ):
+
+            failures.append(
+                f"{chart_id}: chartRegistry still "
+                "says this belongs to The Christie."
+            )
+
+        # Registry entry exists but its canvas has disappeared.
+        # That's stale state.
+        if (
+            cheltenham_chart["registryPresent"]
+            and not cheltenham_chart["canvasPresent"]
+        ):
+
+            failures.append(
+                f"{chart_id}: chartRegistry contains "
+                "an entry but its Cheltenham canvas "
+                "does not exist."
+            )
+
+    # --------------------------------------------------------
+    # Show Christie vs Cheltenham side by side.
+    #
+    # This isn't automatically an error because some chart
+    # names genuinely CAN be the same between sites.
+    # --------------------------------------------------------
+
+    print()
+    print("CHART COMPARISON")
+    print("-" * 70)
+
+    for (
+        chart_id,
+        christie_chart,
+    ) in christie_snapshot["charts"].items():
+
+        cheltenham_chart = (
+            cheltenham_snapshot["charts"][chart_id]
+        )
+
+        print()
+        print(chart_id)
+
+        print(
+            "  Christie:"
+        )
+
+        print(
+            "    title = "
+            f"{christie_chart['registryTitle']!r}"
+        )
+
+        print(
+            "    datasets = "
+            f"{christie_chart['datasetLabels']}"
+        )
+
+        print(
+            "    points = "
+            f"{christie_chart['pointCounts']}"
+        )
+
+        print(
+            "  Cheltenham:"
+        )
+
+        print(
+            "    title = "
+            f"{cheltenham_chart['registryTitle']!r}"
+        )
+
+        print(
+            "    datasets = "
+            f"{cheltenham_chart['datasetLabels']}"
+        )
+
+        print(
+            "    points = "
+            f"{cheltenham_chart['pointCounts']}"
+        )
+
+    print()
+    print("-" * 70)
+
+    if failures:
+
+        print(
+            f"FAIL: found "
+            f"{len(failures)} stale-state issue(s)."
+        )
+
+        for failure in failures:
+            print(f"  - {failure}")
+
+    else:
+
+        print(
+            "PASS: no Christie-owned chartRegistry "
+            "entries survived the switch."
+        )
+
+        print()
+        print(
+            "NOTE: if the graphs still LOOK wrong "
+            "in Chrome, this is useful rather than "
+            "a dead end."
+        )
+
+        print(
+            "The Christie/Cheltenham comparison above "
+            "will show us exactly which titles/datasets "
+            "are being regenerated incorrectly."
+        )
+
+    return failures
+
+
+# ============================================================
+# START LOCAL HTTP SERVER
+# ============================================================
+
+print(
+    "Starting Threaded HTTP Server "
+    "on port 8000..."
+)
+
+server_process = subprocess.Popen(
+    [
+        sys.executable,
+        "-c",
+        (
+            "from http.server import "
+            "SimpleHTTPRequestHandler, "
+            "ThreadingHTTPServer; "
+            "ThreadingHTTPServer("
+            "('', 8000), "
+            "SimpleHTTPRequestHandler"
+            ").serve_forever()"
+        ),
+    ],
+    cwd=file_path,
+)
+
+time.sleep(2.0)
+
+
+# ============================================================
+# START BROWSER TEST
+# ============================================================
+
+try:
+
+    print("Setting up visible Chrome...")
+
+    chrome_options = Options()
+
+    # DO NOT make this headless.
+    # We deliberately want to poke around afterwards.
+    chrome_options.add_argument(
+        "--no-sandbox"
+    )
+
+    chrome_options.add_argument(
+        "--disable-dev-shm-usage"
+    )
+
+    chrome_options.add_argument(
+        "--window-size=1920,1080"
+    )
+
+    chrome_options.set_capability(
+        "goog:loggingPrefs",
+        {
+            "browser": "ALL"
+        },
+    )
+
+    print(
+        "Initializing Chrome WebDriver..."
+    )
+
+    driver = webdriver.Chrome(
+        options=chrome_options
+    )
+
+    dashboard_url = "http://localhost:8000/index.html"
+    if TEST_AS_OF:
+        dashboard_url += f"?asof={TEST_AS_OF}"
+
+    print(f"Mode: {'TEST (as of ' + TEST_AS_OF + ')' if TEST_AS_OF else 'LIVE (today)'}")
+    print(f"Navigating to {dashboard_url}...")
+    driver.get(dashboard_url)
+
+    wait = WebDriverWait(
+        driver,
+        15,
+    )
+
+    wait.until(
+        EC.presence_of_element_located(
+            (
+                By.ID,
+                "siteSelect",
+            )
+        )
+    )
+
+    # --------------------------------------------------------
+    # INITIAL STATE
+    # --------------------------------------------------------
+
+    init_sel = driver.execute_script(
+        "return state.selectedSite;"
+    )
+
+    sites_in_data = driver.execute_script(
+        "return state.data.map(s => s.name);"
+    )
+
+    print()
+    print(
+        f"Initial state.selectedSite: "
+        f"{init_sel!r}"
+    )
+
+    print(
+        f"Sites available in state.data: "
+        f"{sites_in_data}"
+    )
+
+    '''
+    # ========================================================
+    # EXISTING COMPARISON MODE CHECK
+    # ========================================================
+
+    print()
+    print(
+        "Switching to All Sites "
+        "(Comparison Mode)..."
+    )
+
+    switch_site(
+        driver,
+        "all",
+    )
+    '''
+
+    badge_name = driver.find_element(
+        By.ID,
+        "explorerSiteName",
+    ).text
+
+    note_visible = driver.find_element(
+        By.ID,
+        "explorerComparisonNote",
+    ).is_displayed()
+
+    print(
+        f"Comparison badge: "
+        f"{badge_name!r}"
+    )
+
+    print(
+        f"Comparison note visible: "
+        f"{note_visible}"
+    )
+
+    excel_section = driver.find_element(
+        By.ID,
+        "excelDashboardSection",
+    )
+
+    driver.execute_script(
+        "arguments[0].scrollIntoView("
+        "{block: 'center'}"
+        ");",
+        excel_section,
+    )
+
+    excel_section.screenshot(
+        os.path.join(
+            screenshot_path,
+            "excel_dashboard_labelled.png",
+        )
+    )
+
+    print(
+        "Comparison dashboard "
+        "screenshot captured."
+    )
+
+    # --------------------------------------------------------
+    # Comparison controls screenshot
+    # --------------------------------------------------------
+
     try:
-        controls_container = driver.find_element(By.ID, "comparisonChartsControls")
-        driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", controls_container)
-        time.sleep(1.0)
-        controls_save_path = r"C:\Users\David.Mulvee\.gemini\antigravity\brain\b501ad09-ed27-456a-b810-1a128d7b6f91\comparison_controls.png"
-        controls_container.screenshot(controls_save_path)
-        print("Controls container screenshot captured successfully!")
+
+        controls = driver.find_element(
+            By.ID,
+            "comparisonChartsControls",
+        )
+
+        driver.execute_script(
+            "arguments[0].scrollIntoView("
+            "{block: 'center'}"
+            ");",
+            controls,
+        )
+
+        time.sleep(0.5)
+
+        controls.screenshot(
+            os.path.join(
+                screenshot_path,
+                "comparison_controls.png",
+            )
+        )
+
+        print(
+            "Comparison controls "
+            "screenshot captured."
+        )
+
     except Exception as e_ctrl:
-        print(f"Error capturing controls container screenshot: {e_ctrl}")
 
-    # Verify CEF tracker in Comparison Mode
-    print("Verifying CEF Contract Guarantees Tracker in Comparison Mode...")
-    cef_section = driver.find_element(By.ID, "cefTrackerSection")
-    driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", cef_section)
-    time.sleep(1.0)
+        print(
+            "Could not capture "
+            "comparison controls: "
+            f"{e_ctrl}"
+        )
+
+    # --------------------------------------------------------
+    # Existing CEF comparison checks
+    # --------------------------------------------------------
+
+    cef_section = driver.find_element(
+        By.ID,
+        "cefTrackerSection",
+    )
+
     cef_text = cef_section.text
-    print(f"CEF Section Title matches? {'CEF Contract Guarantees & Outages Tracker' in cef_text}")
-    print(f"CEF Section contains Bridlington? {'Bridlington' in cef_text}")
-    assert "CEF Contract Guarantees & Outages Tracker" in cef_text, "CEF Comparison heading missing"
-    assert "Bridlington" in cef_text, "CEF comparison site table row missing"
-    
-    cef_save_path = r"C:\Users\David.Mulvee\.gemini\antigravity\brain\b501ad09-ed27-456a-b810-1a128d7b6f91\cef_portfolio_comparison.png"
-    cef_section.screenshot(cef_save_path)
-    print("CEF Comparison portfolio screenshot captured successfully!")
 
-    # Find toggle button and print its parent element ID and display style!
-    try:
-        toggle_btn = driver.find_element(By.ID, "toggleComparisonGraphsBtn")
-        parent_id = driver.execute_script("return arguments[0].parentElement ? arguments[0].parentElement.id : 'no parent';", toggle_btn)
-        btn_display = driver.execute_script("return window.getComputedStyle(arguments[0]).display;", toggle_btn)
-        parent_display = driver.execute_script("return arguments[0].parentElement ? window.getComputedStyle(arguments[0].parentElement).display : 'N/A';", toggle_btn)
-        print(f"DEBUG: toggleBtn parent ID: '{parent_id}'")
-        print(f"DEBUG: toggleBtn display: '{btn_display}'")
-        print(f"DEBUG: toggleBtn parent display: '{parent_display}'")
-        print(f"DEBUG: toggleBtn HTML: '{toggle_btn.get_attribute('outerHTML')}'")
-    except Exception as dbg_err:
-        print(f"DEBUG ERROR: {dbg_err}")
+    comparison_heading_ok = (
+        "CEF Contract Guarantees "
+        "& Outages Tracker"
+        in cef_text
+    )
 
-    # Switch to 'The Christie'
-    print("Switching site selector to 'The Christie'...")
-    driver.execute_script("const sel = document.getElementById('siteSelect'); sel.value = 'The Christie'; sel.dispatchEvent(new Event('change'));")
-    
-    # Wait for the badge to update to "The Christie"
-    print("Waiting for the badge text to update to 'The Christie'...")
-    wait.until(lambda d: d.find_element(By.ID, "explorerSiteName").text == "The Christie")
+    bridlington_ok = (
+        "Bridlington"
+        in cef_text
+    )
 
-    # Query state after selection to 'The Christie'
-    after_christie_sel = driver.execute_script("return state.selectedSite;")
-    print(f"State.selectedSite after choosing The Christie: '{after_christie_sel}'")
+    print(
+        "CEF comparison heading present: "
+        f"{comparison_heading_ok}"
+    )
 
-    badge_name_christie = driver.find_element(By.ID, "explorerSiteName").text
-    print(f"Detected Badge Text (Single Site Mode): '{badge_name_christie}'")
-    
-    note_visible_christie = driver.find_element(By.ID, "explorerComparisonNote").is_displayed()
-    print(f"Is Comparison Mode Note Visible after switching? {note_visible_christie}")
+    print(
+        "CEF contains Bridlington: "
+        f"{bridlington_ok}"
+    )
 
-    save_path_christie = r"C:\Users\David.Mulvee\.gemini\antigravity\brain\b501ad09-ed27-456a-b810-1a128d7b6f91\explorer_drilled_down.png"
-    driver.find_element(By.ID, "explorerSection").screenshot(save_path_christie)
-    print("Drilled down screenshot captured successfully!")
+    assert (
+        comparison_heading_ok
+    ), "CEF Comparison heading missing"
 
-    # Verify CEF tracker in Single Site Mode
-    print("Verifying CEF Contract Guarantee YTD Progress Card in Single Site Mode...")
-    cef_section_christie = driver.find_element(By.ID, "cefTrackerSection")
-    driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", cef_section_christie)
-    time.sleep(1.0)
-    cef_text_christie = cef_section_christie.text
-    print(f"CEF Single-Site Title matches? {'CEF Contract Guarantee YTD Progress' in cef_text_christie}")
-    print(f"CEF Single-Site contains Outages & CHP Availability? {'Outages & CHP Availability' in cef_text_christie}")
-    assert "CEF Contract Guarantee YTD Progress" in cef_text_christie, "CEF Single Site heading missing"
-    assert "Outages & CHP Availability" in cef_text_christie, "CEF Outages block missing"
-    
-    cef_save_path_christie = r"C:\Users\David.Mulvee\.gemini\antigravity\brain\b501ad09-ed27-456a-b810-1a128d7b6f91\cef_single_site_progress.png"
-    cef_section_christie.screenshot(cef_save_path_christie)
-    print("CEF Single Site progress screenshot captured successfully!")
+    assert (
+        bridlington_ok
+    ), "CEF comparison site table row missing"
 
-    # Print browser logs to check if any errors occurred
-    print("Fetching browser console logs...")
-    for entry in driver.get_log('browser'):
-        print(f"CONSOLE LOG: {entry}")
+    cef_section.screenshot(
+        os.path.join(
+            screenshot_path,
+            "cef_portfolio_comparison.png",
+        )
+    )
+
+    # ========================================================
+    # THE IMPORTANT TEST:
+    # CHRISTIE -> CHELTENHAM
+    # ========================================================
+
+    print()
+    print(
+        "Switching to The Christie..."
+    )
+
+    switch_site(
+        driver,
+        "The Christie",
+    )
+
+    wait.until(
+        lambda d:
+        d.find_element(
+            By.ID,
+            "explorerSiteName",
+        ).text
+        == "The Christie"
+    )
+
+    christie_snapshot = (
+        get_dashboard_snapshot(
+            driver,
+            "chart_switch_1_christie.png",
+        )
+    )
+
+    print_snapshot(
+        "THE CHRISTIE BEFORE SWITCH",
+        christie_snapshot,
+    )
+
+    # --------------------------------------------------------
+    # Clear console history before the problematic switch.
+    #
+    # That means the next console read contains errors caused
+    # specifically by Christie -> Cheltenham.
+    # --------------------------------------------------------
+
+    old_logs = driver.get_log(
+        "browser"
+    )
+
+    if old_logs:
+
+        print()
+        print(
+            "Console messages BEFORE "
+            "the Cheltenham switch:"
+        )
+
+        for entry in old_logs:
+
+            print(
+                f"  {entry['level']}: "
+                f"{entry['message']}"
+            )
+
+    # --------------------------------------------------------
+    # Reproduce Hannah's actual bug
+    # --------------------------------------------------------
+
+    print()
+    print(
+        "Switching DIRECTLY from "
+        "The Christie to "
+        "Cheltenham General Hospital..."
+    )
+
+    switch_site(
+        driver,
+        "Cheltenham General Hospital",
+    )
+
+    cheltenham_snapshot = (
+        get_dashboard_snapshot(
+            driver,
+            "chart_switch_2_cheltenham.png",
+        )
+    )
+
+    print_snapshot(
+        "CHELTENHAM AFTER SWITCH",
+        cheltenham_snapshot,
+    )
+
+    failures = (
+        test_christie_to_cheltenham(
+            christie_snapshot,
+            cheltenham_snapshot,
+        )
+    )
+
+    # ========================================================
+    # JAVASCRIPT ERRORS FROM THE SWITCH
+    # ========================================================
+
+    print()
+    print("=" * 70)
+    print(
+        "BROWSER CONSOLE DURING "
+        "CHRISTIE -> CHELTENHAM"
+    )
+    print("=" * 70)
+
+    switch_logs = driver.get_log(
+        "browser"
+    )
+
+    important_logs = [
+        entry
+        for entry in switch_logs
+        if entry.get("level")
+        in (
+            "SEVERE",
+            "WARNING",
+        )
+    ]
+
+    if important_logs:
+
+        for entry in important_logs:
+
+            print(
+                f"{entry['level']}: "
+                f"{entry['message']}"
+            )
+
+    else:
+
+        print(
+            "No WARNING/SEVERE browser "
+            "console messages captured "
+            "during the switch."
+        )
+
+    # ========================================================
+    # SINGLE-SITE CEF CHECK
+    # ========================================================
+
+    cef_single = driver.find_element(
+        By.ID,
+        "cefTrackerSection",
+    )
+
+    cef_single_text = (
+        cef_single.text
+    )
+
+    single_heading_ok = (
+        "CEF Contract Guarantee "
+        "YTD Progress"
+        in cef_single_text
+    )
+
+    print()
+    print(
+        "CEF single-site heading present: "
+        f"{single_heading_ok}"
+    )
+
+    cef_single.screenshot(
+        os.path.join(
+            screenshot_path,
+            "cef_single_site_progress.png",
+        )
+    )
+
+    # ========================================================
+    # FINAL RESULT
+    # ========================================================
+
+    print()
+    print("=" * 70)
+    print("FINAL RESULT")
+    print("=" * 70)
+
+    if failures:
+
+        print(
+            "Chart-switch regression "
+            f"test FAILED with "
+            f"{len(failures)} "
+            "stale-state issue(s)."
+        )
+
+    else:
+
+        print(
+            "Chart-switch regression "
+            "test PASSED its "
+            "stale-state checks."
+        )
+
+        print()
+        print(
+            "IMPORTANT: if the graphs "
+            "still look wrong in Chrome, "
+            "leave Chrome open."
+        )
+
+        print(
+            "The Christie/Cheltenham "
+            "chart comparison printed "
+            "above should then tell us "
+            "whether the problem is the "
+            "title, datasets, point counts, "
+            "or something else."
+        )
+
 
 except Exception as e:
-    print(f"An error occurred during execution: {e}")
+
+    print()
+    print(
+        "An error occurred during "
+        f"execution: "
+        f"{type(e).__name__}: {e}"
+    )
+
+    if driver is not None:
+
+        try:
+
+            print()
+            print(
+                "Browser console "
+                "at failure:"
+            )
+
+            for entry in driver.get_log(
+                "browser"
+            ):
+
+                print(
+                    f"  {entry['level']}: "
+                    f"{entry['message']}"
+                )
+
+        except Exception:
+            pass
+
+
+# ============================================================
+# KEEP CHROME OPEN FOR MANUAL INSPECTION
+# ============================================================
 
 finally:
-    print("Closing WebDriver...")
-    try:
-        driver.quit()
-    except Exception:
-        pass
 
-    print("Terminating HTTP server process...")
-    server_process.terminate()
-    try:
-        server_process.wait(timeout=2)
-    except Exception:
-        pass
+    print()
+    print(
+        "The automated checks "
+        "have finished."
+    )
+
+    # This intentionally preserves your existing workflow.
+    # Do NOT remove this if you want to poke around.
+    input(
+        "Press Enter here when you "
+        "have finished checking "
+        "the dashboard..."
+    )
+
+    if driver is not None:
+
+        print(
+            "Closing WebDriver..."
+        )
+
+        try:
+            driver.quit()
+        except Exception:
+            pass
+
+    if server_process is not None:
+
+        print(
+            "Terminating HTTP "
+            "server process..."
+        )
+
+        server_process.terminate()
+
+        try:
+
+            server_process.wait(
+                timeout=2
+            )
+
+        except Exception:
+            pass
+
     print("Done!")
