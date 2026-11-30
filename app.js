@@ -273,6 +273,7 @@ let state = {
     viewMode: 'site', // 'site' | 'home' | 'compare'
     comparisonSites: [],
     timeRange: 'year',
+    profileAggregation: 'total',
     liveModel: false,
     actualTariffs: false,
     data: [],
@@ -410,7 +411,7 @@ function generateHourlyTelemetry(expectedGas, expectedElec, siteName) {
                     importKWh: actualElec * 1000 * 0.25,
                     exportKWh: 0,
                     solarGen: actualElec * 1000 * 0.08,
-                    chpLthwKWh: actualGas * 1000 * 0.35,
+                    chpLthwUtilisedKWh: actualGas * 1000 * 0.35,
                     chpSteamKWh: actualGas * 1000 * 0.25,
                     boilerSteamKWh: actualGas * 1000 * 0.20,
                     fsCombiSteamKWh: actualGas * 1000 * 0.08,
@@ -705,8 +706,7 @@ function generateMockData() {
 // --- Dashboard Logic --- 
 // global variables any function can use
 // this section is chart management
-let dbElecProfileChart, dbSolarProfileChart, dbThermalProfileChart, dbSteamChart, dbLthwChart;
-let dbTempChart, dbMcrChart;
+let dbElecProfileChart, dbChpGenerationChart, dbSolarProfileChart, dbThermalProfileChart, dbSteamChart, dbLthwChart, dbLthwSplitChart, dbHeatPumpChart, dbBatteryChart, dbChpRunTimeChart;
 let comparisonConsumptionChart = null;
 let comparisonHeatChart = null;
 let comparisonAvailabilityChart = null;
@@ -728,25 +728,33 @@ const chartRegistry = {};
 
 // Canvas IDs owned by the Excel-dashboard section
 const DASHBOARD_CANVAS_IDS = [
-    'dbElecProfileChart', 'dbThermalProfileChart', 'dbSteamChart',
-    'dbLthwChart', 'dbTempChart', 'dbMcrChart'
+    'dbElecProfileChart',
+    'dbChpGenerationChart',
+    'dbSolarProfileChart',
+    'dbThermalProfileChart',
+    'dbSteamChart',
+    'dbLthwChart',
+    'dbLthwSplitChart',
+    'dbHeatPumpChart',
+    'dbBatteryChart',
+    'dbChpRunTimeChart'
 ];
 
 // Destroy every dashboard chart and purge its registry entry.
 // BUG FIX: previously each renderer only destroyed the charts it was going
 // to redraw, so`destroy()` never removed all the irrellevant charts
-// Christie layout has 4 canvases; generic layout emits 6. 
-// So after viewing Christie and switching to Cheltenham, 
-// the dbTempChart/dbMcrChart still held Christie's title AND Christie's data
 function destroyDashboardCharts() {
     const instances = {
         dbElecProfileChart,
+        dbChpGenerationChart,
         dbThermalProfileChart,
         dbSteamChart,
         dbLthwChart,
+        dbLthwSplitChart,
         dbSolarProfileChart,
-        dbTempChart,
-        dbMcrChart
+        dbHeatPumpChart,
+        dbBatteryChart,
+        dbChpRunTimeChart
     };
 
     // actual loop to find every chart in list and destroy if exists 
@@ -759,13 +767,17 @@ function destroyDashboardCharts() {
         }
         delete chartRegistry[id];
     });
+
     dbElecProfileChart = null;
+    dbChpGenerationChart = null;
     dbSolarProfileChart = null;
     dbThermalProfileChart = null;
     dbSteamChart = null;
     dbLthwChart = null;
-    dbTempChart = null;
-    dbMcrChart = null;
+    dbLthwSplitChart = null;
+    dbHeatPumpChart = null;
+    dbBatteryChart = null;
+    dbChpRunTimeChart = null;
 }
 
 // register a chart and record which site it belongs to
@@ -1038,6 +1050,22 @@ async function init() {
     openDashboardHome();
 }
 
+function parseOptionalNumber(value) {
+    if (
+        value === null ||
+        value === undefined ||
+        String(value).trim() === ''
+    ) {
+        return null;
+    }
+
+    const parsed = Number(value);
+
+    return Number.isFinite(parsed)
+        ? parsed
+        : null;
+}
+
 // Converts either supported CSV timestamp format into one consistent form:
 //
 // Cheltenham: 03/04/2026 00:30
@@ -1090,184 +1118,518 @@ function parseChristieCSVRow(cols) {
     const combiBoilerEfficiency =
         christieConfig.calculationFactors.combiBoilerEfficiency;
 
-    const chpGasM3 = parseFloat(cols[3]) || 0;
-    const combiGasM3 = parseFloat(cols[7]) || 0;
+    const chpGasM3 =
+        parseOptionalNumber(cols[3]);
+
+    const boiler1GasM3 =
+        parseOptionalNumber(cols[4]);
+
+    const boiler2GasM3 =
+        parseOptionalNumber(cols[5]);
+
+    const boiler3GasM3 =
+        parseOptionalNumber(cols[6]);
+
+    const combiGasM3 =
+        parseOptionalNumber(cols[7]);
+
+    const gasReadings = [
+        chpGasM3,
+        boiler1GasM3,
+        boiler2GasM3,
+        boiler3GasM3,
+        combiGasM3
+    ];
+
+    const hasGasReading =
+        gasReadings.some(value =>
+            Number.isFinite(value)
+        );
 
     const gasM3 =
-        chpGasM3 +
-        (parseFloat(cols[4]) || 0) +
-        (parseFloat(cols[5]) || 0) +
-        (parseFloat(cols[6]) || 0) +
-        combiGasM3;
-
-    const elecGenDay = parseFloat(cols[12]) || 0; // M
-    const elecGenNight = parseFloat(cols[13]) || 0; // N
-    const heatKWh = parseFloat(cols[72]) || 0;
-    const elecTotal = elecGenDay + elecGenNight;
+        hasGasReading
+            ? gasReadings.reduce(
+                (total, value) =>
+                    total + (value ?? 0),
+                0
+            )
+            : null;
 
     const cvKWhPerM3 =
         CONSTANTS.GAS_CV_DEFAULT /
         CONSTANTS.MJ_PER_KWH;
 
-    const combiSteamKW =
-        2 *
-        combiGasM3 *
-        cvKWhPerM3 *
-        combiBoilerEfficiency;
+        const combiSteamKW =
+            combiGasM3 === null
+                ? null
+                : 2 *
+                combiGasM3 *
+                cvKWhPerM3 *
+                combiBoilerEfficiency;
 
-    const combiSteamKWh = combiSteamKW / 2;
+        const combiSteamKWh =
+            combiSteamKW === null
+                ? null
+                : combiSteamKW / 2;
 
     // Reporting Electrical Profile values in kW
-    const generationKW = elecTotal * 2;
+    const elecGenDay =
+        parseOptionalNumber(cols[12]); // M
 
-    const importKW = (
-        (parseFloat(cols[39]) || 0) + // AN
-        (parseFloat(cols[40]) || 0) + // AO
-        (parseFloat(cols[43]) || 0) + // AR
-        (parseFloat(cols[44]) || 0) + // AS
-        (parseFloat(cols[47]) || 0) + // AV
-        (parseFloat(cols[48]) || 0) + // AW
-        (parseFloat(cols[51]) || 0) + // AZ
-        (parseFloat(cols[52]) || 0) + // BA
-        (parseFloat(cols[55]) || 0) + // BD
-        (parseFloat(cols[56]) || 0) + // BE
-        (parseFloat(cols[59]) || 0) + // BH
-        (parseFloat(cols[60]) || 0)   // BI
-    ) * 2;
+    const elecGenNight =
+        parseOptionalNumber(cols[13]); // N
+
+    const heatKWh =
+        parseOptionalNumber(cols[72]);
+
+    const hasElecGenerationReading =
+        elecGenDay !== null ||
+        elecGenNight !== null;
+
+    const elecTotal =
+        hasElecGenerationReading
+            ? (elecGenDay ?? 0) +
+            (elecGenNight ?? 0)
+            : null;
+
+    const generationKW =
+        elecTotal === null
+            ? null
+            : elecTotal * 2;
+
+    const importReadingsKWh = [
+        parseOptionalNumber(cols[39]), // AN
+        parseOptionalNumber(cols[40]), // AO
+        parseOptionalNumber(cols[43]), // AR
+        parseOptionalNumber(cols[44]), // AS
+        parseOptionalNumber(cols[47]), // AV
+        parseOptionalNumber(cols[48]), // AW
+        parseOptionalNumber(cols[51]), // AZ
+        parseOptionalNumber(cols[52]), // BA
+        parseOptionalNumber(cols[55]), // BD
+        parseOptionalNumber(cols[56]), // BE
+        parseOptionalNumber(cols[59]), // BH
+        parseOptionalNumber(cols[60])  // BI
+    ];
+
+    const hasImportReading =
+        importReadingsKWh.some(value =>
+            Number.isFinite(value)
+        );
+
+    const importKWh =
+        hasImportReading
+            ? importReadingsKWh.reduce(
+                (total, value) =>
+                    total + (value ?? 0),
+                0
+            )
+            : null;
+
+    const importKW =
+        importKWh === null
+            ? null
+            : importKWh * 2;
 
     // Keep export as a positive magnitude.
     // The graph will decide whether to display it below zero.
-    const exportKW = (
-        (parseFloat(cols[30]) || 0) + // AE
-        (parseFloat(cols[31]) || 0) + // AF
-        (parseFloat(cols[41]) || 0) + // AP
-        (parseFloat(cols[42]) || 0) + // AQ
-        (parseFloat(cols[45]) || 0) + // AT
-        (parseFloat(cols[46]) || 0) + // AU
-        (parseFloat(cols[49]) || 0) + // AX
-        (parseFloat(cols[50]) || 0) + // AY
-        (parseFloat(cols[53]) || 0) + // BB
-        (parseFloat(cols[54]) || 0) + // BC
-        (parseFloat(cols[57]) || 0) + // BF
-        (parseFloat(cols[58]) || 0) + // BG
-        (parseFloat(cols[61]) || 0) + // BJ
-        (parseFloat(cols[62]) || 0)   // BK
-    ) * 2;
+    const exportReadingsKWh = [
+        parseOptionalNumber(cols[41]), // AP
+        parseOptionalNumber(cols[42]), // AQ
+        parseOptionalNumber(cols[45]), // AT
+        parseOptionalNumber(cols[46]), // AU
+        parseOptionalNumber(cols[49]), // AX
+        parseOptionalNumber(cols[50]), // AY
+        parseOptionalNumber(cols[53]), // BB
+        parseOptionalNumber(cols[54]), // BC
+        parseOptionalNumber(cols[57]), // BF
+        parseOptionalNumber(cols[58]), // BG
+        parseOptionalNumber(cols[61]), // BJ
+        parseOptionalNumber(cols[62])  // BK
+    ];
 
-    const chpSteamKW = Math.max(
-            0,
-            0.0000006 * Math.pow(elecTotal, 3) -
-            0.0015 * Math.pow(elecTotal, 2) +
-            1.3433 * elecTotal -
-            0.0711
-        ) * 2;
+    const hasExportReading =
+        exportReadingsKWh.some(value =>
+            Number.isFinite(value)
+        );
 
-    const chpSteamKWh = chpSteamKW / 2;
+    const exportKWh =
+        hasExportReading
+            ? exportReadingsKWh.reduce(
+                (total, value) =>
+                    total + (value ?? 0),
+                0
+            )
+            : null;
+
+    const exportKW =
+        exportKWh === null
+            ? null
+            : exportKWh * 2;
+
+    const chpSteamKW =
+        elecTotal === null
+            ? null
+            : Math.max(
+                0,
+                0.0000006 * Math.pow(elecTotal, 3) -
+                0.0015 * Math.pow(elecTotal, 2) +
+                1.3433 * elecTotal -
+                0.0711
+            ) * 2;
+
+    const chpSteamKWh =
+        chpSteamKW === null
+            ? null
+            : chpSteamKW / 2;
 
     // Boiler steam columns I, J and K are steam mass in kg.
     // Multiply by 2 to convert half-hour kWh to average kW.
+    const boiler1SteamKg =
+        parseOptionalNumber(cols[8]);
+
+    const boiler2SteamKg =
+        parseOptionalNumber(cols[9]);
+
+    const boiler3SteamKg =
+        parseOptionalNumber(cols[10]);
+
     const boiler1SteamKWh =
-        (parseFloat(cols[8]) || 0) *
-        steamEnthalpyKWhPerKg;
+        boiler1SteamKg === null
+            ? null
+            : boiler1SteamKg *
+            steamEnthalpyKWhPerKg;
 
     const boiler2SteamKWh =
-        (parseFloat(cols[9]) || 0) *
-        steamEnthalpyKWhPerKg;
+        boiler2SteamKg === null
+            ? null
+            : boiler2SteamKg *
+            steamEnthalpyKWhPerKg;
 
     const boiler3SteamKWh =
-        (parseFloat(cols[10]) || 0) *
-        steamEnthalpyKWhPerKg;
+        boiler3SteamKg === null
+            ? null
+            : boiler3SteamKg *
+            steamEnthalpyKWhPerKg;
 
-    const boiler1SteamKW = boiler1SteamKWh * 2;
-    const boiler2SteamKW = boiler2SteamKWh * 2;
-    const boiler3SteamKW = boiler3SteamKWh * 2;
+    const boiler1SteamKW =
+        boiler1SteamKWh === null
+            ? null
+            : boiler1SteamKWh * 2;
+
+    const boiler2SteamKW =
+        boiler2SteamKWh === null
+            ? null
+            : boiler2SteamKWh * 2;
+
+    const boiler3SteamKW =
+        boiler3SteamKWh === null
+            ? null
+            : boiler3SteamKWh * 2;
 
     // CHP LTHW columns BW and BX contain half-hour energy.
     const chpLthwGeneratedKWh =
-        parseFloat(cols[74]) || 0; // BW
+        parseOptionalNumber(cols[74]); // BW
 
     const chpLthwRejectedKWh =
-        parseFloat(cols[75]) || 0; // BX
+        parseOptionalNumber(cols[75]); // BX
 
     const chpLthwUtilisedKWh =
-        Math.max(
-            0,
-            chpLthwGeneratedKWh - chpLthwRejectedKWh
-        );
+        chpLthwGeneratedKWh === null ||
+        chpLthwRejectedKWh === null
+            ? null
+            : Math.max(
+                0,
+                chpLthwGeneratedKWh -
+                chpLthwRejectedKWh
+            );
 
     const chpLthwUtilisedKW =
-        chpLthwUtilisedKWh * 2;
+        chpLthwUtilisedKWh === null
+            ? null
+            : chpLthwUtilisedKWh * 2;
 
     const chpLthwToDACKW =
-        -2 * chpLthwRejectedKWh;
+        chpLthwRejectedKWh === null
+            ? null
+            : -2 * chpLthwRejectedKWh;
 
-    // ASHP heat = BP + BQ, converted from half-hour kWh to kW.
-    const ashpHeatKW = (
-        (parseFloat(cols[67]) || 0) +
-        (parseFloat(cols[68]) || 0)
-    ) * 2;
+    // CH CHP run hours.
+    // Recorded once per hour despite half-hourly CSV rows,
+    // so each value of 1 represents one running hour.
+    const chpRunHours =
+        parseOptionalNumber(cols[76]); // BY
 
-    // WSHP heat = BT, converted from half-hour kWh to kW.
+    // ASHP heat = BP + BQ.
+    // Preserve missing readings as null, while keeping genuine zeroes.
+
+    // ASHP 1 electrical consumption = BL + BM.
+    const ashp1ElecDayKWh =
+        parseOptionalNumber(cols[63]); // BL
+
+    const ashp1ElecNightKWh =
+        parseOptionalNumber(cols[64]); // BM
+
+    const ashp1ElecKWh =
+        ashp1ElecDayKWh === null &&
+        ashp1ElecNightKWh === null
+            ? null
+            : (ashp1ElecDayKWh ?? 0) +
+            (ashp1ElecNightKWh ?? 0);
+
+
+    // ASHP 2 electrical consumption = BN + BO.
+    const ashp2ElecDayKWh =
+        parseOptionalNumber(cols[65]); // BN
+
+    const ashp2ElecNightKWh =
+        parseOptionalNumber(cols[66]); // BO
+
+    const ashp2ElecKWh =
+        ashp2ElecDayKWh === null &&
+        ashp2ElecNightKWh === null
+            ? null
+            : (ashp2ElecDayKWh ?? 0) +
+            (ashp2ElecNightKWh ?? 0);
+
+
+    // ASHP heat outputs.
+    const ashp1HeatKWh =
+        parseOptionalNumber(cols[67]); // BP
+
+    const ashp2HeatKWh =
+        parseOptionalNumber(cols[68]); // BQ
+
+    const ashp1HeatKW =
+        ashp1HeatKWh === null
+            ? null
+            : ashp1HeatKWh * 2;
+
+    const ashp2HeatKW =
+        ashp2HeatKWh === null
+            ? null
+            : ashp2HeatKWh * 2;
+
+
+    // Workbook-equivalent COP calculations:
+    // ASHP 1: EG / EH
+    // ASHP 2: EJ / EK
+    const ashp1COP =
+        ashp1HeatKWh === null ||
+        ashp1ElecKWh === null ||
+        ashp1ElecKWh === 0
+            ? null
+            : ashp1HeatKWh /
+            ashp1ElecKWh;
+
+    const ashp2COP =
+        ashp2HeatKWh === null ||
+        ashp2ElecKWh === null ||
+        ashp2ElecKWh === 0
+            ? null
+            : ashp2HeatKWh /
+            ashp2ElecKWh;
+
+
+    // Combined ASHP output for the overall Thermal Profile.
+    const hasAshpHeatReading =
+        ashp1HeatKWh !== null ||
+        ashp2HeatKWh !== null;
+
+    const ashpHeatKW =
+        hasAshpHeatReading
+            ? (
+                (ashp1HeatKWh ?? 0) +
+                (ashp2HeatKWh ?? 0)
+            ) * 2
+            : null;
+
+
+    // Existing WSHP output.
+    const wshpHeatKWh =
+        parseOptionalNumber(cols[71]);
+
     const wshpHeatKW =
-        (parseFloat(cols[71]) || 0) * 2;
+        wshpHeatKWh === null
+            ? null
+            : wshpHeatKWh * 2;
 
     // Outside-air temperature is BZ.
     // Missing data remains null rather than becoming a false 0°C.
-    const outsideAirTemperatureRaw =
-        parseFloat(cols[77]);
-
     const outsideAirTemperature =
-        Number.isFinite(outsideAirTemperatureRaw)
-            ? outsideAirTemperatureRaw
-            : null;
+        parseOptionalNumber(cols[77]);
 
-    let solar = 0;
+    // Solar source columns contain half-hourly kWh.
+    // Genuine zero remains 0; blank data remains null.
 
-    for (let i = 20; i <= 27; i++) {
-        solar += parseFloat(cols[i]) || 0;
-    }
+    const solar1DayKWh =
+        parseOptionalNumber(cols[20]);
 
-    // Additional block-level series for the Solar Profile.
-    // Source columns contain half-hour kWh.
-    // Multiply by 2 to obtain average kW over the half hour.
+    const solar1NightKWh =
+        parseOptionalNumber(cols[21]);
+
+    const solarBlock30KWh =
+        solar1DayKWh === null &&
+        solar1NightKWh === null
+            ? null
+            : (solar1DayKWh ?? 0) +
+            (solar1NightKWh ?? 0);
 
     const solarBlock30KW =
-        (
-            (parseFloat(cols[20]) || 0) + // U: EPV Day 1
-            (parseFloat(cols[21]) || 0)   // V: EPV Night 1
-        ) * 2;
+        solarBlock30KWh === null
+            ? null
+            : solarBlock30KWh * 2;
+
+
+    const solar2DayKWh =
+        parseOptionalNumber(cols[22]);
+
+    const solar2NightKWh =
+        parseOptionalNumber(cols[23]);
+
+    const solarBlock32EastKWh =
+        solar2DayKWh === null &&
+        solar2NightKWh === null
+            ? null
+            : (solar2DayKWh ?? 0) +
+            (solar2NightKWh ?? 0);
 
     const solarBlock32EastKW =
-        (
-            (parseFloat(cols[22]) || 0) + // W: EPV Day 2
-            (parseFloat(cols[23]) || 0)   // X: EPV Night 2
-        ) * 2;
+        solarBlock32EastKWh === null
+            ? null
+            : solarBlock32EastKWh * 2;
+
+
+    const solar3DayKWh =
+        parseOptionalNumber(cols[24]);
+
+    const solar3NightKWh =
+        parseOptionalNumber(cols[25]);
+
+    const solarBlock32WestKWh =
+        solar3DayKWh === null &&
+        solar3NightKWh === null
+            ? null
+            : (solar3DayKWh ?? 0) +
+            (solar3NightKWh ?? 0);
 
     const solarBlock32WestKW =
-        (
-            (parseFloat(cols[24]) || 0) + // Y: EPV Day 3
-            (parseFloat(cols[25]) || 0)   // Z: EPV Night 3
-        ) * 2;
+        solarBlock32WestKWh === null
+            ? null
+            : solarBlock32WestKWh * 2;
+
+
+    const solar4DayKWh =
+        parseOptionalNumber(cols[26]);
+
+    const solar4NightKWh =
+        parseOptionalNumber(cols[27]);
+
+    const solarBlock51KWh =
+        solar4DayKWh === null &&
+        solar4NightKWh === null
+            ? null
+            : (solar4DayKWh ?? 0) +
+            (solar4NightKWh ?? 0);
 
     const solarBlock51KW =
-        (
-            (parseFloat(cols[26]) || 0) + // AA: EPV Day 4
-            (parseFloat(cols[27]) || 0)   // AB: EPV Night 4
-        ) * 2;
+        solarBlock51KWh === null
+            ? null
+            : solarBlock51KWh * 2;
+
+
+    const solarBlocksKWh = [
+        solarBlock30KWh,
+        solarBlock32EastKWh,
+        solarBlock32WestKWh,
+        solarBlock51KWh
+    ];
+
+    const solar =
+        solarBlocksKWh.every(value =>
+            value === null
+        )
+            ? null
+            : solarBlocksKWh.reduce(
+                (total, value) =>
+                    total + (value ?? 0),
+                0
+            );
+
+    // BESS section - battery energy storage system
+    // Primary BESS import / charging.
+    const bessDayImportKWh =
+        parseOptionalNumber(cols[28]); // AC
+
+    const bessNightImportKWh =
+        parseOptionalNumber(cols[29]); // AD
+
+    const bessChargeKWh =
+        bessDayImportKWh === null &&
+        bessNightImportKWh === null
+            ? null
+            : (bessDayImportKWh ?? 0) +
+            (bessNightImportKWh ?? 0);
+
+    const bessChargeKW =
+            bessChargeKWh === null
+                ? null
+                : bessChargeKWh * 2;
+
+
+    // Primary BESS export / discharging.
+    const bessDayExportKWh =
+        parseOptionalNumber(cols[30]); // AE
+
+    const bessNightExportKWh =
+        parseOptionalNumber(cols[31]); // AF
+
+    const bessDischargeKWh =
+        bessDayExportKWh === null &&
+        bessNightExportKWh === null
+            ? null
+            : (bessDayExportKWh ?? 0) +
+            (bessNightExportKWh ?? 0);
+
+    const bessDischargeKW =
+        bessDischargeKWh === null
+            ? null
+            : bessDischargeKWh * 2;
+
+    // BESS parasitic electricity.
+    // The workbook says PBESSna is day
+    // and PBESSda is night apparently ?? suspicious
+    const bessParasiticDayKWh =
+        parseOptionalNumber(cols[36]); // AK: PBESSna
+
+    const bessParasiticNightKWh =
+        parseOptionalNumber(cols[37]); // AL: PBESSda
+
+    const bessParasiticKWh =
+        bessParasiticDayKWh === null &&
+        bessParasiticNightKWh === null
+            ? null
+            : (bessParasiticDayKWh ?? 0) +
+            (bessParasiticNightKWh ?? 0);
+
+    const bessParasiticKW =
+            bessParasiticKWh === null
+                ? null
+                : bessParasiticKWh * 2;
+
+    // Battery state of charge.
+    // Keep the original value until its scale is checked.
+    const bessStateOfCharge =
+        parseOptionalNumber(cols[38]); // AM
+
 
     const operationalMetrics = {
         generationKWh: elecTotal,
         generationKW: generationKW,
         importKW: importKW,
         exportKW: exportKW,
-
-        importKWh:
-            (parseFloat(cols[39]) || 0) +
-            (parseFloat(cols[40]) || 0),
-
-        exportKWh:
-            (parseFloat(cols[41]) || 0) +
-            (parseFloat(cols[42]) || 0),
+        importKWh: importKWh,
+        exportKWh: exportKWh,
 
         solarGen: solar,
 
@@ -1292,11 +1654,59 @@ function parseChristieCSVRow(cols) {
             label: 'Block 51',
             valueKW: solarBlock51KW
         },
-    ],
+        ],
+
+        steamProfile: [
+        {
+            key: 'chpSteam',
+            label: 'CHP Steam',
+            valueKW: chpSteamKW
+        },
+        {
+            key: 'combiSteam',
+            label: 'Combi Steam',
+            valueKW: combiSteamKW
+        },
+        {
+            key: 'boiler1Steam',
+            label: 'Boiler 1 Steam',
+            valueKW: boiler1SteamKW
+        },
+        {
+            key: 'boiler2Steam',
+            label: 'Boiler 2 Steam',
+            valueKW: boiler2SteamKW
+        },
+        {
+            key: 'boiler3Steam',
+            label: 'Boiler 3 Steam',
+            valueKW: boiler3SteamKW
+        }
+        ],
+
+        heatPumpProfile: [
+        {
+            key: 'ashp1',
+            label: 'ASHP 1',
+            heatKW: ashp1HeatKW,
+            cop: ashp1COP
+        },
+        {
+            key: 'ashp2',
+            label: 'ASHP 2',
+            heatKW: ashp2HeatKW,
+            cop: ashp2COP
+        },
+        {
+            key: 'wshp',
+            label: 'WSHP',
+            heatKW: wshpHeatKW,
+            cop: null
+        }
+        ],
 
         // Half-hour thermal energy in kWh.
         // Used for totals, optimisation and energy calculations.
-        chpLthwKWh: chpLthwUtilisedKWh,
         chpSteamKWh: chpSteamKWh,
         combiSteamKWh: combiSteamKWh,
 
@@ -1304,6 +1714,8 @@ function parseChristieCSVRow(cols) {
 
         chpLthwGenerated: chpLthwGeneratedKWh,
         chpLthwUtilised: chpLthwUtilisedKWh,
+        chpLthwRejected: chpLthwRejectedKWh,
+        chpRunHours,
 
         boiler1SteamKWh,
         boiler2SteamKWh,
@@ -1315,7 +1727,6 @@ function parseChristieCSVRow(cols) {
             boiler3SteamKWh,
 
         // Standard thermal-profile values in kW.
-        chpLthwKW: chpLthwUtilisedKW,
         chpSteamKW: chpSteamKW,
 
         boilerSteamKW:
@@ -1344,8 +1755,19 @@ function parseChristieCSVRow(cols) {
             wshpHeatKW,
 
         outsideAirTemperature:
-            outsideAirTemperature
-    };
+            outsideAirTemperature,
+
+        batteryProfile: {
+        chargeKW: bessChargeKW,
+        dischargeKW: bessDischargeKW,
+        stateOfCharge: bessStateOfCharge
+        },
+
+        bessChargeKWh,
+        bessDischargeKWh,
+        bessParasiticKWh,
+        bessParasiticKW,
+    }
 
     return {
         gasM3,
@@ -1367,59 +1789,165 @@ function parseCheltenhamCSVRow(cols) {
             .steamEnthalpyKJPerKg /
         CONSTANTS.KJ_PER_KWH;
 
-    const gasM3 = parseFloat(cols[3]) || 0;
-    const elecGenDay = parseFloat(cols[4]) || 0;
-    const elecGenNight = parseFloat(cols[5]) || 0;
-    const heatKWh = parseFloat(cols[28]) || 0;
+    const gasM3 =
+        parseOptionalNumber(cols[4]); // D: main gas metre
 
-    const elecTotal = elecGenDay + elecGenNight;
+    const elecGenDay =
+        parseOptionalNumber(cols[5]); // E
+
+    const elecGenNight =
+        parseOptionalNumber(cols[6]); // F
+
+    const elecTotal =
+        elecGenDay === null &&
+        elecGenNight === null
+            ? null
+            : (elecGenDay ?? 0) +
+            (elecGenNight ?? 0);
+
+    const heatKWh = parseFloat(cols[28]);
 
     // Reporting Electrical Profile values in kW
-    const generationKW = elecTotal * 2;
+    const generationKW =
+        elecTotal === null
+            ? null
+            : elecTotal * 2;
 
-    const importKW = (
-        (parseFloat(cols[18]) || 0) + // S
-        (parseFloat(cols[19]) || 0)   // T
-    ) * 2;
+    // Imported electricity:
+    // cols[18] → S: Import Day
+    // cols[19] → T: Import Night
 
-    const exportKWh =
-    (parseFloat(cols[8]) || 0) + // I
-    (parseFloat(cols[9]) || 0);  // J
+    const importDayKWh =
+        parseOptionalNumber(cols[18]);
 
-    const exportKW =
-        exportKWh * 2;
+    const importNightKWh =
+        parseOptionalNumber(cols[19]);
 
     const importKWh =
-        (parseFloat(cols[18]) || 0) +
-        (parseFloat(cols[19]) || 0);
+        importDayKWh === null &&
+        importNightKWh === null
+            ? null
+            : (importDayKWh ?? 0) +
+            (importNightKWh ?? 0);
 
-    // Daily CSV columns:
-    // N = CHP WHB steam mass flow total (kg)
-    // O = CHP LTHW heat flow total (half-hour kWh)
-    // R = Steam from fired boilers (kg)
-    const chpSteamKg = parseFloat(cols[13]) || 0;
-    const chpLthwKWh = parseFloat(cols[14]) || 0;
-    const boilerSteamKg = parseFloat(cols[17]) || 0;
+    const importKW =
+        importKWh === null
+            ? null
+            : importKWh * 2;
+
+
+    // Exported electricity:
+    // cols[8] →  I: Export Day
+    // cols[9] → J: Export Night
+    const exportDayKWh =
+        parseOptionalNumber(cols[8]);
+
+    const exportNightKWh =
+        parseOptionalNumber(cols[9]);
+
+    const exportKWh =
+        exportDayKWh === null &&
+        exportNightKWh === null
+            ? null
+            : (exportDayKWh ?? 0) +
+            (exportNightKWh ?? 0);
+
+    const exportKW =
+        exportKWh === null
+            ? null
+            : exportKWh * 2;
+
+    const chpSteamKg =
+        parseOptionalNumber(cols[13]); // N: CHP WHB Steam Mass Flow Total (kg)
+
+    // O: HCHPWa, CHP LTHW utilised by the hospital
+    const chpLthwUtilisedKWh =
+        parseOptionalNumber(cols[14]);
+
+    // AC: CHP LTHW rejected to the DAC
+    const chpLthwRejectedKWh =
+        parseOptionalNumber(cols[28]);
+
+    // Total CHP LTHW generated is not supplied directly in the CSV
+    const chpLthwGeneratedKWh =
+        chpLthwUtilisedKWh === null &&
+        chpLthwRejectedKWh === null
+            ? null
+            : (chpLthwUtilisedKWh ?? 0) +
+            (chpLthwRejectedKWh ?? 0);
+
+    const chpLthwUtilisedKW =
+        chpLthwUtilisedKWh === null
+            ? null
+            : chpLthwUtilisedKWh * 2;
+
+    const chpLthwGeneratedKW =
+        chpLthwGeneratedKWh === null
+            ? null
+            : chpLthwGeneratedKWh * 2;
+
+    // Negative only for profile display below zero.
+    // The source AC value remains positive energy.
+    const chpLthwToDACKW =
+        chpLthwRejectedKWh === null
+            ? null
+            : -chpLthwRejectedKWh * 2;
+
+    // Recorded once per hour despite half-hourly CSV rows.
+    const chpRunHours =
+        parseOptionalNumber(cols[21]); // V
+
+    const boilerSteamKg =
+        parseOptionalNumber(cols[17]); // R: Steam from fired boilers (kg)
 
     const chpSteamKWh =
-        chpSteamKg *
-        steamEnthalpyKWhPerKg;
+    chpSteamKg *
+    steamEnthalpyKWhPerKg;
 
     const boilerSteamKWh =
         boilerSteamKg *
         steamEnthalpyKWhPerKg;
 
-    // Profile values are average kW over each half-hour.
     const chpSteamKW =
         chpSteamKWh * 2;
 
     const boilerSteamKW =
         boilerSteamKWh * 2;
 
-    const chpLthwKW =
-        chpLthwKWh * 2;
+    const returnTemp1 =
+        parseOptionalNumber(
+            cols[23]
+        ); // X: College Road Plantroom LTHW return temperature
+
+    const returnTemp2 =
+        parseOptionalNumber(
+            cols[25]
+        ); // Z: College Road Plantroom DHW return temperature
+
+    const returnTemp3 =
+        parseOptionalNumber(
+            cols[27]
+        ); // AB: Day Surgery Plantroom LTHW return temperature
+
+    const steamPressure =
+        parseOptionalNumber(
+            cols[20]
+        ); // U: Main Header Steam Pressure
 
     const operationalMetrics = {
+
+        steamProfile: [
+        {
+            key: 'chpSteam',
+            label: 'CHP Steam',
+            valueKW: chpSteamKW
+        },
+        {
+            key: 'firedBoilerSteam',
+            label: 'Fired Boiler Steam',
+            valueKW: boilerSteamKW
+        }
+    ],
         // Electrical half-hour energy in kWh
         generationKWh: elecTotal,
         importKWh: importKWh,
@@ -1431,26 +1959,27 @@ function parseCheltenhamCSVRow(cols) {
         exportKW: exportKW,
 
         // Thermal half-hour energy in kWh
-        chpLthwKWh: chpLthwKWh,
         chpSteamKWh: chpSteamKWh,
         boilerSteamKWh: boilerSteamKWh,
 
-        chpLthwGenerated: chpLthwKWh,
-        chpLthwUtilised: chpLthwKWh,
+        chpLthwGenerated: chpLthwGeneratedKWh,
+        chpLthwUtilised: chpLthwUtilisedKWh,
+        chpLthwRejected: chpLthwRejectedKWh,
+        chpRunHours,
 
         // Thermal profile power in kW
-        chpLthwKW: chpLthwKW,
         chpSteamKW: chpSteamKW,
         boilerSteamKW: boilerSteamKW,
 
-        chpLthwGeneratedKW: chpLthwKW,
-        chpLthwUtilisedKW: chpLthwKW,
+        chpLthwGeneratedKW: chpLthwGeneratedKW,
+        chpLthwUtilisedKW: chpLthwUtilisedKW,
+        chpLthwToDACKW: chpLthwToDACKW,
 
         // Cheltenham temperature and steam-pressure fields
-        returnTemp1: parseFloat(cols[23]) || null,
-        returnTemp2: parseFloat(cols[25]) || null,
-        returnTemp3: parseFloat(cols[27]) || null,
-        steamPressure: parseFloat(cols[20]) || null
+        returnTemp1,
+        returnTemp2,
+        returnTemp3,
+        steamPressure
     };
 
 
@@ -1907,6 +2436,7 @@ function setupReportingPeriodButtons() {
     calBtn.addEventListener('click', () => setTimeRange('calyear'));
     fyBtn.insertAdjacentElement('afterend', calBtn);
 }
+
 // =====================================================================
 // Per-site contract years, read from contract_year_info.xlsx 
 // Sites link to contracts by Solutions Job No (due to name mismatches)
@@ -2328,6 +2858,48 @@ function updateDashboard() {
             dbSection.innerHTML = '';
 
             dbSection.style.display = 'none';
+        }
+    }
+
+    const profileSection =
+        document.getElementById(
+            'siteProfileChartsSection'
+        );
+
+    if (
+        !isAll &&
+        filteredData.length === 1
+    ) {
+        const site = filteredData[0];
+
+        renderSiteProfileChartsSection(site);
+
+        if (
+            profileSection &&
+            profileSection.style.display !== 'none'
+        ) {
+            try {
+                renderDashboardCharts(
+                    site.dashboardData || null,
+                    site
+                );
+            } catch (err) {
+                console.error(
+                    `Failed to render site profile charts for ${site.name}:`,
+                    err
+                );
+            }
+        }
+    } else if (profileSection) {
+        profileSection.style.display = 'none';
+
+        const profileGrid =
+            document.getElementById(
+                'siteProfileChartsGrid'
+            );
+
+        if (profileGrid) {
+            profileGrid.replaceChildren();
         }
     }
     
@@ -2943,7 +3515,7 @@ function renderSiteProfileChartsSection(site) {
     }
 
     const rows =
-        getFilteredRows(site?.hourly || []);
+        site?.hourly || [];
 
     const hasNumericMetric = fields =>
         rows.some(row =>
@@ -2967,7 +3539,37 @@ function renderSiteProfileChartsSection(site) {
             )
         );
 
+    const hasBatteryProfile =
+        rows.some(row => {
+            const battery =
+                row.operationalMetrics
+                    ?.batteryProfile;
+
+            return (
+                battery &&
+                (
+                    Number.isFinite(
+                        battery.chargeKW
+                    ) ||
+                    Number.isFinite(
+                        battery.dischargeKW
+                    ) ||
+                    Number.isFinite(
+                        battery.stateOfCharge
+                    )
+                )
+            );
+        });
+
     const chartCards = [];
+
+    const hasChpRunHours =
+    rows.some(row =>
+        Number.isFinite(
+            row.operationalMetrics
+                ?.chpRunHours
+        )
+    );
 
     if (
         hasNumericMetric([
@@ -2982,6 +3584,24 @@ function renderSiteProfileChartsSection(site) {
         });
     }
 
+    if (
+        hasNumericMetric([
+            'generationKW'
+        ])
+    ) {
+        chartCards.push({
+            id: 'dbChpGenerationChart',
+            title: 'CHP Generated Electricity'
+        });
+    }
+
+    if (hasChpRunHours) {
+        chartCards.push({
+            id: 'dbChpRunTimeChart',
+            title: 'CHP Run Time'
+        });
+    }
+
     if (hasSolarProfile) {
         chartCards.push({
             id: 'dbSolarProfileChart',
@@ -2989,14 +3609,24 @@ function renderSiteProfileChartsSection(site) {
         });
     }
 
+    if (hasBatteryProfile) {
+        chartCards.push({
+            id: 'dbBatteryChart',
+            title: 'BESS Profile'
+        });
+    }
+
     if (
         hasNumericMetric([
-            'chpLthwKW',
+            'chpLthwUtilisedKW',
             'chpSteamKW',
             'boilerSteamKW',
             'combiSteamKW',
-            'ashpHeatKW',
-            'wshpHeatKW'
+            'boiler1SteamKW',
+            'boiler2SteamKW',
+            'boiler3SteamKW',
+            'chpLthwToDACKW',
+            'outsideAirTemperature'
         ])
     ) {
         chartCards.push({
@@ -3005,33 +3635,76 @@ function renderSiteProfileChartsSection(site) {
         });
     }
 
-    if (
-        hasNumericMetric([
-            'chpSteamKWh',
-            'fsCombiSteamKWh',
-            'boiler1SteamKWh',
-            'boiler2SteamKWh',
-            'boiler3SteamKWh'
-        ])
-    ) {
+    const hasHeatPumpMetrics =
+        rows.some(row => {
+            const metrics =
+                row.operationalMetrics;
+
+            return (
+                metrics &&
+                (
+                    'ashpHeatKW' in metrics ||
+                    'wshpHeatKW' in metrics
+                )
+            );
+        });
+
+    if (hasHeatPumpMetrics) {
+        chartCards.push({
+            id: 'dbHeatPumpChart',
+            title: 'Heat Pump Profile'
+        });
+    }
+
+    const hasSteamProfile =
+        rows.some(row =>
+            Array.isArray(
+                row.operationalMetrics?.steamProfile
+            ) &&
+            row.operationalMetrics.steamProfile.some(
+                series =>
+                    series &&
+                    series.key &&
+                    Number.isFinite(series.valueKW)
+            )
+        );
+
+    if (hasSteamProfile) {
         chartCards.push({
             id: 'dbSteamChart',
             title: 'Detailed Steam Output'
         });
     }
 
-    if (
+   if (
         hasNumericMetric([
-            'chpLthwGenerated',
-            'chpLthwUtilised',
-            'ashp1Heat',
-            'ashp2Heat',
-            'wshpHeat'
+            'chpLthwUtilisedKW',
         ])
     ) {
         chartCards.push({
             id: 'dbLthwChart',
-            title: 'LTHW Utilisation & Heat Pumps'
+            title: 'LTHW Utilisation'
+        });
+    }
+
+    const hasLthwSplitData =
+        rows.some(row => {
+            const metrics =
+                row.operationalMetrics;
+
+            return (
+                Number.isFinite(
+                    metrics?.chpLthwUtilised
+                ) &&
+                Number.isFinite(
+                    metrics?.chpLthwRejected
+                )
+            );
+        });
+    if (hasLthwSplitData) {
+        chartCards.push({
+            id: 'dbLthwSplitChart',
+            title: 'LTHW Split',
         });
     }
 
@@ -3039,6 +3712,123 @@ function renderSiteProfileChartsSection(site) {
         grid.replaceChildren();
         section.style.display = 'none';
         return;
+    }
+
+    let aggregationControls =
+        document.getElementById(
+            'profileAggregationControls'
+        );
+
+    if (!aggregationControls) {
+        aggregationControls =
+            document.createElement('div');
+
+        aggregationControls.id =
+            'profileAggregationControls';
+
+
+
+        section.style.position = 'relative';
+
+        aggregationControls.style.cssText = `
+            position: absolute;
+            top: -0.25rem;
+            right: 0;
+            display: flex;
+            align-items: center;
+            width: fit-content;
+            padding: 0.3rem;
+            gap: 0.3rem;
+            background: rgba(15, 23, 42, 0.55);
+            border: 1px solid var(--border);
+            border-radius: 0.7rem;
+        `;
+
+        section.insertBefore(
+            aggregationControls,
+            grid
+        );
+    }
+
+    aggregationControls.replaceChildren();
+
+    if (state.timeRange !== '24h') {
+        const makeAggregationButton = (
+            label,
+            mode
+        ) => {
+            const button =
+                document.createElement('button');
+
+            button.type = 'button';
+            button.className = 'btn';
+
+            button.textContent = label;
+
+            const isActive =
+                state.profileAggregation === mode;
+
+            button.style.cssText = `
+                padding: 0.6rem 1rem;
+                min-width: 120px;
+                border-radius: 0.5rem;
+                border: 1px solid ${
+                    isActive
+                        ? 'rgba(129, 140, 248, 0.55)'
+                        : 'transparent'
+                };
+                background: ${
+                    isActive
+                        ? 'rgba(129, 140, 248, 0.18)'
+                        : 'transparent'
+                };
+                color: ${
+                    isActive
+                        ? '#a5b4fc'
+                        : 'var(--text-muted)'
+                };
+                font-family: inherit;
+                font-size: 0.75rem;
+                font-weight: 600;
+                white-space: nowrap;
+                cursor: pointer;
+                box-shadow: ${
+                    isActive
+                        ? '0 0 10px rgba(129, 140, 248, 0.08)'
+                        : 'none'
+                };
+            `;
+
+            button.addEventListener(
+                'click',
+                () => setProfileAggregation(mode)
+            );
+
+            return button;
+        };
+
+        const totalsButton =
+            makeAggregationButton(
+                'Daily Totals',
+                'total'
+            );
+
+        const averagesButton =
+            makeAggregationButton(
+                'Daily Averages',
+                'average'
+            );
+
+        aggregationControls.append(
+            totalsButton,
+            averagesButton
+        );
+
+        aggregationControls.style.display =
+            'flex';
+    } else {
+        aggregationControls.style.display =
+            'none';
     }
 
     grid.replaceChildren();
@@ -3060,19 +3850,67 @@ function renderSiteProfileChartsSection(site) {
         title.className = 'metric-label';
         title.textContent = chart.title;
 
-        const chartContainer =
+    const chartContainer =
+        document.createElement('div');
+
+    chartContainer.style.height =
+        'calc(100% - 2rem)';
+
+    const canvas =
+        document.createElement('canvas');
+
+    canvas.id = chart.id;
+
+    if (
+        chart.id === 'dbLthwSplitChart' ||
+        chart.id === 'dbChpRunTimeChart'
+    ) {
+        chartContainer.style.display = 'grid';
+        chartContainer.style.gridTemplateColumns =
+            'minmax(220px, 0.9fr) minmax(260px, 1.1fr)';
+        chartContainer.style.alignItems = 'center';
+        chartContainer.style.gap = '2rem';
+
+        const canvasContainer =
             document.createElement('div');
 
-        chartContainer.style.height =
-            'calc(100% - 2rem)';
+        canvasContainer.style.cssText = `
+            position: relative;
+            width: 100%;
+            height: 100%;
+            min-height: 240px;
+        `;
 
-        const canvas =
-            document.createElement('canvas');
+        const detailsContainer =
+            document.createElement('div');
 
-        canvas.id = chart.id;
+        detailsContainer.id =
+            chart.id === 'dbLthwSplitChart'
+                ? 'dbLthwSplitDetails'
+                : 'dbChpRunTimeDetails';
 
+        detailsContainer.style.cssText = `
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 0.6rem;
+            font-size: 0.76rem;
+            line-height: 1.2;
+            white-space: nowrap;
+            height: 100%;
+        `;
+
+        canvasContainer.appendChild(canvas);
+
+        chartContainer.append(
+            canvasContainer,
+            detailsContainer
+        );
+    } else {
         chartContainer.appendChild(canvas);
-        card.append(title, chartContainer);
+    }
+
+    card.append(title, chartContainer);
         grid.appendChild(card);
     });
 
@@ -3272,39 +4110,7 @@ function renderDashboardSection(site) {
     
     html += `</div>`;
 
-    // Chart canvases - 4 charts matching Excel
-    if (db.chartData) {
-        html += `<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 2rem;">
-            <div class="card" style="padding: 1rem;"><p class="metric-label">Electrical Profile</p><div style="height: 280px;"><canvas id="dbElecProfileChart"></canvas></div></div>
-            <div class="card" style="padding: 1rem;"><p class="metric-label">Thermal Profile</p><div style="height: 280px;"><canvas id="dbThermalProfileChart"></canvas></div></div>
-            <div class="card" style="padding: 1rem;"><p class="metric-label">CHP Steam</p><div style="height: 280px;"><canvas id="dbSteamChart"></canvas></div></div>
-            <div class="card" style="padding: 1rem;"><p class="metric-label">CHP LTHW Generated</p><div style="height: 280px;"><canvas id="dbLthwChart"></canvas></div></div>
-        </div>`;
-    }
-
-    // HH Profiles - Temperature & MCR charts
-    if (db.hhProfiles && db.hhProfiles.times.length > 0) {
-        html += `<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 2rem;">
-            <div class="card" style="padding: 1rem;"><p class="metric-label">Return Temperatures</p><div style="height: 280px;"><canvas id="dbTempChart"></canvas></div></div>
-            <div class="card" style="padding: 1rem;"><p class="metric-label">% MCR & Steam Pressure</p><div style="height: 280px;"><canvas id="dbMcrChart"></canvas></div></div>
-        </div>`;
-    }
-
     container.innerHTML = html;
-
-    // Render charts after DOM update.
-    // Wrapped so a failure in one chart group can't abort the other and leave
-    // the previous site's charts visible under the new site's headings.
-    try {
-        if (db.chartData) renderDashboardCharts(db, site);
-    } catch (err) {
-        console.error(`Failed to render dashboard charts for ${site.name}:`, err);
-    }
-    try {
-        if (db.hhProfiles && db.hhProfiles.times.length > 0) renderTempAndSteamCharts(db, site);
-    } catch (err) {
-        console.error(`Failed to render profile charts for ${site.name}:`, err);
-    }
 }
 
 // 24h groups telemetry by half-hour; other presets group by day.
@@ -3510,6 +4316,7 @@ function getDashboardChartDefaults() {
 
         plugins: {
             legend: {
+                display: true,
                 labels: {
                     color: '#94a3b8',
                     boxWidth: 12,
@@ -3562,8 +4369,22 @@ function getDashboardChartDefaults() {
 function renderDashboardCharts(db, site) {
     if (typeof Chart === 'undefined') return;
     // NO_DATA_EMPTY_STATE_V1: empty period -> message, not the report snapshot
-    if (getFilteredRows(site ? site.hourly : []).length === 0) {
-        renderNoDataCharts(['dbElecProfileChart', 'dbThermalProfileChart', 'dbSteamChart', 'dbLthwChart'], site);
+        if (getFilteredRows(site ? site.hourly : []).length === 0) {
+            renderNoDataCharts(
+        [
+            'dbElecProfileChart',
+            'dbChpGenerationChart',
+            'dbSolarProfileChart',
+            'dbThermalProfileChart',
+            'dbSteamChart',
+            'dbLthwChart',
+            'dbLthwSplitChart',
+            'dbHeatPumpChart',
+            'dbBatteryChart',
+            'dbChpRunTimeChart'
+        ],
+        site
+    );
         return;
     }
     
@@ -3597,8 +4418,12 @@ function renderDashboardCharts(db, site) {
                     dailyData[telemetryBucketKey(r)] = {
                         count: 0,
                         metrics: {
-                            solarProfile: {}
-                        }
+                            solarProfile: {},
+                            steamProfile: {},
+                            heatPumpProfile: {},
+                            batteryProfile: {}
+                        },
+                        metricCounts: {}
                     };
                 }
 
@@ -3619,7 +4444,12 @@ function renderDashboardCharts(db, site) {
                             bucket.metrics[key] = 0;
                         }
 
+                        if (!Number.isFinite(bucket.metricCounts[key])) {
+                            bucket.metricCounts[key] = 0;
+                        }
+
                         bucket.metrics[key] += value;
+                        bucket.metricCounts[key]++;
                     }
 
                     const solarSeries =
@@ -3643,14 +4473,157 @@ function renderDashboardCharts(db, site) {
                                 };
                             }
 
+                        const accumulatedSeries =
+                            bucket.metrics.solarProfile[series.key];
+
+                        accumulatedSeries.totalKW +=
+                            series.valueKW;
+
+                        accumulatedSeries.count++;
+                    });
+                }
+
+                    const steamSeries =
+                        r.operationalMetrics.steamProfile;
+
+                    if (Array.isArray(steamSeries)) {
+                        steamSeries.forEach(series => {
+                            if (
+                                !series ||
+                                !series.key ||
+                                !Number.isFinite(series.valueKW)
+                            ) {
+                                return;
+                            }
+
+                            if (
+                                !bucket.metrics
+                                    .steamProfile[series.key]
+                            ) {
+                                bucket.metrics
+                                    .steamProfile[series.key] = {
+                                        label:
+                                            series.label ||
+                                            series.key,
+                                        totalKW: 0,
+                                        count: 0
+                                    };
+                            }
+
                             const accumulatedSeries =
-                                bucket.metrics.solarProfile[series.key];
+                                bucket.metrics
+                                    .steamProfile[series.key];
 
                             accumulatedSeries.totalKW +=
                                 series.valueKW;
 
                             accumulatedSeries.count++;
                         });
+                    }
+                    const heatPumpSeries =
+                        r.operationalMetrics.heatPumpProfile;
+
+                    if (Array.isArray(heatPumpSeries)) {
+                        heatPumpSeries.forEach(series => {
+                            if (
+                                !series ||
+                                !series.key
+                            ) {
+                                return;
+                            }
+
+                            if (
+                                !bucket.metrics
+                                    .heatPumpProfile[series.key]
+                            ) {
+                                bucket.metrics
+                                    .heatPumpProfile[series.key] = {
+                                        label:
+                                            series.label ||
+                                            series.key,
+                                        totalHeatKW: 0,
+                                        heatCount: 0,
+                                        totalCOP: 0,
+                                        copCount: 0
+                                    };
+                            }
+
+                            const accumulatedSeries =
+                                bucket.metrics
+                                    .heatPumpProfile[series.key];
+
+                            if (Number.isFinite(series.heatKW)) {
+                                accumulatedSeries.totalHeatKW +=
+                                    series.heatKW;
+
+                                accumulatedSeries.heatCount++;
+                            }
+
+                            if (Number.isFinite(series.cop)) {
+                                accumulatedSeries.totalCOP +=
+                                    series.cop;
+
+                                accumulatedSeries.copCount++;
+                            }
+                        });
+                    }
+
+                    const batterySeries =
+                        r.operationalMetrics.batteryProfile;
+
+                    if (batterySeries) {
+                        const accumulatedBattery =
+                            bucket.metrics.batteryProfile;
+
+                        if (
+                            Number.isFinite(
+                                batterySeries.chargeKW
+                            )
+                        ) {
+                            accumulatedBattery.totalChargeKW =
+                                (
+                                    accumulatedBattery.totalChargeKW ??
+                                    0
+                                ) +
+                                batterySeries.chargeKW;
+
+                            accumulatedBattery.chargeCount =
+                                (
+                                    accumulatedBattery.chargeCount ??
+                                    0
+                                ) + 1;
+                        }
+
+                        if (
+                            Number.isFinite(
+                                batterySeries.dischargeKW
+                            )
+                        ) {
+                            accumulatedBattery.totalDischargeKW =
+                                (
+                                    accumulatedBattery
+                                        .totalDischargeKW ??
+                                    0
+                                ) +
+                                batterySeries.dischargeKW;
+
+                            accumulatedBattery.dischargeCount =
+                                (
+                                    accumulatedBattery
+                                        .dischargeCount ??
+                                    0
+                                ) + 1;
+                        }
+
+                        if (
+                            Number.isFinite(
+                                batterySeries.stateOfCharge
+                            )
+                        ) {
+                            accumulatedBattery
+                                .latestStateOfCharge =
+                                batterySeries.stateOfCharge;
+                        }
                     }
                 }
             });
@@ -3673,7 +4646,35 @@ function renderDashboardCharts(db, site) {
                 // Longer ranges use daily totals.
                 return dailyData[key].count >= 12;
             };
-            
+
+            const profileDisplayValue = (
+                totalKW,
+                readingCount
+            ) => {
+                if (!Number.isFinite(totalKW)) {
+                    return null;
+                }
+
+                // only one reading in bucket for yesterday
+                if (state.timeRange === '24h') {
+                    return totalKW;
+                }
+
+                // sum daily for longer time ranges
+                const HOURS_PER_PERIOD =
+                    24 / CONSTANTS.PERIODS_PER_DAY;
+
+                if (state.profileAggregation === 'total') {
+                    return totalKW * HOURS_PER_PERIOD;
+                }
+
+                // basically if not daily total then do average value for each day
+                // sum of day KW / number of readings 
+                return readingCount > 0
+                    ? totalKW / readingCount
+                    : null;
+            };
+
             const profileValue = (key, field) => {
                 if (!hasEnoughData(key)) {
                     return null;
@@ -3686,16 +4687,55 @@ function renderDashboardCharts(db, site) {
                     return null;
                 }
 
+                const metricCount =
+                    dailyData[key].metricCounts[field];
+
+                return profileDisplayValue(
+                    total,
+                    metricCount
+                );
+            };
+
+            const averageProfileValue = (
+                key,
+                field
+            ) => {
+                if (!hasEnoughData(key)) {
+                    return null;
+                }
+
+                const total =
+                    dailyData[key].metrics[field];
+
+                const readingCount =
+                    dailyData[key].metricCounts[field];
+
+                if (
+                    !Number.isFinite(total) ||
+                    !Number.isFinite(readingCount) ||
+                    readingCount === 0
+                ) {
+                    return null;
+                }
+
                 if (state.timeRange === '24h') {
                     return total;
                 }
 
-                return total / dailyData[key].count;
+                return total / readingCount;
             };
 
             const genArray = labels.map(key =>
                 profileValue(key, 'generationKW')
             );
+
+            const modelledChpGenerationArray =
+                labels.map(key =>
+                    profileValue(
+                        key,
+                        'modelledChpGenerationKW'
+                    )
+                );
 
             const impArray = labels.map(key =>
                 profileValue(key, 'importKW')
@@ -3713,9 +4753,17 @@ function renderDashboardCharts(db, site) {
                 profileValue(key, 'solarGen')
             );
 
-            const chpLthwArray = labels.map(key =>
-                profileValue(key, 'chpLthwKW')
+            const chpLthwUtilisedArray = labels.map(key =>
+                profileValue(key, 'chpLthwUtilisedKW',)
             );
+
+            const modelledChpLthwArray =
+                labels.map(key =>
+                    profileValue(
+                        key,
+                        'modelledChpLthwUtilisedKW'
+                    )
+                );
 
             const chpSteamArray = labels.map(key =>
                 profileValue(key, 'chpSteamKW')
@@ -3754,19 +4802,11 @@ function renderDashboardCharts(db, site) {
             );
 
             const outsideAirTemperatureArray = labels.map(key =>
-                profileValue(key, 'outsideAirTemperature')
+                averageProfileValue(
+                    key,
+                    'outsideAirTemperature'
+                )
             );
-
-            const combiSteamArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.fsCombiSteamKWh : null);
-            const b1SteamArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.boiler1SteamKWh : null);
-            const b2SteamArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.boiler2SteamKWh : null);
-            const b3SteamArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.boiler3SteamKWh : null);
-
-            const chpLthwUtilArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.chpLthwUtilised : null);
-
-            const ashp1Array = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.ashp1Heat : null);
-            const ashp2Array = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.ashp2Heat : null);
-            const wshpArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.wshpHeat : null);
 
             const solarSeriesKeys = [
                 ...new Set(
@@ -3811,27 +4851,235 @@ function renderDashboardCharts(db, site) {
                             return null;
                         }
 
-                        if (state.timeRange === '24h') {
-                            return series.totalKW;
-                        }
-
-                        return (
-                            series.totalKW /
+                        return profileDisplayValue(
+                            series.totalKW,
                             series.count
                         );
                     })
                 };
             });
+            const steamSeriesKeys = [
+                ...new Set(
+                    Object.values(dailyData).flatMap(bucket =>
+                        Object.keys(
+                            bucket.metrics.steamProfile || {}
+                        )
+                    )
+                )
+            ];
 
+            const steamProfile =
+                steamSeriesKeys.map(seriesKey => {
+                    const firstAvailableSeries =
+                        Object.values(dailyData)
+                            .map(bucket =>
+                                bucket.metrics
+                                    .steamProfile?.[seriesKey]
+                            )
+                            .find(Boolean);
+
+                    return {
+                        key: seriesKey,
+
+                        label:
+                            firstAvailableSeries?.label ||
+                            seriesKey,
+
+                        values: labels.map(key => {
+                            if (!hasEnoughData(key)) {
+                                return null;
+                            }
+
+                            const series =
+                                dailyData[key]
+                                    .metrics
+                                    .steamProfile?.[seriesKey];
+
+                            if (
+                                !series ||
+                                !Number.isFinite(
+                                    series.totalKW
+                                ) ||
+                                series.count === 0
+                            ) {
+                                return null;
+                            }
+
+                            return profileDisplayValue(
+                                series.totalKW,
+                                series.count
+                            );
+                        })
+                    };
+                });
+
+                const heatPumpSeriesKeys = [
+                ...new Set(
+                    Object.values(dailyData).flatMap(bucket =>
+                        Object.keys(
+                            bucket.metrics.heatPumpProfile || {}
+                        )
+                    )
+                )
+            ];
+
+            const heatPumpProfile =
+                heatPumpSeriesKeys.map(seriesKey => {
+                    const firstAvailableSeries =
+                        Object.values(dailyData)
+                            .map(bucket =>
+                                bucket.metrics
+                                    .heatPumpProfile?.[seriesKey]
+                            )
+                            .find(Boolean);
+
+                    return {
+                        key: seriesKey,
+
+                        label:
+                            firstAvailableSeries?.label ||
+                            seriesKey,
+
+                        heatValues: labels.map(key => {
+                            if (!hasEnoughData(key)) {
+                                return null;
+                            }
+
+                            const series =
+                                dailyData[key]
+                                    .metrics
+                                    .heatPumpProfile?.[seriesKey];
+
+                            if (
+                                !series ||
+                                series.heatCount === 0
+                            ) {
+                                return null;
+                            }
+
+                            return profileDisplayValue(
+                                series.totalHeatKW,
+                                series.heatCount
+                            );
+                        }),
+
+                        copValues: labels.map(key => {
+                            if (!hasEnoughData(key)) {
+                                return null;
+                            }
+
+                            const series =
+                                dailyData[key]
+                                    .metrics
+                                    .heatPumpProfile?.[seriesKey];
+
+                            if (
+                                !series ||
+                                series.copCount === 0
+                            ) {
+                                return null;
+                            }
+
+                            return (
+                                series.totalCOP /
+                                series.copCount
+                            );
+                        })
+                    };
+                });
+
+            const batteryProfile = {
+                chargeValues: labels.map(key => {
+                    if (!hasEnoughData(key)) {
+                        return null;
+                    }
+
+                    const battery =
+                        dailyData[key]
+                            .metrics
+                            .batteryProfile;
+
+                    if (
+                        !battery ||
+                        !Number.isFinite(
+                            battery.totalChargeKW
+                        ) ||
+                        !battery.chargeCount
+                    ) {
+                        return null;
+                    }
+
+                    return profileDisplayValue(
+                        battery.totalChargeKW,
+                        battery.chargeCount
+                    );
+                }),
+
+                dischargeValues: labels.map(key => {
+                    if (!hasEnoughData(key)) {
+                        return null;
+                    }
+
+                    const battery =
+                        dailyData[key]
+                            .metrics
+                            .batteryProfile;
+
+                    if (
+                        !battery ||
+                        !Number.isFinite(
+                            battery.totalDischargeKW
+                        ) ||
+                        !battery.dischargeCount
+                    ) {
+                        return null;
+                    }
+
+                    const dischargeValue =
+                        profileDisplayValue(
+                            battery.totalDischargeKW,
+                            battery.dischargeCount
+                        );
+
+                    return dischargeValue === null
+                        ? null
+                        : -dischargeValue;
+                }),
+
+                stateOfChargeValues: labels.map(key => {
+                    if (!hasEnoughData(key)) {
+                        return null;
+                    }
+
+                    const battery =
+                        dailyData[key]
+                            .metrics
+                            .batteryProfile;
+
+                    if (
+                        !battery ||
+                        !Number.isFinite(
+                            battery.latestStateOfCharge
+                        )
+                    ) {
+                        return null;
+                    }
+
+                    return battery.latestStateOfCharge;
+                })
+            };
+        
             // Re-map labels from YYYY-MM-DD to DD/MM
             labels = labels.map(formatBucketLabel);
 
             cd = {
-                electricalProfile: {generationKW: genArray, importKW: impArray, exportKW: expArray, solarGen: solarArray},
+                electricalProfile: {generationKW: genArray, modelledChpGenerationKW: modelledChpGenerationArray, importKW: impArray, exportKW: expArray, solarGen: solarArray},
                 solarProfile,
                 thermalProfile: {
                     // Shared thermal series
-                    chpLthwKW: chpLthwArray,
+                    chpLthwUtilisedKW: chpLthwUtilisedArray,
+                    modelledChpLthwKW: modelledChpLthwArray,
+
                     chpSteamKW: chpSteamArray,
                     boilerSteamKW: boilerSteamArray,
 
@@ -3848,15 +5096,57 @@ function renderDashboardCharts(db, site) {
                     wshpHeatKW: wshpHeatArrayKW,
                     outsideAirTemperature: outsideAirTemperatureArray
                 },
-                steam: { chpSteamKWh: chpSteamArray, fsCombiSteamKWh: combiSteamArray, boiler1SteamKWh: b1SteamArray, boiler2SteamKWh: b2SteamArray, boiler3SteamKWh: b3SteamArray },
-                lthw: { chpLthwUtilised: chpLthwUtilArray, chpLthwGenerated: chpLthwArray },
-                heatPumps: { ashp1Heat: ashp1Array, ashp2Heat: ashp2Array, wshpHeat: wshpArray }
+                steamProfile,
+                heatPumpProfile,
+                batteryProfile
             };
         }
     }
 
     const chartDefaults =
         getDashboardChartDefaults();
+
+        const profileUnit =
+            state.timeRange !== '24h' &&
+            state.profileAggregation === 'total'
+                ? 'kWh'
+                : 'kW';
+
+        const profileValueType =
+            profileUnit === 'kWh'
+                ? 'Energy'
+                : 'Power';
+
+        const outsideAirLabel =
+            state.timeRange !== '24h' &&
+            state.profileAggregation === 'total'
+                ? 'Average Outside Air Temperature'
+                : 'Outside Air Temperature';
+
+        const thermalColours = {
+            chpLthw: '#5f31cc',
+            chpLthwToDAC: '#fc133a',
+
+            chpSteam: '#8d4ea7',
+            combiSteam: '#34d399',
+
+            boiler1Steam: '#ff951b',
+            boiler2Steam: '#fdcd51',
+            boiler3Steam: '#ee8f9f',
+            firedBoilerSteam: '#df8593',
+
+            ashp: '#2926ce',
+            ashp1: '#2f5ad1',
+            ashp2: '#7b7deb',
+            wshp: '#0ea5e9'
+        };
+
+        const electricalColours = {
+            chpGeneration: '#818cf8',
+            importedElectricity: '#fbbf24',
+            exportedElectricity: '#fb7185',
+            solarGeneration: '#34d399'
+        };
 
     // Chart 1: Electrical Profile
     const elecCtx = document.getElementById('dbElecProfileChart');
@@ -3865,29 +5155,31 @@ function renderDashboardCharts(db, site) {
         {
             label: 'CHP Generated Electricity',
             data: cd.electricalProfile.generationKW,
-            backgroundColor: 'rgba(129, 140, 248, 0.75)'
+            backgroundColor: electricalColours.chpGeneration
         },
         {
             label: 'Imported Electricity',
             data: cd.electricalProfile.importKW,
-            backgroundColor: 'rgba(251, 191, 36, 0.75)'
+            backgroundColor: electricalColours.importedElectricity
         },
         {
             label: 'Exported Electricity',
             data: cd.electricalProfile.exportKW,
-            backgroundColor: 'rgba(251, 113, 133, 0.75)'
+            backgroundColor: electricalColours.exportedElectricity
         }
     ];
         if (
-            cd.electricalProfile.solarGen &&
+            Array.isArray(
+                cd.electricalProfile.solarGen
+            ) &&
             cd.electricalProfile.solarGen.some(value =>
-                value !== null && value !== 0
+                Number.isFinite(value)
             )
         ) {
             elecDatasets.push({
                 label: 'Solar Generation',
                 data: cd.electricalProfile.solarGen,
-                backgroundColor: 'rgba(52, 211, 153, 0.75)'
+                backgroundColor: electricalColours.solarGeneration
             });
         }
         const electricalAxisMin =
@@ -3915,33 +5207,708 @@ function renderDashboardCharts(db, site) {
                         min: electricalAxisMin,
                         title: {
                             display: true,
-                            text: 'Electrical Power (kW)',
+                            text:
+                                `Electrical ${profileValueType} (${profileUnit})`,
                             color: '#64748b'
                         }
                     }
                 }
             }
         });
-        registerChart('dbElecProfileChart', dbElecProfileChart, 'Electrical Profile (kW)');
+        registerChart(
+            'dbElecProfileChart',
+            dbElecProfileChart,
+            `Electrical ${profileValueType} (${profileUnit})`
+        );
     }
 
-    // Chart 2: Thermal Profile
+    // Chart 2: CHP Generated Electricity
+    const chpGenerationCtx =
+        document.getElementById(
+            'dbChpGenerationChart'
+        );
+
+    if (
+        chpGenerationCtx &&
+        cd?.electricalProfile
+    ) {
+        const actualGeneration =
+            cd.electricalProfile
+                .generationKW;
+
+        const hasActualGeneration =
+            Array.isArray(actualGeneration) &&
+            actualGeneration.some(value =>
+                Number.isFinite(value)
+            );
+
+        if (hasActualGeneration) {
+            const generationDatasets = [
+                {
+                    label:
+                        'Actual CHP Generated Electricity',
+
+                    data:
+                        actualGeneration,
+
+                    type: 'bar',
+
+                    backgroundColor:
+                        electricalColours.chpGeneration,
+
+                    borderWidth: 0,
+                    order: 1
+                }
+            ];
+
+            const modelledGeneration =
+                cd.electricalProfile
+                    .modelledChpGenerationKW;
+
+            const hasModelledGeneration =
+                Array.isArray(
+                    modelledGeneration
+                ) &&
+                modelledGeneration.some(value =>
+                    Number.isFinite(value)
+                );
+
+            if (hasModelledGeneration) {
+                generationDatasets.push({
+                    label:
+                        'Modelled CHP Generated Electricity',
+
+                    data:
+                        modelledGeneration,
+
+                    type: 'line',
+
+                    borderColor:
+                        '#f8fafc',
+
+                    backgroundColor:
+                        'transparent',
+
+                    borderWidth: 2,
+                    borderDash: [5, 4],
+
+                    pointRadius:
+                        state.timeRange === '24h'
+                            ? 2
+                            : 0,
+
+                    tension: 0.3,
+                    fill: false,
+                    spanGaps: false,
+                    order: 0
+                });
+            }
+
+            dbChpGenerationChart =
+                new Chart(
+                    chpGenerationCtx,
+                    {
+                        type: 'bar',
+
+                        data: {
+                            labels,
+                            datasets:
+                                generationDatasets
+                        },
+
+                        options: {
+                            ...chartDefaults,
+
+                            scales: {
+                                ...chartDefaults.scales,
+
+                                x: {
+                                    ...chartDefaults
+                                        .scales.x,
+
+                                    stacked: false
+                                },
+
+                                y: {
+                                    ...chartDefaults
+                                        .scales.y,
+
+                                    beginAtZero: true,
+
+                                    title: {
+                                        display: true,
+
+                                        text:
+                                            `CHP Generated Electricity ` +
+                                            `${profileValueType} ` +
+                                            `(${profileUnit})`,
+
+                                        color: '#64748b'
+                                    }
+                                }
+                            }
+                        }
+                    }
+                );
+
+            registerChart(
+                'dbChpGenerationChart',
+                dbChpGenerationChart,
+                `CHP Generated Electricity ` +
+                    `(${profileUnit})`
+            );
+        } else {
+            renderNoDataCharts(
+                ['dbChpGenerationChart'],
+                site
+            );
+        }
+    }
+
+    // Chart 3: CHP Run Time
+    const chpRunTimeCtx =
+        document.getElementById(
+            'dbChpRunTimeChart'
+        );
+
+    if (chpRunTimeCtx && site) {
+        const periodRows =
+            getFilteredRows(site.hourly || []);
+
+        const rowsByDate = {};
+
+        periodRows.forEach(row => {
+            if (!rowsByDate[row.date]) {
+                rowsByDate[row.date] = [];
+            }
+
+            rowsByDate[row.date].push(row);
+        });
+
+        const validDates =
+            Object.keys(rowsByDate)
+                .filter(date =>
+                    state.timeRange === '24h' ||
+                    hasEnoughDailyReadings(
+                        rowsByDate[date]
+                    )
+                );
+
+        const validRows =
+            validDates.flatMap(date =>
+                rowsByDate[date]
+            );
+
+        const runHourValues =
+            validRows
+                .map(row =>
+                    row.operationalMetrics
+                        ?.chpRunHours
+                )
+                .filter(value =>
+                    Number.isFinite(value)
+                );
+
+        if (runHourValues.length > 0) {
+            const runningHours =
+                runHourValues.reduce(
+                    (total, value) =>
+                        total + value,
+                    0
+                );
+
+            const coveredHours =
+                state.timeRange === '24h'
+                    ? validRows.length / 2
+                    : validDates.length * 24;
+
+            const notRunningHours =
+                Math.max(
+                    0,
+                    coveredHours - runningHours
+                );
+
+            const totalHours =
+                runningHours +
+                notRunningHours;
+
+            const runningPercentage =
+                totalHours > 0
+                    ? runningHours /
+                    totalHours *
+                    100
+                    : 0;
+
+            const notRunningPercentage =
+                totalHours > 0
+                    ? notRunningHours /
+                    totalHours *
+                    100
+                    : 0;
+
+            const runTimeColours = {
+                running: '#37a79d',
+                notRunning: '#d37013'
+            };
+
+            dbChpRunTimeChart =
+                new Chart(chpRunTimeCtx, {
+                    type: 'doughnut',
+
+                    data: {
+                        labels: [
+                            'Running',
+                            'Not Running'
+                        ],
+
+                        datasets: [{
+                            data: [
+                                runningHours,
+                                notRunningHours
+                            ],
+
+                            backgroundColor: [
+                                runTimeColours.running,
+                                runTimeColours.notRunning
+                            ],
+
+                            borderColor:
+                                'rgba(15, 23, 42, 0.9)',
+
+                            borderWidth: 2
+                        }]
+                    },
+
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: '65%',
+
+                        plugins: {
+                            legend: {
+                                display: false
+                            },
+
+                            tooltip: {
+                                callbacks: {
+                                    label(context) {
+                                        const percentage =
+                                            totalHours > 0
+                                                ? (
+                                                    context.raw /
+                                                    totalHours *
+                                                    100
+                                                ).toFixed(1)
+                                                : '0.0';
+
+                                        return (
+                                            `${context.label}: ` +
+                                            `${context.raw.toLocaleString(
+                                                'en-GB',
+                                                {
+                                                    maximumFractionDigits: 1
+                                                }
+                                            )} hours ` +
+                                            `(${percentage}%)`
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+
+            const detailsContainer =
+                document.getElementById(
+                    'dbChpRunTimeDetails'
+                );
+
+            if (detailsContainer) {
+                const formatHours = value =>
+                    value.toLocaleString(
+                        'en-GB',
+                        {
+                            maximumFractionDigits: 1
+                        }
+                    );
+
+                detailsContainer.innerHTML = `
+                    <div style="
+                        display: grid;
+                        grid-template-columns:
+                            10px minmax(0, 1fr) auto;
+                        gap: 0.5rem;
+                        align-items: center;
+                    ">
+                        <span style="
+                            width: 10px;
+                            height: 10px;
+                            border-radius: 3px;
+                            background:
+                                ${runTimeColours.running};
+                        "></span>
+
+                        <span style="
+                            color: #cbd5e1;
+                            font-size: 0.82rem;
+                        ">
+                            Running
+                        </span>
+
+                        <strong style="
+                            color: #f8fafc;
+                            font-size: 0.88rem;
+                            white-space: nowrap;
+                        ">
+                            ${formatHours(
+                                runningHours
+                            )} hrs
+                            (${runningPercentage.toFixed(1)}%)
+                        </strong>
+                    </div>
+
+                    <div style="
+                        display: grid;
+                        grid-template-columns:
+                            10px minmax(0, 1fr) auto;
+                        gap: 0.5rem;
+                        align-items: center;
+                    ">
+                        <span style="
+                            width: 10px;
+                            height: 10px;
+                            border-radius: 3px;
+                            background:
+                                ${runTimeColours.notRunning};
+                        "></span>
+
+                        <span style="
+                            color: #cbd5e1;
+                            font-size: 0.82rem;
+                        ">
+                            Not Running
+                        </span>
+
+                        <strong style="
+                            color: #f8fafc;
+                            font-size: 0.88rem;
+                            white-space: nowrap;
+                        ">
+                            ${formatHours(
+                                notRunningHours
+                            )} hrs
+                            (${notRunningPercentage.toFixed(1)}%)
+                        </strong>
+                    </div>
+
+                    <div style="
+                        margin-top: 0.35rem;
+                        padding-top: 0.65rem;
+                        border-top:
+                            1px solid
+                            rgba(255,255,255,0.08);
+                        display: flex;
+                        justify-content: space-between;
+                        gap: 0.75rem;
+                    ">
+                        <span style="
+                            color: #94a3b8;
+                            font-size: 0.82rem;
+                        ">
+                            Covered Period
+                        </span>
+
+                        <strong style="
+                            color: #f8fafc;
+                            font-size: 0.88rem;
+                            white-space: nowrap;
+                        ">
+                            ${formatHours(
+                                totalHours
+                            )} hrs
+                        </strong>
+                    </div>
+                `;
+            }
+
+            registerChart(
+                'dbChpRunTimeChart',
+                dbChpRunTimeChart,
+                'CHP Run Time'
+            );
+        } else {
+            renderNoDataCharts(
+                ['dbChpRunTimeChart'],
+                site
+            );
+        }
+    }
+
+    // Chart 4: Solar Profile
+    const solarCtx =
+        document.getElementById(
+            'dbSolarProfileChart'
+        );
+
+    if (
+        solarCtx &&
+        Array.isArray(cd?.solarProfile) &&
+        cd.solarProfile.length > 0
+    ) {
+        const solarColours = [
+            'rgba(255, 150, 13, 0.8)',
+            'rgba(105, 166, 20, 0.8)',
+            'rgba(98, 232, 212, 0.8)',
+            'rgba(142, 109, 244, 0.8)',
+            'rgba(251, 113, 133, 0.80)',
+            'rgba(68, 34, 238, 0.8)'
+        ];
+
+        const solarDatasets =
+            cd.solarProfile
+                .filter(series =>
+                    Array.isArray(series.values) &&
+                    series.values.some(value =>
+                        Number.isFinite(value)
+                    )
+                )
+                .map((series, index) => ({
+                    label: series.label,
+                    data: series.values,
+
+                    backgroundColor:
+                        solarColours[
+                            index %
+                            solarColours.length
+                        ],
+
+                    borderWidth: 0,
+                    stack: 'solar'
+                }));
+
+        if (solarDatasets.length > 0) {
+            dbSolarProfileChart =
+                new Chart(solarCtx, {
+                    type: 'bar',
+
+                    data: {
+                        labels,
+                        datasets: solarDatasets
+                    },
+
+                    options: {
+                        ...chartDefaults,
+
+                        scales: {
+                            ...chartDefaults.scales,
+
+                            x: {
+                                ...chartDefaults.scales.x,
+                                stacked: true
+                            },
+
+                            y: {
+                                ...chartDefaults.scales.y,
+                                stacked: true,
+                                beginAtZero: true,
+
+                                title: {
+                                    display: true,
+                                    text:
+                                        `Solar ${profileValueType} (${profileUnit})`,
+                                    color: '#64748b'
+                                }
+                            }
+                        }
+                    }
+                });
+
+            registerChart(
+                'dbSolarProfileChart',
+                dbSolarProfileChart,
+                `Solar ${profileValueType} (${profileUnit})`
+            );
+        }
+    }
+
+    // Chart 5: BESS Profile
+    const batteryCtx =
+        document.getElementById(
+            'dbBatteryChart'
+        );
+
+    if (
+        batteryCtx &&
+        cd.batteryProfile
+    ) {
+        const batteryDatasets = [];
+
+        const hasChargeValues =
+            cd.batteryProfile
+                .chargeValues
+                .some(value =>
+                    Number.isFinite(value)
+                );
+
+        const hasDischargeValues =
+            cd.batteryProfile
+                .dischargeValues
+                .some(value =>
+                    Number.isFinite(value)
+                );
+
+        const hasStateOfChargeValues =
+            cd.batteryProfile
+                .stateOfChargeValues
+                .some(value =>
+                    Number.isFinite(value)
+                );
+
+        if (hasChargeValues) {
+            batteryDatasets.push({
+                label: 'BESS Charging',
+                data:
+                    cd.batteryProfile
+                        .chargeValues,
+                type: 'bar',
+                stack: 'battery',
+                backgroundColor: '#3f661e',
+                borderWidth: 0,
+                yAxisID: 'y',
+                order: 2,
+            });
+        }
+
+        if (hasDischargeValues) {
+            batteryDatasets.push({
+                label: 'BESS Discharging',
+                data:
+                    cd.batteryProfile
+                        .dischargeValues,
+                type: 'bar',
+                stack: 'battery',
+                backgroundColor: '#8d2d2d',
+                borderWidth: 0,
+                yAxisID: 'y',
+                order: 2,
+            });
+        }
+
+        if (hasStateOfChargeValues) {
+            batteryDatasets.push({
+                label: 'State of Charge',
+                data:
+                    cd.batteryProfile
+                        .stateOfChargeValues,
+                type: 'line',
+                borderColor: '#c09c0d',
+                backgroundColor: 'transparent',
+                pointRadius: 3,
+                pointHoverRadius: 5,
+                tension: 0.3,
+                fill: false,
+                spanGaps: false,
+                yAxisID: 'stateOfChargeAxis',
+                order: 1
+            });
+        }
+        const batteryAxisMin =
+            getPaddedAxisMinimum(
+                cd.batteryProfile
+                    .dischargeValues || []
+            );
+
+        if (batteryDatasets.length > 0) {
+            dbBatteryChart =
+                new Chart(batteryCtx, {
+                    type: 'bar',
+
+                    data: {
+                        labels,
+                        datasets:
+                            batteryDatasets
+                    },
+
+                    options: {
+                        ...chartDefaults,
+
+                        scales: {
+                            ...chartDefaults.scales,
+
+                            x: {
+                                ...chartDefaults.scales.x,
+                                stacked: true
+                            },
+
+                           y: {
+                            ...chartDefaults.scales.y,
+                            stacked: true,
+                            min: batteryAxisMin,
+
+                            title: {
+                                    display: true,
+                                    text:
+                                        `BESS ${profileValueType} (${profileUnit})`,
+                                    color: '#64748b'
+                                }
+                            },
+
+                            stateOfChargeAxis: {
+                                position: 'right',
+                                min: 0,
+                                max: 100,
+
+                                grid: {
+                                    drawOnChartArea:
+                                        false
+                                },
+
+                                ticks: {
+                                    color: '#b7a96b9c'
+                                },
+
+                                title: {
+                                    display: true,
+                                    text:
+                                        'State of Charge (%)',
+                                    color: '#b7a96b9c',
+                                }
+                            }
+                        }
+                    }
+                });
+
+            registerChart(
+                'dbBatteryChart',
+                dbBatteryChart,
+                `BESS ${profileValueType} (${profileUnit})`
+            );
+        } else {
+            renderNoDataCharts(
+                ['dbBatteryChart'],
+                site
+            );
+        }
+    }
+
+    // Chart 6: Thermal Profile
     const thermCtx = document.getElementById('dbThermalProfileChart');
     if (thermCtx) {
         const hasValues = values =>
             Array.isArray(values) &&
             values.some(value =>
-                Number.isFinite(value) &&
-                value !== 0
+                Number.isFinite(value)
             );
 
         const thermalDatasets = [];
 
-        if (hasValues(cd.thermalProfile.chpLthwKW)) {
+        if (hasValues(cd.thermalProfile.chpLthwUtilisedKW)) {
             thermalDatasets.push({
                 label: 'CHP LTHW Utilised',
-                data: cd.thermalProfile.chpLthwKW,
-                backgroundColor: 'rgba(95, 49, 204, 0.81)'
+                data: cd.thermalProfile.chpLthwUtilisedKW,
+                // CHP LTHW Utilised
+                backgroundColor:
+                    thermalColours.chpLthw,
             });
         }
 
@@ -3949,7 +5916,10 @@ function renderDashboardCharts(db, site) {
             thermalDatasets.push({
                 label: 'CHP LTHW to DAC',
                 data: cd.thermalProfile.chpLthwToDACKW,
-                backgroundColor: 'rgba(252, 19, 58, 0.7)'
+                // CHP LTHW to DAC
+                backgroundColor:
+                    thermalColours.chpLthwToDAC,
+
             });
         }
 
@@ -3957,7 +5927,9 @@ function renderDashboardCharts(db, site) {
             thermalDatasets.push({
                 label: 'CHP Steam',
                 data: cd.thermalProfile.chpSteamKW,
-                backgroundColor: 'rgba(141, 78, 167, 0.94)'
+                // CHP Steam
+                backgroundColor:
+                    thermalColours.chpSteam,
             });
         }
 
@@ -3965,7 +5937,41 @@ function renderDashboardCharts(db, site) {
             thermalDatasets.push({
                 label: 'Combi-Fired Steam',
                 data: cd.thermalProfile.combiSteamKW,
-                backgroundColor: 'rgba(52, 211, 153, 0.7)'
+                // Combi-Fired Steam
+                backgroundColor:
+                    thermalColours.combiSteam,
+            });
+        }
+
+        if (
+            hasValues(
+                cd.thermalProfile.ashpHeatKW
+            )
+        ) {
+            thermalDatasets.push({
+                label: 'ASHP Heat',
+                data:
+                    cd.thermalProfile
+                        .ashpHeatKW,
+                // ASHP Heat
+                backgroundColor:
+                    thermalColours.ashp,
+            });
+        }
+
+        if (
+            hasValues(
+                cd.thermalProfile.wshpHeatKW
+            )
+        ) {
+            thermalDatasets.push({
+                label: 'WSHP Heat',
+                data:
+                    cd.thermalProfile
+                        .wshpHeatKW,
+                // WSHP Heat
+                backgroundColor:
+                    thermalColours.wshp,
             });
         }
 
@@ -3979,7 +5985,9 @@ function renderDashboardCharts(db, site) {
                 thermalDatasets.push({
                     label: 'Boiler 1 Steam',
                     data: cd.thermalProfile.boiler1SteamKW,
-                    backgroundColor: 'rgba(255, 149, 27, 0.97)'
+                    // Boiler 1
+                    backgroundColor:
+                        thermalColours.boiler1Steam,
                 });
             }
 
@@ -3987,7 +5995,9 @@ function renderDashboardCharts(db, site) {
                 thermalDatasets.push({
                     label: 'Boiler 2 Steam',
                     data: cd.thermalProfile.boiler2SteamKW,
-                    backgroundColor: 'rgb(253, 205, 81)'
+                    // Boiler 2
+                    backgroundColor:
+                        thermalColours.boiler2Steam,
                 });
             }
 
@@ -3995,30 +6005,19 @@ function renderDashboardCharts(db, site) {
                 thermalDatasets.push({
                     label: 'Boiler 3 Steam',
                     data: cd.thermalProfile.boiler3SteamKW,
-                    backgroundColor: 'rgb(238, 143, 159)'
+                    // Boiler 3
+                    backgroundColor:
+                        thermalColours.boiler3Steam,
                 });
             }
         } else if (hasValues(cd.thermalProfile.boilerSteamKW)) {
             thermalDatasets.push({
                 label: 'Fired Boiler Steam',
                 data: cd.thermalProfile.boilerSteamKW,
-                backgroundColor: 'rgb(223, 133, 147)'
-            });
-        }
+                // Fired Boiler Steam
+                backgroundColor:
+                    thermalColours.firedBoilerSteam,
 
-        if (hasValues(cd.thermalProfile.ashpHeatKW)) {
-            thermalDatasets.push({
-                label: 'ASHP Heat',
-                data: cd.thermalProfile.ashpHeatKW,
-                backgroundColor: 'rgba(35, 209, 186, 0.7)'
-            });
-        }
-
-        if (hasValues(cd.thermalProfile.wshpHeatKW)) {
-            thermalDatasets.push({
-                label: 'WSHP Heat',
-                data: cd.thermalProfile.wshpHeatKW,
-                backgroundColor: 'rgba(14, 165, 233, 0.7)'
             });
         }
 
@@ -4029,16 +6028,14 @@ function renderDashboardCharts(db, site) {
 
         if (hasOutsideAirTemperature) {
             thermalDatasets.push({
-                label: 'Outside Air Temperature',
-                data: cd.thermalProfile.outsideAirTemperature,
+                label: outsideAirLabel,
+                data:
+                    cd.thermalProfile
+                        .outsideAirTemperature,
                 type: 'line',
                 borderColor: '#c6f79e',
-                backgroundColor: 'transparent',
-                borderWidth: 2,
-                pointRadius:
-                    state.timeRange === '24h'
-                        ? 2
-                        : 0,
+                backgroundColor:
+                    'rgba(198, 247, 158, 0.1)',
                 tension: 0.3,
                 fill: false,
                 yAxisID: 'temperatureAxis',
@@ -4079,7 +6076,7 @@ function renderDashboardCharts(db, site) {
                         min: thermalAxisMin,
                         title: {
                             display: true,
-                            text: 'Thermal Power (kW)',
+                            text: `Thermal ${profileValueType} (${profileUnit})`,
                             color: '#64748b'
                         }
                     },
@@ -4092,12 +6089,12 @@ function renderDashboardCharts(db, site) {
                                     drawOnChartArea: false
                                 },
                                 ticks: {
-                                    color: '#c6f79e'
+                                    color: '#b0bba4bd'
                                 },
                                 title: {
                                     display: true,
                                     text: 'Outside Air Temperature (°C)',
-                                    color: '#c6f79e'
+                                    color: '#b0bba4bd'
                                 }
                             }
                         }
@@ -4109,178 +6106,554 @@ function renderDashboardCharts(db, site) {
         registerChart(
             'dbThermalProfileChart',
             dbThermalProfileChart,
-            'Thermal Profile (kW)'
+            `Thermal ${profileValueType} (${profileUnit})`
         );
     }
 
-    // Chart 3: Steam
+    // Chart 7: Steam
     const steamCtx = document.getElementById('dbSteamChart');
-    if (steamCtx) {
-        const steamDatasets = [];
-        if (cd.steam.boiler1SteamKWh) {
-            steamDatasets.push({ label: 'CHP Steam', data: cd.steam.chpSteamKWh, borderColor: '#a78bfa', backgroundColor: 'rgba(167, 139, 250, 0.1)', fill: true, tension: 0.3 });
-            steamDatasets.push({ label: 'Combi Steam', data: cd.steam.fsCombiSteamKWh, borderColor: '#34d399', backgroundColor: 'rgba(52, 211, 153, 0.1)', fill: true, tension: 0.3 });
-            steamDatasets.push({ label: 'Boiler 1 Steam', data: cd.steam.boiler1SteamKWh, borderColor: '#fb7185', backgroundColor: 'rgba(251, 113, 133, 0.1)', fill: true, tension: 0.3 });
-            steamDatasets.push({ label: 'Boiler 2 Steam', data: cd.steam.boiler2SteamKWh, borderColor: '#fbbf24', backgroundColor: 'rgba(251, 191, 36, 0.1)', fill: true, tension: 0.3 });
-            if (cd.steam.boiler3SteamKWh) {
-                steamDatasets.push({ label: 'Boiler 3 Steam', data: cd.steam.boiler3SteamKWh, borderColor: '#f43f5e', backgroundColor: 'rgba(244, 63, 94, 0.1)', fill: true, tension: 0.3 });
-            }
-        } else {
-            steamDatasets.push({ label: 'Steam Output', data: cd.steam.chpSteamKWh, borderColor: '#a78bfa', backgroundColor: 'rgba(167, 139, 250, 0.1)', fill: true, tension: 0.3 });
-        }
-        dbSteamChart = new Chart(steamCtx, {
-            type: 'line',
-            data: { labels, datasets: steamDatasets },
-            options: chartDefaults
-        });
-        registerChart('dbSteamChart', dbSteamChart, 'Detailed Steam Output (kWh)');
-    }
-
-    // Chart 4: LTHW Generated
-    const lthwCtx = document.getElementById('dbLthwChart');
-    if (lthwCtx) {
-        const lthwDatasets = [];
-        if (cd.heatPumps) {
-            lthwDatasets.push({ label: 'CHP LTHW Utilised', data: cd.lthw.chpLthwUtilised, borderColor: '#818cf8', backgroundColor: 'rgba(129, 140, 248, 0.1)', fill: true, tension: 0.3 });
-            lthwDatasets.push({ label: 'ASHP1 Heat', data: cd.heatPumps.ashp1Heat, borderColor: '#fb7185', tension: 0.3, pointRadius: 0 });
-            lthwDatasets.push({ label: 'ASHP2 Heat', data: cd.heatPumps.ashp2Heat, borderColor: '#34d399', tension: 0.3, pointRadius: 0 });
-            lthwDatasets.push({ label: 'WSHP Heat', data: cd.heatPumps.wshpHeat, borderColor: '#60a5fa', tension: 0.3, pointRadius: 0 });
-        } else {
-            lthwDatasets.push({ label: 'LTHW Generated', data: cd.lthw.chpLthwGenerated, borderColor: '#818cf8', backgroundColor: 'rgba(129, 140, 248, 0.1)', fill: true, tension: 0.3 });
-        }
-        dbLthwChart = new Chart(lthwCtx, {
-            type: 'line',
-            data: { labels, datasets: lthwDatasets },
-            options: chartDefaults
-        });
-        registerChart('dbLthwChart', dbLthwChart, 'LTHW Utilisation & Heat Pumps (kWh)');
-    }
-}
-
-function renderTempAndSteamCharts(db, site) {
-    if (typeof Chart === 'undefined') return;
-    // NO_DATA_EMPTY_STATE_V1: empty period -> message, not the report snapshot
-    if (getFilteredRows(site ? site.hourly : []).length === 0) {
-        renderNoDataCharts(['dbTempChart', 'dbMcrChart'], site);
-        return;
-    }
-    let hh = db.hhProfiles;
-    let labels = hh.times.map(l => (typeof l === 'string' && l.includes(' ')) ? l.split(' ')[1].substring(0, 5) : l);
+        if (steamCtx) {
     
-    if (site && site.hourly && site.hourly.length > 0) {
-        const rows = getFilteredRows(site.hourly);
-        if (rows.length > 0) {
-            const dailyData = {};
-                if (state.timeRange === '24h') {
+            const steamDatasets =
+                (cd.steamProfile || [])
+                    .filter(series =>
+                        Array.isArray(series.values) &&
+                        series.values.some(value =>
+                            Number.isFinite(value)
+                        )
+                    )
+                    .map((series) => ({
+                        label: series.label,
+                        data: series.values,
 
-                // 24h: every half-hour reading gets its own point.
-                rows.forEach(r => {
-                    if (!r.operationalMetrics) return;
+                        backgroundColor:
+                            thermalColours[series.key] ||
+                            '#94a3b8',
 
-                    const key = telemetryBucketKey(r);
+                        borderWidth: 0,
+                        stack: 'steam'
+                    }));
 
-                    dailyData[key] = {
-                        count: 1,
-                        t1: r.operationalMetrics.returnTemp1 || 0,
-                        t2: r.operationalMetrics.returnTemp2 || 0,
-                        t3: r.operationalMetrics.returnTemp3 || 0,
-                        sp: r.operationalMetrics.steamPressure || 0
-                    };
+        dbSteamChart = new Chart(steamCtx, {
+            type: 'bar',
+            data: { labels, datasets: steamDatasets },
+            options: {
+                    ...chartDefaults,
+
+                    scales: {
+                    ...chartDefaults.scales,
+
+                    x: {
+                        ...chartDefaults.scales.x,
+                        stacked: true
+                    },
+
+                    y: {
+                        ...chartDefaults.scales.y,
+                        stacked: true,
+                        beginAtZero: true,
+
+                        title: {
+                            display: true,
+                            text:`Steam ${profileValueType} (${profileUnit})`,
+                            color: '#64748b'
+                        }
+                    }
+                }
+            }
+        });
+        registerChart(
+            'dbSteamChart',
+            dbSteamChart,
+            `Detailed Steam ${profileValueType} (${profileUnit})`
+        );
+    }
+
+    // Chart 8: Heat Pump Profile
+    const heatPumpCtx =
+        document.getElementById(
+            'dbHeatPumpChart'
+        );
+
+    if (
+        heatPumpCtx &&
+        Array.isArray(cd.heatPumpProfile)
+    ) {
+    
+        const heatPumpDatasets =
+            (cd.heatPumpProfile || [])
+                .filter(series =>
+                    Array.isArray(series.heatValues) &&
+                    series.heatValues.some(value =>
+                        Number.isFinite(value)
+                    )
+                )
+                .map((series) => ({
+                    label:
+                        `${series.label} Heat Output`,
+
+                    data:
+                        series.heatValues,
+
+                    type: 'line',
+
+                    borderColor:
+                        thermalColours[series.key] ||
+                        '#94a3b8',
+
+                    backgroundColor:
+                        'transparent',
+
+                    tension: 0.3,
+                    fill: false,
+                    spanGaps: false,
+                    yAxisID: 'y'
+                }));
+
+        if (heatPumpDatasets.length > 0) {
+            dbHeatPumpChart =
+                new Chart(heatPumpCtx, {
+                    type: 'line',
+
+                    data: {
+                        labels,
+                        datasets:
+                            heatPumpDatasets
+                    },
+
+                    options: {
+                        ...chartDefaults,
+
+                        scales: {
+                            ...chartDefaults.scales,
+
+                            x: {
+                                ...chartDefaults.scales.x,
+                                stacked: false
+                            },
+
+                            y: {
+                                ...chartDefaults.scales.y,
+                                beginAtZero: true,
+
+                                title: {
+                                    display: true,
+                                    text: `Heat Pump ${profileValueType} (${profileUnit})`,
+                                    color: '#64748b'
+                                }
+                            }
+                        }
+                    }
                 });
 
-    } else {
+            registerChart(
+                'dbHeatPumpChart',
+                dbHeatPumpChart,
+                `Heat Pump ${profileValueType} (${profileUnit})`
+            );
+        } else {
+            renderNoDataCharts(
+                ['dbHeatPumpChart'],
+                site
+            );
+        }
+    }
 
-        // Longer ranges: group half-hourly readings into days.
-        const rowsByDate = {};
+    // Chart 9: LTHW Utilisation
+    const lthwCtx =
+        document.getElementById(
+            'dbLthwChart'
+        );
 
-        rows.forEach(r => {
-            if (!rowsByDate[r.date]) {
-                rowsByDate[r.date] = [];
+    if (
+        lthwCtx &&
+        cd.thermalProfile
+    ) {
+        const lthwDatasets = [
+            {
+                label: 'Actual LTHW Utilised',
+                data:
+                    cd.thermalProfile
+                        .chpLthwUtilisedKW,
+                type: 'bar',
+                backgroundColor:
+                    thermalColours.chpLthw,
+                borderWidth: 0,
+                order: 1
             }
+        ];
 
-            rowsByDate[r.date].push(r);
-        });
+        const modelledValues =
+            cd.thermalProfile
+                .modelledChpLthwKW;
 
-        Object.entries(rowsByDate).forEach(([date, dayRows]) => {
-            if (!hasEnoughDailyReadings(dayRows)) {
-                return;
-            }
+        const hasModelledValues =
+            Array.isArray(modelledValues) &&
+            modelledValues.some(value =>
+                Number.isFinite(value)
+            );
 
-            dailyData[date] = {
-                count: 0,
-                t1: 0,
-                t2: 0,
-                t3: 0,
-                sp: 0
-            };
+        if (hasModelledValues) {
+            lthwDatasets.push({
+                label: 'Modelled LTHW Utilised',
+                data: modelledValues,
+                type: 'line',
+                borderColor: '#f8fafc',
+                backgroundColor: 'transparent',
+                borderWidth: 2,
+                borderDash: [5, 4],
+                pointRadius:
+                    state.timeRange === '24h'
+                        ? 2
+                        : 0,
+                tension: 0.3,
+                fill: false,
+                order: 0
+            });
+        }
 
-            dayRows.forEach(r => {
-                if (r.operationalMetrics) {
-                    dailyData[date].t1 += r.operationalMetrics.returnTemp1 || 0;
-                    dailyData[date].t2 += r.operationalMetrics.returnTemp2 || 0;
-                    dailyData[date].t3 += r.operationalMetrics.returnTemp3 || 0;
-                    dailyData[date].sp += r.operationalMetrics.steamPressure || 0;
-                    dailyData[date].count++;
+        dbLthwChart =
+            new Chart(lthwCtx, {
+                type: 'bar',
+
+                data: {
+                    labels,
+                    datasets: lthwDatasets
+                },
+
+                options: {
+                    ...chartDefaults,
+
+                    scales: {
+                        ...chartDefaults.scales,
+
+                        x: {
+                            ...chartDefaults.scales.x,
+                            stacked: false
+                        },
+
+                        y: {
+                            ...chartDefaults.scales.y,
+                            beginAtZero: true,
+
+                            title: {
+                                display: true,
+                                text: `LTHW ${profileValueType} (${profileUnit})`,
+                                color: '#64748b'
+                            }
+                        }
+                    }
                 }
             });
-        });
-    }
-            
-            labels = getDateAxis(Object.keys(dailyData));
-            
-            const t1Arr = labels.map(d => dailyData[d] && dailyData[d].count > 0 ? dailyData[d].t1 / dailyData[d].count : null);
-            const t2Arr = labels.map(d => dailyData[d] && dailyData[d].count > 0 ? dailyData[d].t2 / dailyData[d].count : null);
-            const t3Arr = labels.map(d => dailyData[d] && dailyData[d].count > 0 ? dailyData[d].t3 / dailyData[d].count : null);
-            const spArr = labels.map(d => dailyData[d] && dailyData[d].count > 0 ? dailyData[d].sp / dailyData[d].count : null);
-            // currently approximated? 
-            const mcrArr = labels.map(d => dailyData[d] && dailyData[d].count > 0 ? (dailyData[d].sp / dailyData[d].count) * 10 : null); 
 
-            labels = labels.map(formatBucketLabel);
-            
-            hh = {
-                times: labels,
-                temp1: t1Arr, temp2: t2Arr, temp3: t3Arr,
-                mcrPct: mcrArr, steamPressure: spArr
-            };
+        registerChart(
+            'dbLthwChart',
+            dbLthwChart,
+            `LTHW Utilisation (${profileUnit})`
+        );
+    }
+
+    // Chart 10: LTHW Utilised vs Rejected
+    const lthwSplitCtx =
+        document.getElementById(
+            'dbLthwSplitChart'
+        );
+
+    if (lthwSplitCtx && site) {
+        const periodRows =
+    getFilteredRows(site.hourly || []);
+
+const rowsByDate = {};
+
+periodRows.forEach(row => {
+    if (!rowsByDate[row.date]) {
+        rowsByDate[row.date] = [];
+    }
+
+    rowsByDate[row.date].push(row);
+});
+
+const validRows =
+    state.timeRange === '24h'
+        ? periodRows
+            : Object.values(rowsByDate)
+                .filter(rows =>
+                    hasEnoughDailyReadings(rows)
+                )
+                .flat();
+
+    const validDayCount =
+        state.timeRange === '24h'
+            ? 1
+            : Object.values(rowsByDate)
+                .filter(rows =>
+                    hasEnoughDailyReadings(rows)
+                )
+                .length;
+
+    let utilisedKWh = 0;
+    let rejectedKWh = 0;
+
+    let hasUtilisedData = false;
+    let hasRejectedData = false;
+
+    validRows.forEach(row => {
+        const metrics =
+            row.operationalMetrics;
+
+        if (!metrics) {
+            return;
         }
-    }
-    const chartDefaults =
-        getDashboardChartDefaults();
 
-    // Temperature Chart
-    const tempCtx = document.getElementById('dbTempChart');
-    if (tempCtx) {
-        // Temperature series are labelled per-site (Christie uses outside-air /
-        // ASHP flow temps; Cheltenham uses LTHW/DHW returns). Reading
-        // `db.tempLabels.temp1` unguarded threw for any site without them,
-        // which aborted this function part-way and left the PREVIOUS site's
-        // charts on screen - the mismatched-titles symptom.
-        const tempLabels = db.tempLabels || {};
-        const tempDatasets = [
-            { label: tempLabels.temp1 || 'Temperature 1 (°C)', data: hh.temp1, borderColor: '#fb7185', tension: 0.3, pointRadius: state.timeRange === '24h' ? 3 : 0 },
-            { label: tempLabels.temp2 || 'Temperature 2 (°C)', data: hh.temp2, borderColor: '#818cf8', tension: 0.3, pointRadius: state.timeRange === '24h' ? 3 : 0 }
-        ];
-        if (hh.temp3 && tempLabels.temp3) {
-            tempDatasets.push({ label: tempLabels.temp3, data: hh.temp3, borderColor: '#34d399', tension: 0.3, pointRadius: state.timeRange === '24h' ? 3 : 0 });
+        if (
+            Number.isFinite(
+                metrics.chpLthwUtilised
+            )
+        ) {
+            utilisedKWh +=
+                metrics.chpLthwUtilised;
+
+            hasUtilisedData = true;
         }
-        dbTempChart = new Chart(tempCtx, { type: 'line', data: {
-            labels,
-            datasets: tempDatasets
-        }, options: chartDefaults });
-        registerChart('dbTempChart', dbTempChart, 'Return Temperatures (°C)');
+
+        if (
+            Number.isFinite(
+                metrics.chpLthwRejected
+            )
+        ) {
+            rejectedKWh +=
+                metrics.chpLthwRejected;
+
+            hasRejectedData = true;
+        }
+    });
+
+    const showDailyAverage =
+        state.timeRange !== '24h' &&
+        state.profileAggregation === 'average';
+
+    if (
+        showDailyAverage &&
+        validDayCount > 0
+    ) {
+        utilisedKWh /= validDayCount;
+        rejectedKWh /= validDayCount;
     }
 
-    // MCR & Steam Pressure Chart
-    const mcrCtx = document.getElementById('dbMcrChart');
-    if (mcrCtx) {
-        dbMcrChart = new Chart(mcrCtx, { type: 'line', data: {
-            labels,
-            datasets: [
-                { label: '% MCR', data: hh.mcrPct, borderColor: '#34d399', tension: 0.3, pointRadius: state.timeRange === '24h' ? 3 : 0 },
-                { label: 'Steam Pressure', data: hh.steamPressure, borderColor: '#fbbf24', tension: 0.3, pointRadius: state.timeRange === '24h' ? 3 : 0, yAxisID: 'y1' }
-            ]
-        }, options: { ...chartDefaults, scales: { ...chartDefaults.scales, y1: { position: 'right', ticks: { color: '#fbbf24' }, grid: { drawOnChartArea: false } } } } });
-        registerChart('dbMcrChart', dbMcrChart, '% MCR & Steam Pressure');
+    const splitEnergyUnit =
+        showDailyAverage
+            ? 'kWh/day'
+            : 'kWh';
+
+    const generatedLabel =
+        showDailyAverage
+            ? 'Average Daily CHP LTHW Generated'
+            : 'Total CHP LTHW Generated';
+
+        if (
+            hasUtilisedData &&
+            hasRejectedData &&
+            utilisedKWh + rejectedKWh > 0
+        ) {
+            dbLthwSplitChart =
+                new Chart(lthwSplitCtx, {
+                    type: 'doughnut',
+
+                    data: {
+                        labels: [
+                            'CHP LTHW Utilised',
+                            'CHP LTHW Rejected / to DAC'
+                        ],
+
+                        datasets: [{
+                            data: [
+                                utilisedKWh,
+                                rejectedKWh
+                            ],
+
+                            backgroundColor: [
+                                thermalColours.chpLthw,
+                                thermalColours.chpLthwToDAC
+                            ],
+
+                            borderColor:
+                                'rgba(15, 23, 42, 0.9)',
+
+                            borderWidth: 2
+                        }]
+                    },
+
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: '65%',
+
+                        plugins: {
+                            legend: {
+                                display: false
+                            },
+
+                            tooltip: {
+                                callbacks: {
+                                    label(context) {
+                                        const total =
+                                            context.dataset.data
+                                                .reduce(
+                                                    (sum, value) =>
+                                                        sum + value,
+                                                    0
+                                                );
+
+                                        const value =
+                                            context.raw;
+
+                                        const percentage =
+                                            total > 0
+                                                ? (
+                                                    value /
+                                                    total *
+                                                    100
+                                                ).toFixed(1)
+                                                : '0.0';
+
+                                        return (
+                                            `${context.label}: ` +
+                                            `${value.toLocaleString(
+                                                'en-GB',
+                                                {
+                                                    maximumFractionDigits: 1
+                                                }
+                                            )} ${splitEnergyUnit} ` +
+                                            `(${percentage}%)`
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+
+            const generatedKWh =
+                utilisedKWh + rejectedKWh;
+
+            const utilisationPercentage =
+                generatedKWh > 0
+                    ? utilisedKWh / generatedKWh * 100
+                    : 0;
+
+            const rejectedPercentage =
+                generatedKWh > 0
+                    ? rejectedKWh / generatedKWh * 100
+                    : 0;
+
+            const detailsContainer =
+                document.getElementById(
+                    'dbLthwSplitDetails'
+                );
+
+            if (detailsContainer) {
+                const formatEnergy = value =>
+                    value.toLocaleString(
+                        'en-GB',
+                        {
+                            maximumFractionDigits: 1
+                        }
+                    );
+
+                detailsContainer.innerHTML = `
+                    <div style="
+                        display: grid;
+                        grid-template-columns: 12px 1fr auto;
+                        gap: 0.65rem;
+                        align-items: center;
+                    ">
+                        <span style="
+                            width: 12px;
+                            height: 12px;
+                            border-radius: 3px;
+                            background: ${thermalColours.chpLthw};
+                        "></span>
+
+                        <span style="color: #cbd5e1;">
+                            CHP LTHW Utilised
+                        </span>
+
+                        <strong style="color: #f8fafc;">
+                            ${formatEnergy(utilisedKWh)} ${splitEnergyUnit}
+                            (${utilisationPercentage.toFixed(1)}%)
+                        </strong>
+                    </div>
+
+                    <div style="
+                        display: grid;
+                        grid-template-columns: 12px 1fr auto;
+                        gap: 0.65rem;
+                        align-items: center;
+                    ">
+                        <span style="
+                            width: 12px;
+                            height: 12px;
+                            border-radius: 3px;
+                            background: ${thermalColours.chpLthwToDAC};
+                        "></span>
+
+                        <span style="color: #cbd5e1;">
+                            CHP LTHW Rejected / to DAC
+                        </span>
+
+                        <strong style="color: #f8fafc;">
+                            ${formatEnergy(rejectedKWh)} ${splitEnergyUnit}
+                            (${rejectedPercentage.toFixed(1)}%)
+                        </strong>
+                    </div>
+
+                    <div style="
+                        margin-top: 0.4rem;
+                        padding-top: 0.9rem;
+                        border-top: 1px solid rgba(255,255,255,0.08);
+                        display: flex;
+                        justify-content: space-between;
+                        gap: 1rem;
+                    ">
+                        <span style="color: #94a3b8;">
+                            ${generatedLabel}
+                        </span>
+
+                        <strong style="color: #f8fafc;">
+                            ${formatEnergy(generatedKWh)} ${splitEnergyUnit}
+                        </strong>
+                    </div>
+
+                    <div style="
+                        display: flex;
+                        justify-content: space-between;
+                        gap: 1rem;
+                    ">
+                        <span style="color: #94a3b8;">
+                            LTHW Utilisation
+                        </span>
+
+                        <strong style="
+                            color: ${thermalColours.chpLthw};
+                            font-size: 1.1rem;
+                        ">
+                            ${utilisationPercentage.toFixed(1)}%
+                        </strong>
+                    </div>
+                `;
+            }
+
+            registerChart(
+                'dbLthwSplitChart',
+                dbLthwSplitChart,
+                'LTHW Utilised vs Rejected'
+            );
+        } else {
+            renderNoDataCharts(
+                ['dbLthwSplitChart'],
+                site
+            );
+        }
     }
 }
 
@@ -4526,7 +6899,6 @@ function renderChart(filteredData) {
 
     // Stacked = filled bands; Compare = plain lines
     
-
         if (state.timeRange === '24h') {
         const axis = get24HourAxis();
         labels = axis.map(p => p.label);
@@ -5147,6 +7519,20 @@ function toggleHighPriorityFilter() {
 }
 
 // --- Utilities ---
+function setProfileAggregation(mode) {
+    if (
+        mode !== 'total' &&
+        mode !== 'average'
+    ) {
+        return;
+    }
+
+    state.profileAggregation = mode;
+
+    updateDashboard();
+    saveState();
+}
+
 function setTimeRange(range) {
     state.timeRange = range;
 
@@ -6591,7 +8977,7 @@ function renderSelectedKpiComparisonCharts() {
             siteDataset(
                 site,
                 index,
-                'chpLthwKWh',
+                'chpLthwUtilisedKWh',
                 'CHP LTHW'
             )
         );
@@ -8984,7 +11370,6 @@ async function handleFinancialReportImport(event, siteName) {
                 const exportElecIdx = findCol('Export kWh');
                 
                 // Chart 2: Thermal Profile
-                const chpLthwIdx = findCol('CHP LTHW kWh');
                 const chpSteamIdx = findCol('CHP steam kWh');
                 const boilerSteamIdx = findCol('Boiler steam kWh');
 
@@ -9018,7 +11403,7 @@ async function handleFinancialReportImport(event, siteName) {
                             solarGen: getColDataChristie(110)
                         },
                         thermalProfile: {
-                            chpLthwKWh: getColDataChristie(103),
+                            chpLthwUtilisedKWh: getColDataChristie(103),
                             chpSteamKWh: getColDataChristie(104),
                             boilerSteamKWh: getColDataChristie(132).map((v, i) => v + (parseFloat(csvData[i+2]?.[133]) || 0) + (parseFloat(csvData[i+2]?.[134]) || 0) + (parseFloat(csvData[i+2]?.[105]) || 0))
                         },
@@ -9067,7 +11452,7 @@ async function handleFinancialReportImport(event, siteName) {
                             exportKWh: getColData(exportElecIdx >= 0 ? exportElecIdx : 46)
                         },
                     thermalProfile: {
-                        chpLthwKWh: getColData(chpLthwIdx >= 0 ? chpLthwIdx : 51),
+                        chpLthwUtilisedKWh: getColData(chpLthwUtilisedIdx >= 0 ? chpLthwUtilisedIdx : 51),
                         chpSteamKWh: getColData(chpSteamIdx >= 0 ? chpSteamIdx : 50),
                         boilerSteamKWh: getColData(boilerSteamIdx >= 0 ? boilerSteamIdx : 52)
                     },
@@ -9609,7 +11994,7 @@ function saveState() {
             data: dataToSave,
             selectedSite: state.selectedSite,
             explorerConfigs: state.explorerConfigs,
-            timeRange: state.timeRange,
+            profileAggregation: state.profileAggregation,
             liveModel: state.liveModel,
             actualTariffs: state.actualTariffs
         }));
@@ -9624,6 +12009,7 @@ function saveState() {
                 selectedSite: state.selectedSite,
                 explorerConfigs: state.explorerConfigs,
                 timeRange: state.timeRange,
+                profileAggregation: state.profileAggregation,
                 liveModel: state.liveModel,
                 actualTariffs: state.actualTariffs
             }));
@@ -9681,9 +12067,14 @@ function loadState() {
                 });
             }
         }
+        
         state.selectedSite = canonicalSiteName(parsed.selectedSite || DEFAULT_SITE);
         state.explorerConfigs = parsed.explorerConfigs || [];
         state.timeRange = parsed.timeRange || 'year';
+        state.profileAggregation =
+            parsed.profileAggregation === 'average'
+                ? 'average'
+                : 'total';
         state.liveModel = parsed.liveModel || false;
         state.actualTariffs = parsed.actualTariffs || false;
         
@@ -9822,7 +12213,7 @@ function loadState() {
                                 exportKWh: [20,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
                             },
                             thermalProfile: {
-                                chpLthwKWh: [372,368,364,368,356,350,345,340,342,345,348,350,355,360,370,380,390,400,410,415,420,422,425,425,425,422,420,415,410,405,400,395,390,385,380,375,370,365,360,355,350,345,340,335,330,325,320,315],
+                                chpLthwUtilisedKWh: [372,368,364,368,356,350,345,340,342,345,348,350,355,360,370,380,390,400,410,415,420,422,425,425,425,422,420,415,410,405,400,395,390,385,380,375,370,365,360,355,350,345,340,335,330,325,320,315],
                                 chpSteamKWh: [468,470,471,468,466,464,462,460,462,464,466,468,470,475,480,485,490,495,500,505,510,512,515,515,515,512,510,505,500,495,490,485,480,475,470,465,460,455,450,445,440,435,430,425,420,415,410,405],
                                 boilerSteamKWh: [743,876,875,743,880,900,920,940,930,920,910,900,880,860,840,820,800,780,760,740,720,700,680,660,640,620,600,580,560,540,520,500,480,460,440,420,400,380,360,340,320,300,280,260,240,220,200,180]
                             },
@@ -9904,7 +12295,7 @@ function loadState() {
                     chartData: {
                         labels: ["00:30","01:00","01:30","02:00","02:30","03:00","03:30","04:00","04:30","05:00","05:30","06:00","06:30","07:00","07:30","08:00","08:30","09:00","09:30","10:00","10:30","11:00","11:30","12:00","12:30","13:00","13:30","14:00","14:30","15:00","15:30","16:00","16:30","17:00","17:30","18:00","18:30","19:00","19:30","20:00","20:30","21:00","21:30","22:00","22:30","23:00","23:30","00:00"],
                         electricalProfile: { generationKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 600), importKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 100), exportKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 0) },
-                        thermalProfile: { chpLthwKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 200), chpSteamKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 300), boilerSteamKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 400) },
+                        thermalProfile: { chpLthwUtilisedKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 200), chpSteamKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 300), boilerSteamKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 400) },
                         steam: { chpSteamKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 300) },
                         lthw: { chpLthwGenerated: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 150) }
                     }
@@ -10792,37 +13183,7 @@ function renderChristieDashboard(site) {
 
     html += `</div>`;
     
-    // Graph Containers
-    html += `
-        <!-- Graph Containers -->
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 2rem;">
-            <div style="background: rgba(0,0,0,0.15); padding: 1.2rem; border-radius: 0.75rem; border: 1px solid rgba(255,255,255,0.05); height: 350px; cursor: zoom-in;" onclick="openZoomModal('dbElecProfileChart')">
-                <h3 style="font-size: 0.85rem; color: var(--primary); margin-bottom: 1rem; text-transform: uppercase;">Electrical Profile</h3>
-                <div style="height: calc(100% - 2rem);"><canvas id="dbElecProfileChart"></canvas></div>
-            </div>
-            <div style="background: rgba(0,0,0,0.15); padding: 1.2rem; border-radius: 0.75rem; border: 1px solid rgba(255,255,255,0.05); height: 350px; cursor: zoom-in;" onclick="openZoomModal('dbThermalProfileChart')">
-                <h3 style="font-size: 0.85rem; color: var(--primary); margin-bottom: 1rem; text-transform: uppercase;">Thermal Profile</h3>
-                <div style="height: calc(100% - 2rem);"><canvas id="dbThermalProfileChart"></canvas></div>
-            </div>
-            <div style="background: rgba(0,0,0,0.15); padding: 1.2rem; border-radius: 0.75rem; border: 1px solid rgba(255,255,255,0.05); height: 350px; cursor: zoom-in;" onclick="openZoomModal('dbSteamChart')">
-                <h3 style="font-size: 0.85rem; color: var(--primary); margin-bottom: 1rem; text-transform: uppercase;">Detailed Steam Output</h3>
-                <div style="height: calc(100% - 2rem);"><canvas id="dbSteamChart"></canvas></div>
-            </div>
-            <div style="background: rgba(0,0,0,0.15); padding: 1.2rem; border-radius: 0.75rem; border: 1px solid rgba(255,255,255,0.05); height: 350px; cursor: zoom-in;" onclick="openZoomModal('dbLthwChart')">
-                <h3 style="font-size: 0.85rem; color: var(--primary); margin-bottom: 1rem; text-transform: uppercase;">LTHW Utilisation & Heat Pumps</h3>
-                <div style="height: calc(100% - 2rem);"><canvas id="dbLthwChart"></canvas></div>
-            </div>
-        </div>
-    `;
-    
     container.innerHTML = html;
-    try {
-        if (db.chartData) {
-            renderDashboardCharts(db, site);
-        }
-    } catch (err) {
-        console.error(`Failed to render Christie dashboard charts:`, err);
-    }
 }
 
 function renderDashboardComparisonSection() {
