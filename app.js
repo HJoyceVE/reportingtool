@@ -3,9 +3,8 @@
 // --- Data & State Management ---
 // =====================================================================
 // CONSTANTS
-// ---------------------------------------------------------------------
-// Physical and fiscal constants. These used to be scattered as magic
-// numbers throughout the file. Change them HERE and nowhere else.
+// --------------------------------------------------------------------
+// Physical and fiscal constants. Change them here as needed.
 // =====================================================================
 const CONSTANTS = {
     GAS_CV_DEFAULT: 11.1,           // m3 -> kWh (overridden per-site by calorificValues)
@@ -18,28 +17,40 @@ const CONSTANTS = {
     MOCK_DAYS: 120,                 // days of synthetic telemetry to generate
     NIGHT_TARIFF_FACTOR: 0.7,       // night electricity price as fraction of day
     DEFAULT_PRICE_GAS: 0.04,
-    DEFAULT_PRICE_ELEC: 0.18
+    DEFAULT_PRICE_ELEC: 0.18,
+    FY_START_MONTH: 7               // July, Vital Energi's financial year start
 };
+
+// temporary for testing while only have april files
+// DEFINES which months the local filename loader searches for
+const DATA_MONTHS = [
+    { year: 2026, month: 4 }
+];
+
+const TELEMETRY_MODE = 'live';
+// 'live' = current/latest completed half-hour
+// 'daily' = latest available telemetry timestamp
 
 // =====================================================================
 // SITE REGISTRY
 // ---------------------------------------------------------------------
-// The single source of truth for every site. The `source.type` field is
+// The single source for every site. The `source.type` field is
 // the ONLY thing that decides where a site's telemetry comes from:
 //
 //   'csv'       -> real half-hourly data, fetched and parsed from files
 //   'synthetic' -> generated test data (generateHourlyTelemetry)
-//   'none'      -> no telemetry available; UI shows an empty state
 //
 // TO ONBOARD A REAL SITE LATER: change that site's `source` block to
 // type 'csv' with a filename pattern and parser. Nothing else in the
 // codebase needs to change.
 // =====================================================================
+
 const SITES = {
-    "Cheltenham General Hospital": {
+   "Cheltenham General Hospital": {
         region: "Midlands/South West",
         displayAlias: "Cheltenham Y12",              // name used in regional report tables
         aliases: ["Cheltenham General Hosp", "Cheltenham Y12"],
+        contractJobNo: "CE20003",
         protected: true,                             // cannot be removed via the UI
         source: {
             type: "csv",
@@ -59,6 +70,7 @@ const SITES = {
         region: "North West",
         displayAlias: "The Christie Y2",
         aliases: ["The Christie Y2"],
+        contractJobNo: "CE20022",
         source: {
             type: "csv",
             pattern: "ChristieHospital_{yyyy}-{MM}-{dd}.csv",
@@ -78,24 +90,19 @@ const SITES = {
     // figures that used to live in `defaultSiteData`. When a real feed
     // arrives, swap `source` to type 'csv' and delete the `demo` block.
 
-    "Bridlington":               { region: "North East",          source: { type: "synthetic", seed: "Bridlington" },               demo: { monthly: -577,   ytd: -577   } },
-    "Leeds St James":            { region: "North East",          source: { type: "synthetic", seed: "Leeds St James" },            demo: { monthly: 9185,   ytd: -60514 } },
-    "Scarborough":               { region: "North East",          source: { type: "synthetic", seed: "Scarborough" },               demo: { monthly: -26747, ytd: -26747 } },
-    "York":                      { region: "North East",          source: { type: "synthetic", seed: "York" },                      demo: { monthly: -21516, ytd: -22789 } },
-    "Coventry":                  { region: "Midlands/South West", source: { type: "synthetic", seed: "Coventry" },                  demo: { monthly: 8699,   ytd: 177642 } },
-    "Gloucestershire":           { region: "Midlands/South West", source: { type: "synthetic", seed: "Gloucestershire" },           demo: { monthly: -2282,  ytd: -53031 } },
-    "New Cross":                 { region: "Midlands/South West", source: { type: "synthetic", seed: "New Cross" },                 demo: { monthly: 10712,  ytd: -2361  } },
-    "Imperial College London":   { region: "Midlands/South West", source: { type: "synthetic", seed: "Imperial College London" },   demo: { monthly: 0,      ytd: 0      } },
-    "Northampton":               { region: "Midlands/South West", source: { type: "synthetic", seed: "Northampton" },               demo: { monthly: 14257,  ytd: -83529 } },
-    "Oxford":                    { region: "Midlands/South West", source: { type: "synthetic", seed: "Oxford" },                    demo: { monthly: -23745, ytd: 3378   } },
-    "Nottingham":                { region: "Midlands/South West", source: { type: "synthetic", seed: "Nottingham" },                demo: { monthly: 29256,  ytd: 29256  } },
-    "Manchester Energy Network": { region: "North West",          source: { type: "synthetic", seed: "Manchester Energy Network" }, demo: { monthly: 6021,   ytd: 6021   } },
-    "Salford":                   { region: "North West",          source: { type: "synthetic", seed: "Salford" },                   demo: { monthly: -2441,  ytd: -52884 } },
-    "Ninewells":                 { region: "Scotland",            source: { type: "synthetic", seed: "Ninewells" },                 demo: { monthly: -13047, ytd: -13322 } },
-    "Lothian":                   { region: "Scotland",            source: { type: "synthetic", seed: "Lothian" },                   demo: { monthly: -3866,  ytd: -36653 } },
-    "Grampian":                  { region: "Scotland",            source: { type: "synthetic", seed: "Grampian" },                  demo: { monthly: 0,      ytd: 0      } },
-    "Natural History Museum":    { region: "London",              source: { type: "synthetic", seed: "Natural History Museum" },    demo: { monthly: 14196,  ytd: 155540 } },
-    "Northwick Park":            { region: "London",              source: { type: "synthetic", seed: "Northwick Park" },            demo: { monthly: 14896,  ytd: 14896  } }
+    "Bridlington":               { region: "North East",          contractJobNo: "CE20005", source: { type: "synthetic", seed: "Bridlington" },               demo: { monthly: -577,   ytd: -577   } },
+    "Leeds St James":            { region: "North East",          contractJobNo: "CE20015", source: { type: "synthetic", seed: "Leeds St James" },            demo: { monthly: 9185,   ytd: -60514 } },
+    "Scarborough":               { region: "North East",          contractJobNo: "CE20005", source: { type: "synthetic", seed: "Scarborough" },               demo: { monthly: -26747, ytd: -26747 } },
+    "York":                      { region: "North East",          contractJobNo: "CE20002", source: { type: "synthetic", seed: "York" },                      demo: { monthly: -21516, ytd: -22789 } },
+    "Coventry":                  { region: "Midlands/South West", contractJobNo: "CE20016", source: { type: "synthetic", seed: "Coventry" },                  demo: { monthly: 8699,   ytd: 177642 } },
+    "Gloucestershire":           { region: "Midlands/South West", contractJobNo: "CE20011", source: { type: "synthetic", seed: "Gloucestershire" },           demo: { monthly: -2282,  ytd: -53031 } },
+    "New Cross":                 { region: "Midlands/South West", contractJobNo: "CE20023", source: { type: "synthetic", seed: "New Cross" },                 demo: { monthly: 10712,  ytd: -2361  } },
+    "Imperial College London":   { region: "Midlands/South West", contractJobNo: "CE20010", source: { type: "synthetic", seed: "Imperial College London" },   demo: { monthly: 0,      ytd: 0      } },
+    "Ninewells":                 { region: "Scotland",            contractJobNo: "CE20006", source: { type: "synthetic", seed: "Ninewells" },                 demo: { monthly: -13047, ytd: -13322 } },
+    "Lothian":                   { region: "Scotland",            contractJobNo: "CE20014", source: { type: "synthetic", seed: "Lothian" },                   demo: { monthly: -3866,  ytd: -36653 } },
+    "Grampian":                  { region: "Scotland",            contractJobNo: "CE20009", source: { type: "synthetic", seed: "Grampian" },                  demo: { monthly: 0,      ytd: 0      } },
+    "Natural History Museum":    { region: "London",              contractJobNo: "CE20019", source: { type: "synthetic", seed: "Natural History Museum" },    demo: { monthly: 14196,  ytd: 155540 } },
+    "Northwick Park":            { region: "London",              contractJobNo: "CE20020", source: { type: "synthetic", seed: "Northwick Park" },            demo: { monthly: 14896,  ytd: 14896  } }
 };
 
 // =====================================================================
@@ -104,34 +111,40 @@ const SITES = {
 // Use these instead of comparing site names to string literals.
 // =====================================================================
 
-// Look up a site's config. Handles old/alternate names via `aliases`.
-function getSiteConfig(siteName) {
-    if (!siteName) return null;
-    if (SITES[siteName]) return SITES[siteName];
-    for (const key in SITES) {
-        const aliases = SITES[key].aliases;
-        if (aliases && aliases.includes(siteName)) return SITES[key];
-    }
-    return null;
-}
-
-// Resolve any alias to the site's canonical name.
-// e.g. canonicalSiteName("Cheltenham General Hosp") -> "Cheltenham General Hospital"
+// Checks names against aliases and returns actual name
 function canonicalSiteName(siteName) {
     if (!siteName) return siteName;
-    if (SITES[siteName]) return siteName;
-    for (const key in SITES) {
-        const aliases = SITES[key].aliases;
-        if (aliases && aliases.includes(siteName)) return key;
+
+    if (SITES[siteName]) {
+        return siteName;
     }
+
+    for (const canonicalName in SITES) {
+        const aliases = SITES[canonicalName].aliases;
+
+        if (aliases && aliases.includes(siteName)) {
+            return canonicalName;
+        }
+    }
+
     return siteName;
+}
+
+// Gets the info registered for the site
+function getSiteConfig(siteName) {
+    const canonicalName = canonicalSiteName(siteName);
+
+    return SITES[canonicalName] || null;
 }
 
 // True when a site's telemetry comes from real CSV files.
 // This REPLACES all the `name === "The Christie" || name === "Cheltenham..."` checks.
 function isRealDataSite(siteName) {
     const cfg = getSiteConfig(siteName);
-    return !!cfg && cfg.source.type === 'csv';
+    if (!cfg) {
+        return false;
+    }
+    return cfg.source.type === 'csv';
 }
 
 // True when a site's telemetry is generated test data.
@@ -140,7 +153,10 @@ function isSyntheticSite(siteName) {
     return !cfg || cfg.source.type === 'synthetic';
 }
 
-// Which parser to use for this site's CSV columns ('cgh' | 'christie' | null).
+// Which parser to use for this site's CSV columns eg. 'cgh', 'christie'
+// csv types will automatically use correct parser when added above
+// Basically tells how to read the csv as columns will be in different
+// locations for different sites
 function getSiteParser(siteName) {
     const cfg = getSiteConfig(siteName);
     return cfg && cfg.source.type === 'csv' ? cfg.source.parser : null;
@@ -152,17 +168,18 @@ function getSiteRegion(siteName) {
     return cfg ? cfg.region : null;
 }
 
-// The name this site appears under in the regional report tables.
-function getSiteDisplayName(siteName) {
+// The name this site appears under in the regional report tables (aliases)
+// may not need this if we decide to use official name everywhere
+function getRegionalReportName(siteName) {
     const cfg = getSiteConfig(siteName);
     return (cfg && cfg.displayAlias) ? cfg.displayAlias : siteName;
 }
 
-// Default metrics for a site, from the registry.
+// Default metrics for a site, from SITE
 function getSiteDefaultMetrics(siteName) {
     const cfg = getSiteConfig(siteName);
-    if (cfg && cfg.metrics) return { ...cfg.metrics };
-    // Synthetic sites get scaled defaults, stable per site name.
+    if (cfg && cfg.metrics) return { ...cfg.metrics }; // copy metrics, this is what is returned
+    // If no metrics, calls sitescale to randomise things
     const scale = getSiteScale(siteName);
     const priceHash = Math.abs(siteName.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0));
     return {
@@ -183,14 +200,15 @@ function buildCsvFilenames(siteName, year, month, daysInMonth) {
     const cfg = getSiteConfig(siteName);
     if (!cfg || cfg.source.type !== 'csv') return [];
     const files = [];
-    const MM = String(month).padStart(2, '0');
-    for (let day = 1; day <= daysInMonth; day++) {
-        const dd = String(day).padStart(2, '0');
+    const MM = String(month).padStart(2, '0'); // month, add 0 in front if 1 number
+    for (let day = 1; day <= daysInMonth; day++) { // start day at 1, day looop while less than or equal to days in month
+        const dd = String(day).padStart(2, '0'); // string the day
+
         const base = cfg.source.pattern
             .replace('{dd}', dd)
             .replace('{MM}', MM)
-            .replace('{yyyy}', String(year));
-        files.push(base);
+            .replace('{yyyy}', String(year)); // make filename eg cheltenham_csv_{dd}-{MM}-{yyyy}.csv
+        files.push(base); // add to end of array
         if (cfg.source.correctedSuffix) {
             files.push(base.replace(/\.csv$/, cfg.source.correctedSuffix + '.csv'));
         }
@@ -198,42 +216,24 @@ function buildCsvFilenames(siteName, year, month, daysInMonth) {
     return files;
 }
 
-// ---------------------------------------------------------------------
-// Months for which CSV telemetry exists. Add entries as more data lands.
-// Replaces the hardcoded "April 2026, days 1-30" loops.
-// ---------------------------------------------------------------------
-const DATA_MONTHS = [
-    { year: 2026, month: 4 }
-];
-
 // Site shown on first load: the first real-data site in the registry.
+// basically gets first site listed with a csv to load as default
 const DEFAULT_SITE = Object.keys(SITES).find(n => SITES[n].source.type === 'csv')
                      || Object.keys(SITES)[0];
 
 // ---------------------------------------------------------------------
-// `sites` is now DERIVED from the registry rather than hand-maintained.
-// Kept as a mutable array so existing code that pushes/filters it works.
-// ---------------------------------------------------------------------
+
+// Makes an array of the site names.
+// needed to work with most existing code (most areas expect a list)
 let sites = Object.keys(SITES);
 
-// ---------------------------------------------------------------------
-// Back-compat shims for code that still reads the old lookup tables.
-// Both are now generated from SITES, so there is only one place to edit.
-// ---------------------------------------------------------------------
-const siteRegions = (() => {
-    const map = {};
-    for (const name in SITES) {
-        map[name] = SITES[name].region;
-        if (SITES[name].displayAlias) map[SITES[name].displayAlias] = SITES[name].region;
-    }
-    return map;
-})();
-
+// creates function, run it and save as deafultSiteData
+// rearranging demo values from SITES and rearranging into old format expected
 const defaultSiteData = (() => {
     const map = {};
     for (const name in SITES) {
         const cfg = SITES[name];
-        if (!cfg.demo) continue;
+        if (!cfg.demo) continue; // skop if real site
         const key = cfg.displayAlias || name;
         map[key] = { region: cfg.region, monthly: cfg.demo.monthly, ytd: cfg.demo.ytd };
     }
@@ -248,7 +248,7 @@ const cefFallbackData = '{"2026-04": {"Bridlington": {"siteName": "Bridlington",
 // sets Cheltenham as the default site (user can change via dropdown)
 let state = {
     selectedSite: null,   // set from DEFAULT_SITE during init()
-    timeRange: 'month',
+    timeRange: 'year',
     liveModel: false,
     actualTariffs: false,
     data: [],
@@ -312,7 +312,7 @@ const dailyProfile = [
 // dummy data generator - we won't need this when dashboard is using all real data
 function generateHourlyTelemetry(expectedGas, expectedElec, siteName) {
     const hourlyData = [];
-    const now = new Date();
+    const now = getAnchorDate();
 
     // REVIEW: can we make a variable called hlfhrperiod or something?
     // ideally should not have anything hardcoded because of human error
@@ -326,7 +326,7 @@ function generateHourlyTelemetry(expectedGas, expectedElec, siteName) {
     const perfFactor = getSitePerformanceFactor(siteName);
 
     for (let i = 0; i < 120; i++) { // 120 days of data loop
-        const date = new Date();
+        const date = new Date(now);
         date.setDate(now.getDate() - (120 - i));
         const isoDate = date.toISOString().split('T')[0]; // format: 2026-09-24 (example)
         
@@ -372,6 +372,26 @@ function generateHourlyTelemetry(expectedGas, expectedElec, siteName) {
                 expectedGas: expGasVal,
                 expectedElec: expElecVal,
                 heatDemand: actualGas * 8.0, // hardcoded value, replace with const
+                // MOCK ONLY: extra operational values so synthetic sites can show dashboard graphs.
+                // These are demo values, not validated engineering calculations.
+                operationalMetrics: {
+                    generationKWh: actualElec * 1000 * 0.75,
+                    importKWh: actualElec * 1000 * 0.25,
+                    exportKWh: 0,
+                    solarGen: actualElec * 1000 * 0.08,
+                    chpLthwKWh: actualGas * 1000 * 0.35,
+                    chpSteamKWh: actualGas * 1000 * 0.25,
+                    boilerSteamKWh: actualGas * 1000 * 0.20,
+                    fsCombiSteamKWh: actualGas * 1000 * 0.08,
+                    boiler1SteamKWh: actualGas * 1000 * 0.10,
+                    boiler2SteamKWh: actualGas * 1000 * 0.07,
+                    boiler3SteamKWh: actualGas * 1000 * 0.03,
+                    chpLthwGenerated: actualGas * 1000 * 0.35,
+                    chpLthwUtilised: actualGas * 1000 * 0.30,
+                    ashp1Heat: actualElec * 1000 * 0.05,
+                    ashp2Heat: actualElec * 1000 * 0.04,
+                    wshpHeat: actualElec * 1000 * 0.03
+                },
                 rawData: {
                     'Generated Gas (kWh)': actualGas * 1000, // hardcoded value, replace with const
                     'Generated Elec (kWh)': actualElec * 1000, // hardcoded value, replace with const
@@ -500,6 +520,11 @@ function generateMockData() {
             siteData.metrics = getSiteDefaultMetrics(site);
         }
 
+        // okay so currently real site report data is embedded into this generateMOCKData
+        // really this data shouls come from the monthly financial reporting source?
+        // CHristies does try to load christue_dashboard_data.json later on but 
+        // this is all we have for Cheltenham
+        // replace with monthly financial perfomance report loader
         if (site === "The Christie") {
             try {
                 const dataObj = JSON.parse(christieFallbackData); // actually hard coded as JSON data at start of file 
@@ -628,7 +653,16 @@ function generateMockData() {
         }
 
         // generates half hourly data for 120 days now site data established
-        siteData.hourly = generateHourlyTelemetry(siteData.metrics.expectedGas, siteData.metrics.expectedElec, siteData.name);
+        // only does this if site is synthetic, waits for csv loading if real site
+        if (isSyntheticSite(site)) {
+            siteData.hourly = generateHourlyTelemetry(
+                siteData.metrics.expectedGas,
+                siteData.metrics.expectedElec,
+                siteData.name
+            );
+        } else {
+            siteData.hourly = [];
+        }
         data.push(siteData); // push data to end of dataset
     });
     return data; // return after all sites looped
@@ -649,22 +683,18 @@ let cefComparisonChart = null;
 // Unified chart registry for zooming
 const chartRegistry = {};
 
-// Canvas IDs owned by the Excel-dashboard section. These are reused by
-// three different renderers (generic / Christie / comparison), which is why
-// they must be torn down explicitly whenever the section is re-rendered.
+// Canvas IDs owned by the Excel-dashboard section
 const DASHBOARD_CANVAS_IDS = [
     'dbElecProfileChart', 'dbThermalProfileChart', 'dbSteamChart',
     'dbLthwChart', 'dbTempChart', 'dbMcrChart'
 ];
 
 // Destroy every dashboard chart and purge its registry entry.
-//
-// BUG FIX: previously each renderer only destroyed the charts it was about
-// to redraw, and `destroy()` never removed the chartRegistry entry. The
-// Christie layout emits 4 canvases; the generic layout emits 6. So after
-// viewing Christie and switching to Cheltenham, the dbTempChart/dbMcrChart
-// registry entries still held Christie's title AND Christie's data - which
-// is what you saw when the titles didn't match the numbers.
+// BUG FIX: previously each renderer only destroyed the charts it was going
+// to redraw, so`destroy()` never removed all the irrellevant charts
+// Christie layout has 4 canvases; generic layout emits 6. 
+// So after viewing Christie and switching to Cheltenham, 
+// the dbTempChart/dbMcrChart still held Christie's title AND Christie's data
 function destroyDashboardCharts() {
     const instances = {
         dbElecProfileChart: dbElecProfileChart,
@@ -675,6 +705,9 @@ function destroyDashboardCharts() {
         dbMcrChart: dbMcrChart
     };
 
+    // actual loop to find every chart in list and destroy if exists 
+    // and remove from app record and set variable pointing at it to null
+    // main function to get rid of the bug, basically
     DASHBOARD_CANVAS_IDS.forEach(id => {
         const inst = instances[id];
         if (inst) {
@@ -682,9 +715,6 @@ function destroyDashboardCharts() {
         }
         delete chartRegistry[id];
     });
-
-    // Null the module-level handles so later `if (chart) chart.destroy()`
-    // guards don't touch a destroyed instance.
     dbElecProfileChart = null;
     dbThermalProfileChart = null;
     dbSteamChart = null;
@@ -693,12 +723,12 @@ function destroyDashboardCharts() {
     dbMcrChart = null;
 }
 
-function registerChart(canvasId, chartInstance, title, siteName) { // lookup table for charts
+// register a chart and record which site it belongs to
+// used bt zoom function which shows you what site chart belongs to
+function registerChart(canvasId, chartInstance, title, siteName) {
     chartRegistry[canvasId] = {
         instance: chartInstance,
         title: title,
-        // Which site this chart was drawn for. The zoom modal shows it, so a
-        // stale chart is immediately obvious instead of silently misleading.
         siteName: siteName !== undefined ? siteName : state.selectedSite,
         config: chartInstance.config
     };
@@ -717,7 +747,6 @@ function openZoomModal(canvasId) {
     if (typeof Chart === 'undefined') return;
     const entry = chartRegistry[canvasId];
     if (!entry) return;
-
     // Refuse to open a chart that was drawn for a different site than the one
     // currently selected - that entry is stale.
     if (entry.siteName && entry.siteName !== state.selectedSite) {
@@ -733,7 +762,7 @@ function openZoomModal(canvasId) {
     const zoomCanvas = document.getElementById('zoomChart');
     const zoomTitle = document.getElementById('zoomModalTitle');
 
-    // Title always names the site, so it can't silently disagree with the data.
+    // Title always names the site, so it can't silently disagree with the data
     const baseTitle = entry.title || 'Chart Detail';
     zoomTitle.textContent = entry.siteName ? `${baseTitle} — ${entry.siteName}` : baseTitle;
     modal.style.display = 'flex';
@@ -785,21 +814,27 @@ window.changeCefMonth = function(month) {
 
 async function init() {
     loadState();
+    showTestModeBanner();
     setupReportingPeriodButtons();
+    setupContractYearButton();
+    await loadContracts();
 
     // If nothing was restored from storage, fall back to the registry default.
     if (!state.selectedSite) {
         state.selectedSite = DEFAULT_SITE;
     }
     
-    // Load CEF Summary Data
+    // Load CEF Summary Data - should check if this is going to be
+    // info stored in workbooks to be bread in when site is live or
+    // if will always be the json file? seems too hard coded atm especially with 04/2026 
+    // currently loads pre-generated cef_summary_data w/ embedded fallback
     try {
         const cefRes = await fetch('cef_summary_data.json');
         if (cefRes.ok) {
             state.cefData = await cefRes.json();
             const monthKeys = Object.keys(state.cefData);
             monthKeys.sort().reverse();
-            state.selectedCefMonth = monthKeys[0] || '2026-04';
+            state.selectedCefMonth = monthKeys[0] || '2026-04'; // if no month keys do april 2026
             console.log("Loaded state.cefData successfully:", Object.keys(state.cefData).length, "months structured.");
         } else {
             console.error("Failed to fetch cef_summary_data.json, using fallback:", cefRes.statusText);
@@ -837,11 +872,12 @@ async function init() {
     populateSiteSelect();
     updateDashboard();
 
+    // this is for when the selected site gets changed
     // Attach listeners immediately so no user interaction is missed
     document.getElementById('siteSelect').addEventListener('change', async (e) => {
         console.log("siteSelect change triggered. New value:", e.target.value);
-        const selectedSite = e.target.value;
-        state.selectedSite = selectedSite;
+        const selectedSite = e.target.value; // remember site changed to
+        state.selectedSite = selectedSite; // update current global selection
         resetOptimization();
 
         // Render selection immediately. CSV loading may continue independently.
@@ -851,8 +887,8 @@ async function init() {
             console.log("Calling loadSiteCSV for:", selectedSite);
             await loadSiteCSV(selectedSite, { exposeRawData: true });
 
-            // If the user switched again while the request was in flight, this
-            // result belongs in the cache only. It must not repaint the UI.
+            // If the user switched again while the request was pending
+            // don't let old request redraw the screen and use new request
             if (state.selectedSite !== selectedSite) {
                 console.log("CSV load finished for inactive site; skipping render:", selectedSite);
                 return;
@@ -892,9 +928,33 @@ async function init() {
         }
     });
 
-    // Load CSV data for EVERY real-data site, not just the selected one.
-    // Previously only the selected site was loaded, so all other real
-    // sites showed regenerated synthetic data in the comparison view.
+    // TEMPORARY TEST ARCHITECTURE:
+    // Load all current real-data sites so the All Sites comparison has
+    // telemetry available for each site.
+    //
+    // REVIEW:
+    // Loading every site's detailed telemetry into the browser is acceptable
+    // for the current small test dataset, but may not scale as more real sites
+    // added and more months and potentially years of data added
+    //
+    // We need to know how the data is going to be stored in the server
+    // because we really don't want to load all csvs for all sites?
+    // like if we need 24h we can do last 23hr for all sites in all site mode
+    // but for last 30 days etc we want an average or total or daily number
+    //summary values of some kind so we maybe might end up needing a 
+    // pipeline that can get these averages out before loading here?
+    // this is potentially going to change the architecture in this
+    // app file because what is called will be dependent on the user input#
+
+    // BIG ISSUE: right now it will grab all csv in the server and try to make
+    // a big object with all hourly data because it loads everything before
+    // the user time range and site input is registered, reporting period
+    // assigned with data_month at the top is the only thing limiting this
+    // right now and thats bad design because that limiter is not going to 
+    // stay there as this dashboard will need to load years worth of data
+    // in the future and not be fixed on april 2026
+
+    // data needs to be loaded depending on user input!!!!! not all of it!!!
     await loadAllRealSiteCSVs();
 
     // Add explicit listeners to date fields for instant style/refresh
@@ -908,9 +968,49 @@ async function init() {
     saveState();
 }
 
+// Converts either supported CSV timestamp format into one consistent form:
+//
+// Cheltenham: 03/04/2026 00:30
+// Christie:   2026-04-03 00:30:00
+function parseCSVTimestamp(timestamp) {
+    if (!timestamp) return null;
+
+    const value = String(timestamp).trim();
+    const parts = value.split(/\s+/);
+
+    const datePart = parts[0];
+    const timePart = parts[1] || '00:00';
+
+    let year;
+    let month;
+    let day;
+
+    if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
+        // YYYY-MM-DD
+        [year, month, day] = datePart.split('-');
+    } else if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(datePart)) {
+        // DD/MM/YYYY
+        [day, month, year] = datePart.split('/');
+
+        day = day.padStart(2, '0');
+        month = month.padStart(2, '0');
+    } else {
+        return null;
+    }
+
+    return {
+        isoDate: `${year}-${month}-${day}`,
+        year: Number(year),
+        month: Number(month),
+        day: Number(day),
+        time: timePart.substring(0, 5)
+    };
+}
+
 function parseSiteCSVMultiple(csvTexts, siteName = state.selectedSite, options = {}) {
     // Parse and merge multiple CSVs into a single dataset
-    // CSV_RACE_FIX_V1: the parser targets the supplied site, not mutable UI state.
+    // initial step says basically if loading one site but another site
+    // is actually selexted don't show site that is loading
     const exposeRawData = options.exposeRawData !== undefined
         ? options.exposeRawData
         : siteName === state.selectedSite;
@@ -932,119 +1032,6 @@ function parseSiteCSVMultiple(csvTexts, siteName = state.selectedSite, options =
         allRows.push(...dataLines.filter(l => l.trim()));
     });
 
-    // Automatically generate missing days for April 2026 based on other days of the same weekday
-    const presentDays = new Set();
-    allRows.forEach(line => {
-        const cols = line.split(',');
-        if (cols.length === 0) return;
-        const ts = cols[0];
-        if (!ts) return;
-        const datePart = ts.split(' ')[0];
-        const parts = datePart.split('/');
-        if (parts.length === 3 && parts[1] === '04' && parts[2] === '2026') {
-            presentDays.add(parseInt(parts[0], 10));
-        }
-    });
-
-    const generatedRows = [];
-    for (let dd = 1; dd <= 30; dd++) {
-        if (!presentDays.has(dd)) {
-            const targetDay = new Date(2026, 3, dd);
-            const targetDayOfWeek = targetDay.getDay();
-
-            for (let p = 1; p <= 48; p++) {
-                const hour = Math.floor((p - 1) / 2);
-                const minute = (p - 1) % 2 === 0 ? '00' : '30';
-                const timeStr = `${String(hour).padStart(2, '0')}:${minute}`;
-                const timestamp = `${String(dd).padStart(2, '0')}/04/2026 ${timeStr}`;
-
-                // Find matching rows in existing data
-                let matchingRows = [];
-                allRows.forEach(line => {
-                    const cols = line.split(',');
-                    if (cols.length < 15) return;
-                    const ts = cols[0];
-                    const datePart = ts.split(' ')[0];
-                    const parts = datePart.split('/');
-                    if (parts.length === 3 && parts[1] === '04' && parts[2] === '2026') {
-                        const d = new Date(2026, 3, parseInt(parts[0], 10));
-                        const rowDayOfWeek = d.getDay();
-                        const rowPeriod = parseInt(cols[1], 10);
-                        if (rowDayOfWeek === targetDayOfWeek && rowPeriod === p) {
-                            matchingRows.push(cols);
-                        }
-                    }
-                });
-
-                // Fallback: weekday vs weekend
-                if (matchingRows.length === 0) {
-                    const isTargetWeekend = targetDayOfWeek === 0 || targetDayOfWeek === 6;
-                    allRows.forEach(line => {
-                        const cols = line.split(',');
-                        if (cols.length < 15) return;
-                        const ts = cols[0];
-                        const datePart = ts.split(' ')[0];
-                        const parts = datePart.split('/');
-                        if (parts.length === 3 && parts[1] === '04' && parts[2] === '2026') {
-                            const d = new Date(2026, 3, parseInt(parts[0], 10));
-                            const rowDayOfWeek = d.getDay();
-                            const isRowWeekend = rowDayOfWeek === 0 || rowDayOfWeek === 6;
-                            const rowPeriod = parseInt(cols[1], 10);
-                            if (isRowWeekend === isTargetWeekend && rowPeriod === p) {
-                                matchingRows.push(cols);
-                            }
-                        }
-                    });
-                }
-
-                // Ultimate fallback: any row with the same period
-                if (matchingRows.length === 0) {
-                    allRows.forEach(line => {
-                        const cols = line.split(',');
-                        if (cols.length < 15) return;
-                        const rowPeriod = parseInt(cols[1], 10);
-                        if (rowPeriod === p) {
-                            matchingRows.push(cols);
-                        }
-                    });
-                }
-
-                if (matchingRows.length > 0) {
-                    const avgCols = [];
-                    avgCols[0] = timestamp;
-                    avgCols[1] = String(p);
-                    avgCols[2] = timeStr;
-
-                    for (let colIdx = 3; colIdx < matchingRows[0].length; colIdx++) {
-                        let sum = 0;
-                        let count = 0;
-                        matchingRows.forEach(cols => {
-                            const val = parseFloat(cols[colIdx]);
-                            if (!isNaN(val)) {
-                                sum += val;
-                                count++;
-                            }
-                        });
-                        const avg = count > 0 ? (sum / count) : 0;
-                        if (colIdx === 21) {
-                            avgCols[colIdx] = String(Math.round(avg));
-                        } else if (colIdx === 22 || colIdx === 24 || colIdx === 26) {
-                            avgCols[colIdx] = String(Math.round(avg));
-                        } else {
-                            avgCols[colIdx] = avg.toFixed(2);
-                        }
-                    }
-                    generatedRows.push(avgCols.join(','));
-                }
-            }
-        }
-    }
-
-    if (generatedRows.length > 0) {
-        allRows.push(...generatedRows);
-        console.log(`Generated missing data for ${generatedRows.length / 48} days in April 2026.`);
-    }
-
     if (headers.length === 0 && allRows.length > 0) {
         // Provide default technical headers if the file had none
         headers = ['Timestamp', 'Period', 'Time', 'Gas Flow (m3)', 'Elec Gen Day (kWh)', 'Elec Gen Night (kWh)', '...', 'Heat Demand (kWh)'];
@@ -1063,11 +1050,21 @@ function parseSiteCSVMultiple(csvTexts, siteName = state.selectedSite, options =
     const targetSite = state.data.find(s => s.name === siteName);
     
     if (targetSite) {
-        // REAL_CSV_REPLACE_FIX_V2
-        // Registry CSV sites are authoritative. Discard any old synthetic or
-        // stale telemetry before importing the real CSV rows. This prevents a
-        // later synthetic date (for example September) from becoming the anchor
-        // for "Last 30 Days" when the real feed is April.
+        // Discard any old synthetic or stale telemetry before importing 
+        // the real CSV rows, prevents later synthetic date 
+        // (for example September) from becoming the anchor for 
+        // "Last 30 Days" when the real feed is April.
+
+        // I guess replace with maybe (when all real data)
+        // async function loadDataForSelection(siteName, timeRange) { // this line before const targetsite
+        // Clear data from previous selection if it isn't being cached safely
+            // targetSite.hourly = []; //this bit after if targetsite
+            // targetSite.dashboardData = null;
+            // targetSite.financialMetrics = null;
+
+        // await loadTelemetry(siteName, timeRange);
+        // await loadFinancialData(siteName, timeRange);
+
         if (isRealDataSite(siteName)) {
             targetSite.hourly = [];
             targetSite.dataError = null;
@@ -1079,11 +1076,16 @@ function parseSiteCSVMultiple(csvTexts, siteName = state.selectedSite, options =
         targetSite.rawHeaders = headers;
         // Filter out existing hourly records for the dates we are about to import to avoid duplicates
         // Filter dates
-        const importedDates = new Set(allRows.map(line => {
-            const timestamp = line.split(',')[0];
-            const dateParts = timestamp.split(' ')[0].split('/');
-            return `${dateParts[2]}-${dateParts[1]}-${dateParts[0]}`;
-        }));
+        const importedDates = new Set(
+            allRows
+                .map(line => {
+                    const timestamp = line.split(',')[0];
+                    const parsed = parseCSVTimestamp(timestamp);
+
+                    return parsed ? parsed.isoDate : null;
+                })
+                .filter(Boolean)
+        );
         
         targetSite.hourly = targetSite.hourly.filter(h => !importedDates.has(h.date));
 
@@ -1092,15 +1094,24 @@ function parseSiteCSVMultiple(csvTexts, siteName = state.selectedSite, options =
             if (cols.length < 15) return;
 
             const timestamp = cols[0];
-            const dateParts = timestamp.split(' ')[0].split('/');
-            const isoDate = `${dateParts[2]}-${dateParts[1]}-${dateParts[0]}`;
+            const parsedTimestamp = parseCSVTimestamp(timestamp);
+
+            if (!parsedTimestamp) {
+                console.warn(
+                    `Unreadable CSV timestamp for ${siteName}:`,
+                    timestamp
+                );
+                return;
+            }
+
+            const isoDate = parsedTimestamp.isoDate;
 
             let gasM3 = 0;
             let elecGenDay = 0;
             let elecGenNight = 0;
             let heatKWh = 0;
 
-            let christie = null;
+            let operationalMetrics = null;
             if (getSiteParser(siteName) === 'christie') {
                 // Christie specific column mapping
                 const chpGasM3 = parseFloat(cols[3]) || 0;
@@ -1128,7 +1139,7 @@ function parseSiteCSVMultiple(csvTexts, siteName = state.selectedSite, options =
                 const chpLthwGen = parseFloat(cols[74]) || 0;
                 const chpLthwRej = parseFloat(cols[75]) || 0;
 
-                christie = {
+                operationalMetrics = {
                     generationKWh: elecTotal,
                     importKWh: (parseFloat(cols[39]) || 0) + (parseFloat(cols[40]) || 0),
                     exportKWh: (parseFloat(cols[41]) || 0) + (parseFloat(cols[42]) || 0),
@@ -1159,7 +1170,15 @@ function parseSiteCSVMultiple(csvTexts, siteName = state.selectedSite, options =
                 const boilerSteamKg = parseFloat(cols[17]) || 0;
                 const chpLthw = parseFloat(cols[14]) || 0;
                 
-                christie = {
+                // REVIEW:
+                // operationalMetrics is now the common container for site operational data,
+                // but some values/mappings are still hardcoded, approximated or site-specific.
+                // Revisit when the real data sources/schema are agreed.
+                //
+                // Future aim:
+                // CSV/server data -> site-specific parsing -> standard operationalMetrics fields
+                // without hardcoded assumptions in the dashboard.
+                operationalMetrics = {
                     generationKWh: elecTotal,
                     importKWh: importKWh,
                     exportKWh: 0,
@@ -1173,7 +1192,7 @@ function parseSiteCSVMultiple(csvTexts, siteName = state.selectedSite, options =
                     boiler3SteamKWh: 0,
                     chpLthwGenerated: chpLthw,
                     chpLthwUtilised: chpLthw,
-                    ashp1Heat: 0,
+                    ashp1Heat: 0, // not good these hardcoded?
                     ashp2Heat: 0,
                     wshpHeat: 0,
                     returnTemp1: parseFloat(cols[23]) || null,
@@ -1195,7 +1214,7 @@ function parseSiteCSVMultiple(csvTexts, siteName = state.selectedSite, options =
 
             targetSite.hourly.push({
                 date: isoDate,
-                time: timestamp.split(' ')[1],
+                time: parsedTimestamp.time,
                 actualGas: gasKWh / 1000,
                 actualElec: totalElecKWh / 1000,
                 forecastGas: (gasKWh / 1000) * 1.05,
@@ -1203,7 +1222,7 @@ function parseSiteCSVMultiple(csvTexts, siteName = state.selectedSite, options =
                 expectedGas: gasKWh / 1000,
                 expectedElec: totalElecKWh / 1000,
                 heatDemand: heatKWh,
-                christieMetrics: christie,
+                operationalMetrics: operationalMetrics,
                 rawData: rawData
             });
         });
@@ -1221,10 +1240,17 @@ function parseSiteCSV(csvText) {
     parseSiteCSVMultiple([csvText]);
 }
 
+// Dropdown order: alphabetical, ignoring a leading "The " so
+// "The Christie" sorts under C, not T (should work for any future sites with the as well)
+function compareSiteNames(a, b) {
+    const key = name => name.replace(/^the\s+/i, '');
+    return key(a).localeCompare(key(b), 'en-GB', { sensitivity: 'base' });
+}
+
 function populateSiteSelect() {
     const select = document.getElementById('siteSelect');
     select.innerHTML = '<option value="all">Comparison: All Sites</option>';
-    sites.forEach(site => {
+    [...sites].sort(compareSiteNames).forEach(site => {
         const opt = document.createElement('option');
         opt.value = site;
         const siteObj = state.data.find(s => s.name === site);
@@ -1248,13 +1274,6 @@ function populateSiteSelect() {
 //   calyear  - CALENDAR year to date (starts 1 January)
 // Days with no readings are plotted as gaps, never as zero.
 // =====================================================================
-const REPORTING = {
-    FY_START_MONTH: 7,   // July (1 = January). Company financial year start.
-    // null = use today's date. To test against historic files, set a date
-    // string such as '2026-04-30' and every preset behaves as if it were
-    // that day. Leave as null for live use.
-    ANCHOR_DATE: null
-};
 
 const RANGE_LABELS = {
     '24h': 'Last 24 Hours',
@@ -1263,6 +1282,7 @@ const RANGE_LABELS = {
     'calyear': 'Calendar Year to Date'
 };
 
+// +1 needed because javacript months start at 0
 function toISODateLocal(d) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
@@ -1272,31 +1292,69 @@ function parseISODateLocal(s) {
     return new Date(parts[0], parts[1] - 1, parts[2]);
 }
 
-function getAnchorDate() {
-    return REPORTING.ANCHOR_DATE ? parseISODateLocal(REPORTING.ANCHOR_DATE) : new Date();
+// get date from test mode, return if correct format or return null
+function getTestModeDate() {
+    try {
+        const v = new URLSearchParams(window.location.search).get('asof');
+        return (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) ? v : null;
+    } catch (e) {
+        return null;
+    }
 }
 
-// First day of the financial year containing `date`.
+// establishes what dashboard considers 'today'
+// if test mode use test mode day or otherwise use today
+function getAnchorDate() {
+    const asOf = getTestModeDate();
+    return asOf ? parseISODateLocal(asOf) : new Date();
+}
+
+function showTestModeBanner() {
+    const asOf = getTestModeDate();
+    if (!asOf || document.getElementById('testModeBanner')) return;
+    const label = parseISODateLocal(asOf).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    const banner = document.createElement('div');
+    banner.id = 'testModeBanner';
+    banner.textContent = `Test mode: viewing as of ${label}. Remove ?asof= from the URL for live dates.`;
+    banner.style.cssText = 'position:fixed; top:0; left:0; right:0; z-index:9999; background:#fbbf24; ' +
+        'color:#1e293b; font-weight:700; text-align:center; padding:0.35rem; font-size:0.85rem;';
+    document.body.appendChild(banner);
+}
+
+// first day of the financial year containing `date`.
 function getFinancialYearStart(date) {
-    const startMonth = REPORTING.FY_START_MONTH - 1; // JS months are 0-based
+    const startMonth = CONSTANTS.FY_START_MONTH - 1; // JS months are 0-based
     const year = date.getMonth() >= startMonth ? date.getFullYear() : date.getFullYear() - 1;
     return new Date(year, startMonth, 1);
 }
 
-// The active date window as ISO strings: { from, to, custom }.
-// Filled-in custom date inputs override the preset.
+// work out what day dashboard should treat as today and then
+// check which time range is selected, calculate that periods start date
+// but if custom box has values, use instead
+
+// this currently controls which already-loaded telemetry is displayed
+// it does NOT control which CSV files are loaded (it probably should)
 function getActiveDateRange() {
-    const anchor = getAnchorDate();
+    let anchor = getAnchorDate();
     let fromDate;
     switch (state.timeRange) {
         case '24h':
             fromDate = new Date(anchor);
             fromDate.setDate(fromDate.getDate() - 1);
             break;
-        case 'month':
-            fromDate = new Date(anchor);
+        case 'month': {
+            const monthEnd = get30DayEndDate();
+            anchor = new Date(monthEnd);
+            fromDate = new Date(monthEnd);
             fromDate.setDate(fromDate.getDate() - 29);
             break;
+        }
+        case 'contract': {
+            // falls back to the financial year if the site has no contract data.
+            const cy = getSelectedContractYear();
+            fromDate = cy ? new Date(cy.start) : getFinancialYearStart(anchor);
+            break;
+        }
         case 'calyear':
             fromDate = new Date(anchor.getFullYear(), 0, 1);
             break;
@@ -1313,7 +1371,7 @@ function getActiveDateRange() {
 }
 
 // Every date in the active window, so charts get a continuous axis and
-// missing days show as gaps. The 24h preset keeps a data-driven axis.
+// missing days show as gaps, the 24h preset keeps a data-driven axis
 function getDateAxis(fallbackKeys) {
     const r = getActiveDateRange();
     if (state.timeRange === '24h' && !r.custom) {
@@ -1322,7 +1380,7 @@ function getDateAxis(fallbackKeys) {
     const out = [];
     const d = parseISODateLocal(r.from);
     const end = parseISODateLocal(r.to);
-    while (d <= end && out.length < 1000) {
+    while (d <= end && out.length < 1000) { // safety limit, review
         out.push(toISODateLocal(d));
         d.setDate(d.getDate() + 1);
     }
@@ -1331,7 +1389,7 @@ function getDateAxis(fallbackKeys) {
 
 // "Financial Year to Date: 01 Jul 2026 - 29 Sep 2026 - Data on 0 of 91 days"
 function renderCoverageSubtitle(filteredData) {
-    const el = document.getElementById('dateRangeSubtitle');
+    const el = document.getElementById('dateRangeSubtitle'); // location
     if (!el) return;
     const r = getActiveDateRange();
     const fmt = iso => parseISODateLocal(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -1340,27 +1398,104 @@ function renderCoverageSubtitle(filteredData) {
     const datesInRange = new Set();
     let latest = null;
     filteredData.forEach(site => {
-        (site.hourly || []).forEach(h => { if (!latest || h.date > latest) latest = h.date; });
-        getFilteredRows(site.hourly).forEach(h => datesInRange.add(h.date));
+        (site.hourly || []).forEach(h => {
+            if (!latest || h.date > latest) {
+                latest = h.date;
+            }
+        });
+
+        const filteredRows = getFilteredRows(site.hourly || []);
+
+        // 24h coverage is handled separately below.
+        if (state.timeRange === '24h' && !r.custom) {
+            filteredRows.forEach(h => datesInRange.add(h.date));
+            return;
+        }
+
+        const rowsByDate = {};
+
+        filteredRows.forEach(h => {
+            if (!rowsByDate[h.date]) {
+                rowsByDate[h.date] = [];
+            }
+
+            rowsByDate[h.date].push(h);
+        });
+
+        Object.entries(rowsByDate).forEach(([date, rows]) => {
+            if (hasEnoughDailyReadings(rows)) {
+                datesInRange.add(date);
+            }
+        });
     });
 
+    // calclate number of calender days, +1 to include start and end day
     const totalDays = Math.round((parseISODateLocal(r.to) - parseISODateLocal(r.from)) / 86400000) + 1;
     const period = `${label}: ${fmt(r.from)} – ${fmt(r.to)}`;
 
+    // All Sites has different coverage for different sites,
+    // so don't show one misleading portfolio-wide count.
+    if (state.selectedSite === 'all') {
+    el.textContent = `${period} · Data Coverage Varies By Site`;
+    return;
+    }
+
+    // For 24h, count half-hourly readings rather than dates.
+    // For 24h, show the exact rolling timestamp window and count
+// genuine half-hourly readings within it.
+if (state.timeRange === '24h' && !r.custom) {
+    const axis = get24HourAxis();
+    const periodsInRange = new Set();
+
+    filteredData.forEach(site => {
+        getFilteredRows(site.hourly || []).forEach(h => {
+            periodsInRange.add(`${h.date} ${h.time || '00:00'}`);
+        });
+    });
+
+    const formatDateTime = key => {
+        const [date, time] = key.split(' ');
+        return `${fmt(date)} ${time}`;
+    };
+
+    const windowStart = axis.length > 0
+        ? formatDateTime(axis[0].key)
+        : '';
+
+    const windowEnd = axis.length > 0
+        ? formatDateTime(axis[axis.length - 1].key)
+        : '';
+
+    const period24h =
+        `Last 24 Hours: ${windowStart} - ${windowEnd} ·`;
+
+    if (periodsInRange.size === 0) {
+        el.textContent =
+            `${period24h}    No data in this period`
+            + (latest ? ` (latest reading ${fmt(latest)})` : '');
+        return;
+    }
+
+    el.textContent =
+        `${period24h}    Data for ${periodsInRange.size} of `
+        + `${CONSTANTS.PERIODS_PER_DAY} Expected Half-Hour Periods`;
+
+    return;
+}
+
     if (datesInRange.size === 0) {
-        el.textContent = `${period} · No data in this period` + (latest ? ` (latest reading ${fmt(latest)})` : '');
+        el.textContent = `${period} · No Data In This Period` + (latest ? ` (latest reading ${fmt(latest)})` : '');
         return;
     }
     const sorted = [...datesInRange].sort();
     el.textContent = `${period} · Data on ${sorted.length} of ${totalDays} days (${fmt(sorted[0])} – ${fmt(sorted[sorted.length - 1])})`;
 }
 
-// Relabels the existing year button "Financial Year" and adds a
-// "Calendar Year" button beside it. Done here so index.html needn't change.
+// adds financial year and calender year button, uses year button
 function setupReportingPeriodButtons() {
     const fyBtn = document.getElementById('timeBtn-year');
     if (!fyBtn || document.getElementById('timeBtn-calyear')) return;
-    const fyMonth = new Date(2000, REPORTING.FY_START_MONTH - 1, 1).toLocaleString('en-GB', { month: 'long' });
+    const fyMonth = new Date(2000, CONSTANTS.FY_START_MONTH - 1, 1).toLocaleString('en-GB', { month: 'long' });
     fyBtn.textContent = 'Current Financial Year';
     fyBtn.title = `Financial year to date (starts 1 ${fyMonth})`;
     const calBtn = fyBtn.cloneNode(true);
@@ -1372,19 +1507,346 @@ function setupReportingPeriodButtons() {
     calBtn.addEventListener('click', () => setTimeRange('calyear'));
     fyBtn.insertAdjacentElement('afterend', calBtn);
 }
+// =====================================================================
+// Per-site contract years, read from contract_year_info.xlsx 
+// Sites link to contracts by Solutions Job No (due to name mismatches)
+// =====================================================================
+const CONTRACTS_FILE = 'contract_year_info.xlsx';
 
+RANGE_LABELS.contract = 'Contract Year to Date';
+let contractsByJobNo = {};
+
+function parseContractDate(v) {
+    if (v === null || v === undefined || v === '') return null;
+    if (v instanceof Date && !isNaN(v)) return new Date(v.getFullYear(), v.getMonth(), v.getDate());
+    if (typeof v === 'number') {
+        // excel date serial
+        const d = new Date(Math.round((v - 25569) * 86400000));
+        return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+    }
+    const s = String(v).trim();
+    let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); //YYYY-MM-DD
+    if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+    //  contracts file uses UK format: DD/MM/YYYY - final fallback
+    m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (m) return new Date(+m[3], +m[2] - 1, +m[1]);
+    return null;
+}
+
+async function loadContracts() {
+    contractsByJobNo = {};
+    if (typeof XLSX === 'undefined') {
+        console.error('Contract years unavailable: the XLSX library is not loaded.');
+        return;
+    }
+    try {
+        const res = await fetch(CONTRACTS_FILE);
+        if (!res.ok) {
+            console.error(`Contract years unavailable: could not load ${CONTRACTS_FILE} (${res.status}).`);
+            return;
+        }
+        // conveerts workbook into rows and columns, header 1 is array, raw is preseve values and defval for empty cells
+        const wb = XLSX.read(new Uint8Array(await res.arrayBuffer()), { type: 'array' });
+        let rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: null });
+
+        // The reporting sheet lists field names down column A, with one
+        // contract per column - flips so contracts are listed in rows so 
+        // we can do row by row processing
+        const firstCol = rows.map(r => String((r && r[0]) || '').replace(/\s+/g, ' ').trim().toLowerCase());
+        if (firstCol.some(v => /solutions job/.test(v)) && firstCol.some(v => /commencement date/.test(v))) {
+            const width = Math.max(...rows.map(r => (r ? r.length : 0)));
+            rows = Array.from({ length: width }, (_, c) => rows.map(r => (r ? r[c] : null)));
+            console.info(`${CONTRACTS_FILE}: fields run down column A; read one contract per column.`);
+        }
+
+        const headerIdx = rows.findIndex(r => r && r.some(c => /solutions job/i.test(String(c || ''))));
+        if (headerIdx < 0) {
+            console.error(`${CONTRACTS_FILE}: no "Solutions Job No" header row found.`);
+            return;
+        }
+        
+        // Collapse spaces, line breaks and non-breaking spaces so headings like
+        // 'Commencement\nDate' still match.
+        const header = rows[headerIdx].map(c => String(c || '').replace(/\s+/g, ' ').trim().toLowerCase());
+        const col = re => header.findIndex(h => re.test(h)); // find which column matches
+        const cName = col(/^contract/), cJob = col(/solutions job/), // save column position for each field
+              cStart = col(/commencement date/), cEnd = col(/end date/);
+        if (cJob < 0 || cStart < 0) {
+            console.error(`${CONTRACTS_FILE}: needs "Solutions Job No" and "Commencement Date" columns. ` + `Headings found: ${JSON.stringify(header)}`);
+            return;
+        }
+
+        // skip header row and then process every contract row
+        rows.slice(headerIdx + 1).forEach(r => {
+            if (!r || !r[cJob]) return;
+            const jobNo = String(r[cJob]).trim();
+            const contract = {
+                jobNo,
+                name: cName >= 0 ? String(r[cName] || '').trim() : jobNo,
+                start: parseContractDate(r[cStart]),
+                end: cEnd >= 0 ? parseContractDate(r[cEnd]) : null
+            };
+            if (!contract.start) console.warn(`Contract ${contract.name} (${jobNo}): missing or unreadable commencement date.`);
+            if (cEnd >= 0 && !contract.end) console.warn(`Contract ${contract.name} (${jobNo}): missing end date.`);
+            contractsByJobNo[jobNo] = contract; // stored
+        });
+
+        const linked = new Set(
+            Object.values(SITES)
+                .map(site => site.contractJobNo)
+                .filter(Boolean)
+        );
+        Object.values(contractsByJobNo).forEach(c => {
+            if (!linked.has(c.jobNo)) console.info(`Contract ${c.name} (${c.jobNo}) has no dashboard site; ignored.`);
+        });
+        console.log(`Loaded ${Object.keys(contractsByJobNo).length} contracts from ${CONTRACTS_FILE}.`);
+    } catch (err) {
+        console.error(`Contract years unavailable: failed to read ${CONTRACTS_FILE}.`, err);
+    }
+}
+
+// Finds selected site in SITES, gets its contract job number,
+// then uses that to get the matching contract loaded from Excel.
+//
+// Works out which contract year the dashboard date falls in.
+// Returns the contract, that year's start/end dates, contract year
+// number and whether the overall contract has expired.
+function getSelectedContractYear() {
+    const site = state.selectedSite;
+    if (!site || site === 'all') return null;
+    const cfg = getSiteConfig(site);
+    const contract = cfg && cfg.contractJobNo ? contractsByJobNo[cfg.contractJobNo] : null;
+    if (!contract || !contract.start) return null;
+
+    const anchor = getAnchorDate();
+    if (anchor < contract.start) return null;
+
+    const start = new Date(anchor.getFullYear(), contract.start.getMonth(), contract.start.getDate());
+    if (start > anchor) start.setFullYear(start.getFullYear() - 1);
+    const end = new Date(start.getFullYear() + 1, start.getMonth(), start.getDate() - 1);
+
+    return {
+        contract, start, end,
+        number: start.getFullYear() - contract.start.getFullYear() + 1,
+        expired: !!(contract.end && anchor > contract.end)
+    };
+}
+
+
+function setupContractYearButton() {
+    const calBtn = document.getElementById('timeBtn-calyear');
+    if (!calBtn || document.getElementById('timeBtn-contract')) return;
+    const btn = calBtn.cloneNode(true);
+    btn.id = 'timeBtn-contract';
+    btn.textContent = 'Current Contract Year';
+    btn.classList.remove('active');
+    btn.style.display = 'none';
+    btn.addEventListener('click', () => setTimeRange('contract'));
+    calBtn.insertAdjacentElement('afterend', btn);
+}
+
+// Shows the button only when the selected site has a contract year.
+function updateContractButton() {
+    const btn = document.getElementById('timeBtn-contract');
+    const cy = getSelectedContractYear();
+    if (!cy) {
+        if (btn) btn.style.display = 'none';
+        if (state.timeRange === 'contract') state.timeRange = 'year';
+        RANGE_LABELS.contract = 'Contract Year to Date';
+        return;
+    }
+    const fmt = d => d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    RANGE_LABELS.contract = `Contract Year ${cy.number} to Date`;
+    if (!btn) return;
+    btn.style.display = '';
+    btn.textContent = 'Current Contract Year';
+    btn.title = `${cy.contract.name} (${cy.contract.jobNo}): ${fmt(cy.start)} – ${fmt(cy.end)}` +
+        (cy.expired ? ` · contract ended ${fmt(cy.contract.end)}` : '');
+}
+
+// A day needs enough half-hourly readings to be treated as a usable
+// daily total. This prevents a single trailing 00:00 reading from
+// appearing as a full day's value.
+//
+// REVIEW: production data-quality threshold should be agreed later.
+function hasEnoughDailyReadings(rows) {
+    return rows && rows.length >= 12;
+}
+
+function getLatestAvailableTelemetryDate(sitesToCheck) {
+    let latestDate = null;
+
+    sitesToCheck.forEach(site => {
+        (site.hourly || []).forEach(row => {
+            if (!latestDate || row.date > latestDate) {
+                latestDate = row.date;
+            }
+        });
+    });
+
+    return latestDate;
+}
+
+// DAILY / BATCH FEED - LAST 30 DAYS:
+//
+// A daily feed may naturally lag behind the current calendar date.
+// In daily mode, anchor Last 30 Days to the latest telemetry date
+// available for the current view rather than automatically using today.
+//
+// Single-site view:
+// Use that site's latest available telemetry date.
+//
+// All Sites view:
+// Use the NEWEST telemetry date found across any site.
+// Do NOT restrict the portfolio period to the oldest/common date.
+//
+// Example:
+// Christie latest    = 30 Apr
+// Cheltenham latest  = 29 Apr
+// Portfolio end date = 30 Apr
+//
+// Sites without data through the portfolio end date should show gaps.
+// Missing dates must never cause the range to move backwards merely
+// to obtain 30 populated days.
+function get30DayEndDate(filteredData) {
+    // Test mode remains explicitly controlled by ?asof=
+    if (getTestModeDate()) {
+        return getAnchorDate();
+    }
+
+    // Live feed follows today's dashboard date.
+    if (TELEMETRY_MODE === 'live') {
+        return getAnchorDate();
+    }
+
+    // Daily/batch feed follows the newest telemetry available
+    // across whichever sites this view contains.
+    if (TELEMETRY_MODE === 'daily') {
+        const latestDate =
+            getLatestAvailableTelemetryDate(filteredData);
+
+        if (latestDate) {
+            return parseISODateLocal(latestDate);
+        }
+    }
+
+    return getAnchorDate();
+}
+
+// =====================================================================
+// REVIEW: LAST 24 HOURS DATA AVAILABILITY
+// ---------------------------------------------------------------------
+// The end of the "Last 24 Hours" window depends on how telemetry is
+// supplied in production.
+//
+// Option 1 - LIVE FEED:
+// If the future server provides telemetry throughout the day, the window
+// should end at the latest completed half-hour relative to the dashboard
+// time. Missing readings within those 24 hours must remain gaps.
+//
+// Option 2 - DAILY / BATCH FEED:
+// If the server only receives completed daily CSV files, using the current
+// clock time could create a misleading mostly-empty "Last 24 Hours" view.
+// In this case, the window should end at the latest telemetry timestamp
+// currently available from the feed/server.
+//
+// Test mode is separate: ?asof= supplies a date but no exact time, so the
+// selected test date is currently treated as a completed day.
+//
+// IMPORTANT:
+// Whichever production option is used, getFilteredRows(), get24HourAxis()
+// and renderCoverageSubtitle() should all use the SAME resolved end time.
+// =====================================================================
+function get24HourEndTime(hourlyData = []) {
+
+    // TEST MODE:
+    // ?asof= gives us a date rather than a clock time.
+    // Treat that date as complete for testing.
+    if (getTestModeDate()) {
+        const endTime = getAnchorDate();
+        endTime.setHours(23, 30, 0, 0);
+        return endTime;
+    }
+
+    // LIVE FEED:
+    // Use the most recently completed half-hour relative to now.
+    if (TELEMETRY_MODE === 'live') {
+        const endTime = getAnchorDate();
+
+        endTime.setMinutes(
+            endTime.getMinutes() < 30 ? 0 : 30,
+            0,
+            0
+        );
+
+        return endTime;
+    }
+
+    // DAILY FEED:
+    // Use the timestamp of the latest telemetry row actually available.
+    if (TELEMETRY_MODE === 'daily' && hourlyData.length > 0) {
+        const sorted = [...hourlyData].sort((a, b) =>
+            `${a.date} ${a.time || '00:00'}`.localeCompare(
+                `${b.date} ${b.time || '00:00'}`
+            )
+        );
+
+        const latest = sorted[sorted.length - 1];
+
+        const endTime = parseISODateLocal(latest.date);
+        const [hour, minute] = (latest.time || '00:00')
+            .split(':')
+            .map(Number);
+
+        endTime.setHours(hour, minute, 0, 0);
+
+        return endTime;
+    }
+
+    return null;
+}
+// 24h uses a rolling window ending at the dashboard's current
+// "as of" date/time, not at the latest available telemetry reading.
+//
+// Readings retain their genuine timestamp dates. Missing expected
+// half-hours remain missing and are shown as gaps.
 function getFilteredRows(hourlyData) {
     if (!hourlyData || hourlyData.length === 0) return [];
+
     const r = getActiveDateRange();
-    const rows = hourlyData.filter(h => h.date >= r.from && h.date <= r.to);
+
     if (state.timeRange === '24h' && !r.custom) {
-        rows.sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
-        return rows.slice(-48);
+        const endTime = get24HourEndTime();
+
+        const startTime = new Date(endTime);
+        startTime.setHours(startTime.getHours() - 24);
+
+        return hourlyData
+            .filter(h => {
+                const rowTime = parseISODateLocal(h.date);
+
+                const [hour, minute] = (h.time || '00:00')
+                    .split(':')
+                    .map(Number);
+
+                rowTime.setHours(hour, minute, 0, 0);
+
+                return rowTime > startTime && rowTime <= endTime;
+            })
+            .sort((a, b) =>
+                `${a.date} ${a.time || '00:00'}`.localeCompare(
+                    `${b.date} ${b.time || '00:00'}`
+                )
+            );
     }
-    return rows;
+
+    return hourlyData.filter(
+        h => h.date >= r.from && h.date <= r.to
+    );
 }
 
 function updateDashboard() {
+    updateContractButton();
     const isAll = state.selectedSite === 'all';
     
     // Toggle header button visibility and label based on Comparison mode
@@ -1470,6 +1932,7 @@ function updateDashboard() {
         const dbSection = document.getElementById('excelDashboardSection');
         if (dbSection) {
             dbSection.innerHTML = '';
+
             dbSection.style.display = 'none';
         }
     }
@@ -1488,7 +1951,6 @@ function updateDashboard() {
     
     // Dynamically update the date range subtitle to show the actual range of the displayed data
     renderCoverageSubtitle(filteredData);
-    if (filteredData.length === 1) renderFinancialSummary(filteredData[0]);
     
     renderRawDataTable();
 
@@ -2034,7 +2496,20 @@ function renderFinancialSummary(site) {
     `;
 }
 
-// --- Dynamic Financial Dashboard Section (per-site, from Excel import) ---
+// Builds the Financial Performance Dashboard section for one site.
+//
+// - Clears any charts left from the previous site.
+// - Hides the section if the site has no dashboardData.
+// - Sends Christie to its separate Christie-specific dashboard renderer.
+// - Builds KPI cards from dashboardData.
+// - Builds Savings Variance and Energy Balance tables.
+// - Creates the canvas elements/placeholders for the dashboard charts.
+// - After the HTML exists, calls the separate chart-rendering functions.
+//
+// dashboardData currently comes from financial/report data.
+// The actual graph values shown for the selected reporting period are
+// handled later by renderDashboardCharts() and
+// renderTempAndSteamCharts().
 function renderDashboardSection(site) {
     const container = document.getElementById('excelDashboardSection');
     if (!container) return;
@@ -2253,13 +2728,23 @@ function renderDashboardSection(site) {
         console.error(`Failed to render dashboard charts for ${site.name}:`, err);
     }
     try {
-        if (db.hhProfiles && db.hhProfiles.times.length > 0) renderDashboardProfileCharts(db, site);
+        if (db.hhProfiles && db.hhProfiles.times.length > 0) renderTempAndSteamCharts(db, site);
     } catch (err) {
         console.error(`Failed to render profile charts for ${site.name}:`, err);
     }
 }
 
-// NO_DATA_EMPTY_STATE_V1
+// 24h groups telemetry by half-hour; other presets group by day.
+function telemetryBucketKey(r) {
+    return state.timeRange === '24h' ? `${r.date} ${r.time || '00:00'}` : r.date;
+}
+// takes internal bucket keys and turns into readable x-axis labels for charts
+function formatBucketLabel(key) {
+    if (key.includes(' ')) return key.split(' ')[1].substring(0, 5);
+    const p = key.split('-');
+    return `${p[2]}/${p[1]}`;
+}
+
 // When the selected period has no telemetry, show an explicit message in
 // place of each chart. Previously these charts silently fell back to the
 // static 24h snapshot from the financial report, which looked like real
@@ -2288,10 +2773,14 @@ function renderNoDataCharts(canvasIds, site) {
     });
 }
 
+// operationalMetrics was created earlier by the site's parser.
+// The chart code doesn't read CSV columns itself.
+// It sums the already-processed operational measurements into
+// half-hour buckets (24h) or daily buckets (longer ranges).
 function renderDashboardCharts(db, site) {
     if (typeof Chart === 'undefined') return;
     // NO_DATA_EMPTY_STATE_V1: empty period -> message, not the report snapshot
-    if (state.timeRange !== '24h' && getFilteredRows(site ? site.hourly : []).length === 0) {
+    if (getFilteredRows(site ? site.hourly : []).length === 0) {
         renderNoDataCharts(['dbElecProfileChart', 'dbThermalProfileChart', 'dbSteamChart', 'dbLthwChart'], site);
         return;
     }
@@ -2300,14 +2789,14 @@ function renderDashboardCharts(db, site) {
     let labels = cd.labels.map(l => (typeof l === 'string' && l.includes(' ')) ? l.split(' ')[1].substring(0, 5) : l);
 
     // If timeRange is not 24h, build a dynamic cd from site.hourly if available
-    if (state.timeRange !== '24h' && site && site.hourly && site.hourly.length > 0) {
+    if (site && site.hourly && site.hourly.length > 0) {
         const rows = getFilteredRows(site.hourly);
         if (rows.length > 0) {
-            // Aggregate daily
+            // group telemetry by 30 mins for 24h or day for longer periods
             const dailyData = {};
             rows.forEach(r => {
-                if (!dailyData[r.date]) {
-                    dailyData[r.date] = {
+                if (!dailyData[telemetryBucketKey(r)]) {
+                    dailyData[telemetryBucketKey(r)] = {
                         count: 0,
                         metrics: {
                             generationKWh: 0, importKWh: 0, exportKWh: 0, solarGen: 0,
@@ -2317,36 +2806,58 @@ function renderDashboardCharts(db, site) {
                         }
                     };
                 }
-                dailyData[r.date].count++;
-                if (r.christieMetrics) {
-                    for (const key in r.christieMetrics) {
-                        dailyData[r.date].metrics[key] += r.christieMetrics[key];
+                // REVIEW:
+                // operationalMetrics also contains profile fields such as temperatures.
+                // This accumulator should only add metrics initialised for these charts,
+                // otherwise undefined + value can create unused NaN fields.
+                dailyData[telemetryBucketKey(r)].count++;
+                if (r.operationalMetrics) {
+                    for (const key in r.operationalMetrics) {
+                        dailyData[telemetryBucketKey(r)].metrics[key] += r.operationalMetrics[key];
                     }
                 }
             });
 
             labels = getDateAxis(Object.keys(dailyData));
-            const genArray = labels.map(d => dailyData[d] ? dailyData[d].metrics.generationKWh : null);
-            const impArray = labels.map(d => dailyData[d] ? dailyData[d].metrics.importKWh : null);
-            const expArray = labels.map(d => dailyData[d] ? dailyData[d].metrics.exportKWh : null);
-            const solarArray = labels.map(d => dailyData[d] ? dailyData[d].metrics.solarGen : null);
-            const chpLthwArray = labels.map(d => dailyData[d] ? dailyData[d].metrics.chpLthwKWh : null);
-            const chpSteamArray = labels.map(d => dailyData[d] ? dailyData[d].metrics.chpSteamKWh : null);
-            const boilerSteamArray = labels.map(d => dailyData[d] ? dailyData[d].metrics.boilerSteamKWh : null);
-            const combiSteamArray = labels.map(d => dailyData[d] ? dailyData[d].metrics.fsCombiSteamKWh : null);
-            const b1SteamArray = labels.map(d => dailyData[d] ? dailyData[d].metrics.boiler1SteamKWh : null);
-            const b2SteamArray = labels.map(d => dailyData[d] ? dailyData[d].metrics.boiler2SteamKWh : null);
-            const b3SteamArray = labels.map(d => dailyData[d] ? dailyData[d].metrics.boiler3SteamKWh : null);
-            const chpLthwUtilArray = labels.map(d => dailyData[d] ? dailyData[d].metrics.chpLthwUtilised : null);
-            const ashp1Array = labels.map(d => dailyData[d] ? dailyData[d].metrics.ashp1Heat : null);
-            const ashp2Array = labels.map(d => dailyData[d] ? dailyData[d].metrics.ashp2Heat : null);
-            const wshpArray = labels.map(d => dailyData[d] ? dailyData[d].metrics.wshpHeat : null);
+            // Don't treat a tiny number of readings as a valid daily total.
+            // For now, require at least 12 half-hour periods (6 hours).
+            // REVIEW: production data-quality threshold should be agreed later.
+            const hasEnoughData = key => {
+                if (!dailyData[key]) {
+                    return false;
+                }
+
+                // In 24h mode each key is one half-hour period,
+                // so one reading is exactly what we expect.
+                if (state.timeRange === '24h') {
+                    return dailyData[key].count > 0;
+                }
+
+                // Longer ranges use daily totals.
+                return dailyData[key].count >= 12;
+            };
+            const genArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.generationKWh : null);
+            const impArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.importKWh : null);
+            const expArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.exportKWh : null);
+            const solarArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.solarGen : null);
+
+            const chpLthwArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.chpLthwKWh : null);
+            const chpSteamArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.chpSteamKWh : null);
+            const boilerSteamArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.boilerSteamKWh : null);
+
+            const combiSteamArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.fsCombiSteamKWh : null);
+            const b1SteamArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.boiler1SteamKWh : null);
+            const b2SteamArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.boiler2SteamKWh : null);
+            const b3SteamArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.boiler3SteamKWh : null);
+
+            const chpLthwUtilArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.chpLthwUtilised : null);
+
+            const ashp1Array = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.ashp1Heat : null);
+            const ashp2Array = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.ashp2Heat : null);
+            const wshpArray = labels.map(d => hasEnoughData(d) ? dailyData[d].metrics.wshpHeat : null);
 
             // Re-map labels from YYYY-MM-DD to DD/MM
-            labels = labels.map(d => {
-                const p = d.split('-');
-                return `${p[2]}/${p[1]}`;
-            });
+            labels = labels.map(formatBucketLabel);
 
             cd = {
                 electricalProfile: { generationKWh: genArray, importKWh: impArray, exportKWh: expArray, solarGen: solarArray },
@@ -2362,12 +2873,14 @@ function renderDashboardCharts(db, site) {
         responsive: true, maintainAspectRatio: false,
         plugins: { legend: { labels: { color: '#94a3b8', boxWidth: 12, font: { size: 11 } } } },
         scales: {
-            x: { ticks: { color: '#94a3b8', autoSkip: true, maxTicksLimit: 12, font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.03)' } },
+            x: { ticks: { color: '#94a3b8', autoSkip: true, maxTicksLimit: 15, font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.03)' } },
             y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } }
         }
     };
 
     // Chart 1: Electrical Profile
+    // Local defensive cleanup- just in case?
+    // Mostly redundant when full dashboard cleanup already ran (ie destryoyDashboardCharts)
     if (dbElecProfileChart) dbElecProfileChart.destroy();
     const elecCtx = document.getElementById('dbElecProfileChart');
     if (elecCtx) {
@@ -2443,36 +2956,80 @@ function renderDashboardCharts(db, site) {
             data: { labels, datasets: lthwDatasets },
             options: chartDefaults
         });
-        registerChart('dbLthwChart', dbLthwChart, 'LTHW Utilization & Heat Pumps (kWh)');
+        registerChart('dbLthwChart', dbLthwChart, 'LTHW Utilisation & Heat Pumps (kWh)');
     }
 }
 
-function renderDashboardProfileCharts(db, site) {
+function renderTempAndSteamCharts(db, site) {
     if (typeof Chart === 'undefined') return;
     // NO_DATA_EMPTY_STATE_V1: empty period -> message, not the report snapshot
-    if (state.timeRange !== '24h' && getFilteredRows(site ? site.hourly : []).length === 0) {
+    if (getFilteredRows(site ? site.hourly : []).length === 0) {
         renderNoDataCharts(['dbTempChart', 'dbMcrChart'], site);
         return;
     }
     let hh = db.hhProfiles;
     let labels = hh.times.map(l => (typeof l === 'string' && l.includes(' ')) ? l.split(' ')[1].substring(0, 5) : l);
     
-    if (state.timeRange !== '24h' && site && site.hourly && site.hourly.length > 0) {
+    if (site && site.hourly && site.hourly.length > 0) {
         const rows = getFilteredRows(site.hourly);
         if (rows.length > 0) {
             const dailyData = {};
-            rows.forEach(r => {
-                if (!dailyData[r.date]) {
-                    dailyData[r.date] = { count: 0, t1: 0, t2: 0, t3: 0, sp: 0, mcr: 0 };
-                }
-                if (r.christieMetrics) {
-                    dailyData[r.date].t1 += r.christieMetrics.returnTemp1 || 0;
-                    dailyData[r.date].t2 += r.christieMetrics.returnTemp2 || 0;
-                    dailyData[r.date].t3 += r.christieMetrics.returnTemp3 || 0;
-                    dailyData[r.date].sp += r.christieMetrics.steamPressure || 0;
-                    dailyData[r.date].count++;
+                if (state.timeRange === '24h') {
+
+                // 24h: every half-hour reading gets its own point.
+                rows.forEach(r => {
+                    if (!r.operationalMetrics) return;
+
+                    const key = telemetryBucketKey(r);
+
+                    dailyData[key] = {
+                        count: 1,
+                        t1: r.operationalMetrics.returnTemp1 || 0,
+                        t2: r.operationalMetrics.returnTemp2 || 0,
+                        t3: r.operationalMetrics.returnTemp3 || 0,
+                        sp: r.operationalMetrics.steamPressure || 0,
+                        mcr: 0
+                    };
+                });
+
+    } else {
+
+        // Longer ranges: group half-hourly readings into days.
+        const rowsByDate = {};
+
+        rows.forEach(r => {
+            if (!rowsByDate[r.date]) {
+                rowsByDate[r.date] = [];
+            }
+
+            rowsByDate[r.date].push(r);
+        });
+
+        Object.entries(rowsByDate).forEach(([date, dayRows]) => {
+            if (!hasEnoughDailyReadings(dayRows)) {
+                return;
+            }
+
+            dailyData[date] = {
+                count: 0,
+                t1: 0,
+                t2: 0,
+                t3: 0,
+                sp: 0,
+                mcr: 0
+            };
+
+            dayRows.forEach(r => {
+                if (r.operationalMetrics) {
+                    dailyData[date].t1 += r.operationalMetrics.returnTemp1 || 0;
+                    dailyData[date].t2 += r.operationalMetrics.returnTemp2 || 0;
+                    dailyData[date].t3 += r.operationalMetrics.returnTemp3 || 0;
+                    dailyData[date].sp += r.operationalMetrics.steamPressure || 0;
+                    dailyData[date].count++;
                 }
             });
+        });
+    }
             
             labels = getDateAxis(Object.keys(dailyData));
             
@@ -2480,14 +3037,15 @@ function renderDashboardProfileCharts(db, site) {
             const t2Arr = labels.map(d => dailyData[d] && dailyData[d].count > 0 ? dailyData[d].t2 / dailyData[d].count : null);
             const t3Arr = labels.map(d => dailyData[d] && dailyData[d].count > 0 ? dailyData[d].t3 / dailyData[d].count : null);
             const spArr = labels.map(d => dailyData[d] && dailyData[d].count > 0 ? dailyData[d].sp / dailyData[d].count : null);
-            const mcrArr = labels.map(d => dailyData[d] && dailyData[d].count > 0 ? (dailyData[d].sp / dailyData[d].count) * 10 : null); // Approx MCR
+            // currently approximated? 
+            const mcrArr = labels.map(d => dailyData[d] && dailyData[d].count > 0 ? (dailyData[d].sp / dailyData[d].count) * 10 : null); 
 
-            labels = labels.map(d => { const p = d.split('-'); return `${p[2]}/${p[1]}`; });
+            labels = labels.map(formatBucketLabel);
             
             hh = {
                 times: labels,
                 temp1: t1Arr, temp2: t2Arr, temp3: t3Arr,
-                mcr: mcrArr, steamPressure: spArr
+                mcrPct: mcrArr, steamPressure: spArr
             };
         }
     }
@@ -2495,7 +3053,7 @@ function renderDashboardProfileCharts(db, site) {
         responsive: true, maintainAspectRatio: false,
         plugins: { legend: { labels: { color: '#94a3b8', boxWidth: 12, font: { size: 11 } } } },
         scales: {
-            x: { ticks: { color: '#94a3b8', autoSkip: true, maxTicksLimit: 12, font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.03)' } },
+            x: { ticks: { color: '#94a3b8', autoSkip: true, maxTicksLimit: 15, font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.03)' } },
             y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } }
         }
     };
@@ -2511,11 +3069,11 @@ function renderDashboardProfileCharts(db, site) {
         // charts on screen - the mismatched-titles symptom.
         const tempLabels = db.tempLabels || {};
         const tempDatasets = [
-            { label: tempLabels.temp1 || 'Temperature 1 (°C)', data: hh.temp1, borderColor: '#fb7185', tension: 0.3, pointRadius: 0 },
-            { label: tempLabels.temp2 || 'Temperature 2 (°C)', data: hh.temp2, borderColor: '#818cf8', tension: 0.3, pointRadius: 0 }
+            { label: tempLabels.temp1 || 'Temperature 1 (°C)', data: hh.temp1, borderColor: '#fb7185', tension: 0.3, pointRadius: state.timeRange === '24h' ? 3 : 0 },
+            { label: tempLabels.temp2 || 'Temperature 2 (°C)', data: hh.temp2, borderColor: '#818cf8', tension: 0.3, pointRadius: state.timeRange === '24h' ? 3 : 0 }
         ];
         if (hh.temp3 && tempLabels.temp3) {
-            tempDatasets.push({ label: tempLabels.temp3, data: hh.temp3, borderColor: '#34d399', tension: 0.3, pointRadius: 0 });
+            tempDatasets.push({ label: tempLabels.temp3, data: hh.temp3, borderColor: '#34d399', tension: 0.3, pointRadius: state.timeRange === '24h' ? 3 : 0 });
         }
         dbTempChart = new Chart(tempCtx, { type: 'line', data: {
             labels,
@@ -2531,8 +3089,8 @@ function renderDashboardProfileCharts(db, site) {
         dbMcrChart = new Chart(mcrCtx, { type: 'line', data: {
             labels,
             datasets: [
-                { label: '% MCR', data: hh.mcrPct, borderColor: '#34d399', tension: 0.3, pointRadius: 0 },
-                { label: 'Steam Pressure', data: hh.steamPressure, borderColor: '#fbbf24', tension: 0.3, pointRadius: 0, yAxisID: 'y1' }
+                { label: '% MCR', data: hh.mcrPct, borderColor: '#34d399', tension: 0.3, pointRadius: state.timeRange === '24h' ? 3 : 0 },
+                { label: 'Steam Pressure', data: hh.steamPressure, borderColor: '#fbbf24', tension: 0.3, pointRadius: state.timeRange === '24h' ? 3 : 0, yAxisID: 'y1' }
             ]
         }, options: { ...chartDefaults, scales: { ...chartDefaults.scales, y1: { position: 'right', ticks: { color: '#fbbf24' }, grid: { drawOnChartArea: false } } } } });
         registerChart('dbMcrChart', dbMcrChart, '% MCR & Steam Pressure');
@@ -2540,10 +3098,20 @@ function renderDashboardProfileCharts(db, site) {
 }
 
 // --- Metric Calculation Engine ---
+// Calculates summary statistics for one site over the active reporting range.
+// Optimisation can replace the default potential-savings estimate.
+// Uses filtered half-hourly telemetry to calculate:
+// - actual gas and day/night electricity volumes
+// - actual and contractual energy costs
+// - CCL
+// - carbon
+// - expected energy
+// - modelled savings/potential
 function getSiteStats(site) {
     const periodRows = getFilteredRows(site.hourly);
     const cclElecRate = CONSTANTS.CCL_ELEC;
     const cclGasRate = CONSTANTS.CCL_GAS;
+    // set up variables
     let elecDayVol = 0, elecNightVol = 0, gasVol = 0;
     let elecCost = 0, gasCost = 0;
     let totalExpectedGas = 0, totalExpectedElec = 0, totalContractualCost = 0;
@@ -2553,8 +3121,8 @@ function getSiteStats(site) {
         totalExpectedElec += h.expectedElec || 0;
         gasVol += h.actualGas;
 
-        const gasPrice = (site.metrics ? (state.actualTariffs ? site.metrics.actualPriceGas : site.metrics.contractualPriceGas) : 0.04) || 0.04;
-        const elecPrice = (site.metrics ? (state.actualTariffs ? site.metrics.actualPriceElec : site.metrics.contractualPriceElec) : 0.18) || 0.18;
+        const gasPrice = (site.metrics ? (state.actualTariffs ? site.metrics.actualPriceGas : site.metrics.contractualPriceGas) : CONSTANTS.DEFAULT_PRICE_GAS) || CONSTANTS.DEFAULT_PRICE_GAS;
+        const elecPrice = (site.metrics ? (state.actualTariffs ? site.metrics.actualPriceElec : site.metrics.contractualPriceElec) : CONSTANTS.DEFAULT_PRICE_ELEC) || CONSTANTS.DEFAULT_PRICE_ELEC;
         
         let ePrice = elecPrice;
         if (h.time) {
@@ -2563,17 +3131,18 @@ function getSiteStats(site) {
             // `hour >= 24`, which can never be true - hours are 0-23.)
             if (hour < 8) {
                 elecNightVol += h.actualElec;
-                ePrice = elecPrice * 0.7;
+                ePrice = elecPrice * CONSTANTS.NIGHT_TARIFF_FACTOR; // 30% discount for night rate
             } else {
                 elecDayVol += h.actualElec;
             }
         } else {
             elecDayVol += h.actualElec;
         }
-
+        // X 1000 converts to kWh
         elecCost += (h.actualElec * 1000 * (ePrice + cclElecRate));
         gasCost += (h.actualGas * 1000 * (gasPrice + cclGasRate));
         
+        // probably don't want contractual prices hardcoded?
         const contractualGasPrice = (site.metrics ? site.metrics.contractualPriceGas : 0.035) || 0.035;
         const contractualElecPrice = (site.metrics ? site.metrics.contractualPriceElec : 0.15) || 0.15;
         totalContractualCost += (h.expectedGas * 1000 * (contractualGasPrice + cclGasRate)) + (h.expectedElec * 1000 * (contractualElecPrice + cclElecRate));
@@ -2587,8 +3156,8 @@ function getSiteStats(site) {
     const cfElec = (site.metrics && site.metrics.carbonFactorElec) || CONSTANTS.CARBON_ELEC;
     const carbonVal = (gasVol * cfGas) + ((elecDayVol + elecNightVol) * cfElec);
     const costVal = elecCost + gasCost;
-    const savingsVal = costVal * 0.12;
-    let potentialVal = costVal * 0.08;
+    const savingsVal = costVal * 0.12; // hardcoded assumption
+    let potentialVal = costVal * 0.08; // hardcoded assumption
     
     // Override with optimized savings if active
     if (site.name !== 'all' && (state.liveModel || state.actualTariffs) && state.optParams) {
@@ -2658,7 +3227,7 @@ function getSiteStats(site) {
 }
 
 function renderMetrics(filteredData) {
-    let aggEnergy = 0, aggCarbon = 0, aggCost = 0, aggSavings = 0, aggDeductions = 0, aggPotential = 0, aggPoints = 0;
+    let aggEnergy = 0, aggCarbon = 0, aggCost = 0, aggSavings = 0, aggDeductions = 0, aggPotential = 0, aggPoints = 0, aggExpectedGas = 0, aggExpectedElec = 0;
 
     filteredData.forEach(site => {
         const stats = getSiteStats(site);
@@ -2669,6 +3238,8 @@ function renderMetrics(filteredData) {
         aggDeductions += stats.deductionsVal;
         aggPotential += stats.potentialVal;
         aggPoints += stats.deductionPoints;
+        aggExpectedGas += stats.expGas;
+        aggExpectedElec += stats.expElec;
     });
 
     document.getElementById('totalEnergyValue').textContent = `${(aggEnergy).toFixed(1)} MWh`;
@@ -2681,9 +3252,44 @@ function renderMetrics(filteredData) {
 
     // Difference calculations (compared to expected/budget)
     const energyDiffEl = document.getElementById('energyDiff');
-    const energyVar = ((aggEnergy / (filteredData.reduce((acc, s) => acc + getSiteStats(s).expGas + getSiteStats(s).expElec, 0) || 1)) - 1) * 100;
+    const expectedEnergy = aggExpectedGas + aggExpectedElec;
+    const energyVar = (
+        (aggEnergy / (expectedEnergy || 1)) - 1
+    ) * 100;
     energyDiffEl.innerHTML = `<span class="${energyVar > 0 ? 'diff-up' : 'diff-down'}">${energyVar > 0 ? '+' : ''}${energyVar.toFixed(1)}%</span> vs Expected`;
 }
+
+// Builds the 48 expected half-hour positions for the rolling
+// Last 24 Hours window ending at the dashboard's "as of" time.
+//
+// These are axis positions only. A position with no matching telemetry
+// will be plotted as null rather than being filled with invented data.
+function get24HourAxis() {
+    const endTime = get24HourEndTime();
+    const axis = [];
+
+    for (let p = CONSTANTS.PERIODS_PER_DAY - 1; p >= 0; p--) {
+        const pointTime = new Date(endTime);
+
+        pointTime.setMinutes(
+            pointTime.getMinutes() - (p * 30)
+        );
+
+        const date = toISODateLocal(pointTime);
+
+        const time =
+            `${String(pointTime.getHours()).padStart(2, '0')}:` +
+            `${String(pointTime.getMinutes()).padStart(2, '0')}`;
+
+        axis.push({
+            key: `${date} ${time}`,
+            label: time
+        });
+    }
+
+    return axis;
+}
+
 
 function renderChart(filteredData) {
     if (typeof Chart === 'undefined') {
@@ -2692,32 +3298,65 @@ function renderChart(filteredData) {
     }
     const ctx = document.getElementById('mainChart').getContext('2d');
     if (state.charts.trends) state.charts.trends.destroy();
+
+    const hasTelemetry = filteredData.some(site =>
+        getFilteredRows(site.hourly || []).length > 0
+    );
+
+    if (!hasTelemetry) {
+        const canvas = document.getElementById('mainChart');
+
+        if (canvas && canvas.parentElement) {
+            renderNoDataCharts(['mainChart'], filteredData[0] || null);
+        }
+
+        return;
+    }
     
     let labels = [];
     let datasets = [];
     const isAll = state.selectedSite === 'all';
 
     if (state.timeRange === '24h') {
-        const site = filteredData[0];
+    const site = filteredData[0];
         if (site) {
             const recent = getFilteredRows(site.hourly);
-            labels = recent.map(h => h.time || h.date);
+            const axis = get24HourAxis();
+
+            const rowsByTime = {};
+
+            recent.forEach(h => {
+                rowsByTime[`${h.date} ${h.time}`] = h;
+            });
+
+            labels = axis.map(p => p.label);
+
             datasets = [
                 {
                     label: 'Actual Gas (MWh)',
-                    data: recent.map(h => h.actualGas),
+                    data: axis.map(p =>
+                        rowsByTime[p.key]
+                            ? rowsByTime[p.key].actualGas
+                            : null
+                    ),
                     borderColor: '#fb7185',
                     backgroundColor: 'rgba(251, 113, 133, 0.1)',
                     fill: true,
-                    tension: 0.4
+                    tension: 0.4,
+                    spanGaps: false
                 },
                 {
                     label: 'Actual Electricity (MWh)',
-                    data: recent.map(h => h.actualElec),
+                    data: axis.map(p =>
+                        rowsByTime[p.key]
+                            ? rowsByTime[p.key].actualElec
+                            : null
+                    ),
                     borderColor: '#818cf8',
                     backgroundColor: 'rgba(129, 140, 248, 0.1)',
                     fill: true,
-                    tension: 0.4
+                    tension: 0.4,
+                    spanGaps: false
                 }
             ];
         }
@@ -2729,10 +3368,31 @@ function renderChart(filteredData) {
         filteredData.forEach(site => {
             const periodRows = getFilteredRows(site.hourly);
             siteSeries[site.name] = {};
+
+            const rowsByDate = {};
+
             periodRows.forEach(h => {
-                if (!dateMap[h.date]) dateMap[h.date] = true;
-                if (!siteSeries[site.name][h.date]) siteSeries[site.name][h.date] = 0;
-                siteSeries[site.name][h.date] += (h.actualGas + h.actualElec);
+                if (!rowsByDate[h.date]) {
+                    rowsByDate[h.date] = [];
+                }
+
+                rowsByDate[h.date].push(h);
+            });
+
+            Object.entries(rowsByDate).forEach(([date, rows]) => {
+                // Keep the date on the shared portfolio axis even if this
+                // particular site does not have enough data for a daily total.
+                dateMap[date] = true;
+
+                if (!hasEnoughDailyReadings(rows)) {
+                    return;
+                }
+
+                siteSeries[site.name][date] = rows.reduce(
+                    (total, h) =>
+                        total + (h.actualGas || 0) + (h.actualElec || 0),
+                    0
+                );
             });
         });
 
@@ -2762,13 +3422,30 @@ function renderChart(filteredData) {
             // In Single Site mode, show Gas vs Elec
             const site = filteredData[0];
             const gasMap = {}, elecMap = {}, expMap = {};
+            const rowsByDate = {};
+
             getFilteredRows(site.hourly).forEach(h => {
-                if (!gasMap[h.date]) gasMap[h.date] = 0;
-                if (!elecMap[h.date]) elecMap[h.date] = 0;
-                if (!expMap[h.date]) expMap[h.date] = 0;
-                gasMap[h.date] += h.actualGas;
-                elecMap[h.date] += h.actualElec;
-                expMap[h.date] += (h.expectedGas + h.expectedElec);
+                if (!rowsByDate[h.date]) {
+                    rowsByDate[h.date] = [];
+                }
+
+                rowsByDate[h.date].push(h);
+            });
+
+            Object.entries(rowsByDate).forEach(([date, rows]) => {
+                if (!hasEnoughDailyReadings(rows)) {
+                    return;
+                }
+
+                gasMap[date] = 0;
+                elecMap[date] = 0;
+                expMap[date] = 0;
+
+                rows.forEach(h => {
+                    gasMap[date] += h.actualGas;
+                    elecMap[date] += h.actualElec;
+                    expMap[date] += h.expectedGas + h.expectedElec;
+                });
             });
 
             datasets = [
@@ -2859,18 +3536,57 @@ function renderOperationalCharts(site) {
     
     // --- Filter hourly data using the global sidebar time range presets/custom dates ---
     let data = getFilteredRows(site.hourly);
+
+    if (data.length === 0) {
+        renderNoDataCharts(
+            [
+                'heatChart',
+                'availabilityChart',
+                'elecGenChart',
+                'lthwChart'
+            ],
+            site
+        );
+
+        return;
+    }
     
     // Ensure chronological sorting
     data.sort((a, b) => (a.date + (a.time || '')) > (b.date + (b.time || '')) ? 1 : -1);
 
     // --- Group by date for bar charts ---
-    const byDate = {};
+    const rowsByDate = {};
+
     data.forEach(h => {
-        if (!byDate[h.date]) byDate[h.date] = { gas: 0, elec: 0, heat: 0, count: 0 };
-        byDate[h.date].gas += h.actualGas || 0;
-        byDate[h.date].elec += h.actualElec || 0;
-        byDate[h.date].heat += h.heatDemand || 0;
-        byDate[h.date].count += 1;
+        if (!rowsByDate[h.date]) {
+            rowsByDate[h.date] = [];
+        }
+
+        rowsByDate[h.date].push(h);
+    });
+
+    const byDate = {};
+
+    Object.entries(rowsByDate).forEach(([date, rows]) => {
+        if (
+            state.timeRange !== '24h' &&
+            !hasEnoughDailyReadings(rows)
+        ) {
+            return;
+        }
+
+        byDate[date] = {
+            gas: 0,
+            elec: 0,
+            heat: 0,
+            count: rows.length
+        };
+
+        rows.forEach(h => {
+            byDate[date].gas += h.actualGas || 0;
+            byDate[date].elec += h.actualElec || 0;
+            byDate[date].heat += h.heatDemand || 0;
+        });
     });
 
     const dateKeys = getDateAxis(Object.keys(byDate));
@@ -2883,7 +3599,7 @@ function renderOperationalCharts(site) {
     currentOperationalLabels = labels;
 
     // Update metric labels dynamically based on state.timeRange
-    const rangeText = state.timeRange === '24h' ? 'Daily' : ((state.timeRange === 'year' || state.timeRange === 'calyear') ? 'Annual' : 'Monthly');
+    const rangeText = state.timeRange === '24h' ? 'Daily' : ((state.timeRange === 'year' || state.timeRange === 'calyear' || state.timeRange === 'contract') ? 'Annual' : 'Monthly');
     const labelAvail = document.getElementById('label-availabilityChart');
     if (labelAvail) labelAvail.textContent = `${rangeText} CHP Availability (Hours)`;
     const labelElec = document.getElementById('label-elecGenChart');
@@ -3032,6 +3748,24 @@ function renderOperationalCharts(site) {
 function renderOperationalComparisonCharts() {
     if (typeof Chart === 'undefined') return;
 
+    const sitesWithTelemetry = state.data.filter(site =>
+        getFilteredRows(site.hourly || []).length > 0
+    );
+
+    if (sitesWithTelemetry.length === 0) {
+        renderNoDataCharts(
+            [
+                'heatChart',
+                'availabilityChart',
+                'elecGenChart',
+                'lthwChart'
+            ],
+            null
+        );
+
+        return;
+    }
+
     // Union all dates across all sites
     const dateMap = {};
     const siteDataGrouped = {}; // { siteName: { date: { gas, elec, heat, count } } }
@@ -3039,15 +3773,40 @@ function renderOperationalComparisonCharts() {
     state.data.forEach(site => {
         const periodRows = getFilteredRows(site.hourly);
         siteDataGrouped[site.name] = {};
+
+        const rowsByDate = {};
+
         periodRows.forEach(h => {
-            if (!dateMap[h.date]) dateMap[h.date] = true;
-            if (!siteDataGrouped[site.name][h.date]) {
-                siteDataGrouped[site.name][h.date] = { gas: 0, elec: 0, heat: 0, count: 0 };
+            if (!rowsByDate[h.date]) {
+                rowsByDate[h.date] = [];
             }
-            siteDataGrouped[site.name][h.date].gas += h.actualGas || 0;
-            siteDataGrouped[site.name][h.date].elec += h.actualElec || 0;
-            siteDataGrouped[site.name][h.date].heat += h.heatDemand || 0;
-            siteDataGrouped[site.name][h.date].count += 1;
+
+            rowsByDate[h.date].push(h);
+
+            // Keep the date available to the shared portfolio axis.
+            dateMap[h.date] = true;
+        });
+
+        Object.entries(rowsByDate).forEach(([date, rows]) => {
+            if (
+                state.timeRange !== '24h' &&
+                !hasEnoughDailyReadings(rows)
+            ) {
+                return;
+            }
+
+            siteDataGrouped[site.name][date] = {
+                gas: 0,
+                elec: 0,
+                heat: 0,
+                count: rows.length
+            };
+
+            rows.forEach(h => {
+                siteDataGrouped[site.name][date].gas += h.actualGas || 0;
+                siteDataGrouped[site.name][date].elec += h.actualElec || 0;
+                siteDataGrouped[site.name][date].heat += h.heatDemand || 0;
+            });
         });
     });
 
@@ -3644,7 +4403,12 @@ async function loadSiteCSV(siteName = state.selectedSite, options = {}) {
                     if (window.location.origin && window.location.origin !== "null") {
                         url = `${window.location.origin}/${filename}`;
                     }
-                    const response = await fetch(url, { signal });
+                    const fetchUrl = `${url}?v=${Date.now()}`;
+
+                    const response = await fetch(fetchUrl, {
+                        signal,
+                        cache: "no-store"
+                    });
                     if (response.ok) {
                         return { filename, text: await response.text() };
                     }
@@ -3728,9 +4492,15 @@ async function loadSiteCSV(siteName = state.selectedSite, options = {}) {
     }
 
     // Parse and merge all files
-    parseSiteCSVMultiple(validFiles.map(f => f.text), siteName, { exposeRawData });
-    console.log(`Loaded ${validFiles.length} CSV file(s) for ${siteName}`);
-}
+    parseSiteCSVMultiple(
+        validFiles.map(f => f.text),
+        siteName,
+        { exposeRawData }
+    );
+
+console.log(`Loaded ${validFiles.length} CSV file(s) for ${siteName}`);
+
+} // closes loadSiteCSV()
 
 function toggleRawData() {
     state.showRawData = !state.showRawData;
@@ -3920,9 +4690,14 @@ function formatMetricValue(val, type) {
 window.drillDownToSite = async function(siteName) {
     state.selectedSite = siteName;
     const select = document.getElementById('siteSelect');
-    if (select) select.value = siteName;
+    if (select) {
+        select.value = siteName;
+    }
     closeDeepDive();
-    await loadSiteCSV();
+    await loadSiteCSV(siteName, { exposeRawData: true });
+    if (state.selectedSite !== siteName) {
+        return;
+    }
     updateDashboard();
     saveState();
 };
@@ -5527,7 +6302,7 @@ async function handleAddSite(e) {
 
                 hourlyData.push({
                     date: isoDate,
-                    time: timestamp.split(' ')[1] || '00:00',
+                    time: parsedTimestamp.time,
                     provenance: 'measured',
                     actualGas: (gasM3 * CONSTANTS.GAS_CV_DEFAULT) / 1000,
                     actualElec: (elecDay + elecNight) / 1000,
@@ -5699,7 +6474,7 @@ function loadState() {
         }
         state.selectedSite = canonicalSiteName(parsed.selectedSite || DEFAULT_SITE);
         state.explorerConfigs = parsed.explorerConfigs || [];
-        state.timeRange = parsed.timeRange || 'month';
+        state.timeRange = parsed.timeRange || 'year';
         state.opRange = parsed.opRange || 'all';
         state.liveModel = parsed.liveModel || false;
         state.actualTariffs = parsed.actualTariffs || false;
@@ -6191,17 +6966,55 @@ function renderChartInstance(id) {
 
     const baseSite = sitesToPlot[0];
     let rowsBase = getFilteredRows(baseSite.hourly);
+        if (rowsBase.length === 0) {
+        if (chartInstances[id]) {
+            chartInstances[id].destroy();
+            delete chartInstances[id];
+        }
+
+        const canvas = document.getElementById(`canvas_${id}`);
+
+        if (canvas && canvas.parentElement) {
+            renderNoDataCharts(
+                [`canvas_${id}`],
+                baseSite
+            );
+        }
+
+        return;
+    }
 
     const colName = config.colName || 'Actual Gas';
-    const standardMap = { 'Actual Gas': 'actualGas', 'Actual Electricity': 'actualElec', 'Forecast Gas': 'forecastGas', 'Forecast Electricity': 'forecastElec', 'Heat Demand': 'heatDemand' };
 
-    const labels = rowsBase.map(h => {
-        if (rowsBase.length > 48) {
-            const parts = h.date.split('-');
+    const standardMap = {
+        'Actual Gas': 'actualGas',
+        'Actual Electricity': 'actualElec',
+        'Forecast Gas': 'forecastGas',
+        'Forecast Electricity': 'forecastElec',
+        'Heat Demand': 'heatDemand'
+    };
+
+    const is24h = state.timeRange === '24h';
+
+    let axisKeys;
+    let labels;
+
+    if (is24h) {
+        // 24h keeps individual half-hourly readings.
+        axisKeys = rowsBase.map(h => `${h.date} ${h.time}`);
+
+        labels = rowsBase.map(h => h.time || h.date);
+
+    } else {
+        // Longer ranges use one position per calendar day,
+        // including days where data is missing.
+        axisKeys = getDateAxis(rowsBase.map(h => h.date));
+
+        labels = axisKeys.map(date => {
+            const parts = date.split('-');
             return `${parts[2]}/${parts[1]}`;
-        }
-        return h.time || h.date;
-    });
+        });
+    }
 
     if (chartInstances[id]) chartInstances[id].destroy();
 
@@ -6217,13 +7030,83 @@ function renderChartInstance(id) {
 
     const datasets = sitesToPlot.map((site, idx) => {
         let rows = getFilteredRows(site.hourly);
-        
-        const plotData = rows.map(h => {
-            if (h.rawData && h.rawData[colName] !== undefined) {
-                return h.rawData[colName];
-            }
-            return h[standardMap[colName]] || 0;
-        });
+
+        let plotData;
+
+        if (is24h) {
+            // Keep half-hourly readings for the 24h view.
+            const rowsByTime = {};
+
+            rows.forEach(h => {
+                rowsByTime[`${h.date} ${h.time}`] = h;
+            });
+
+            plotData = axisKeys.map(key => {
+                const h = rowsByTime[key];
+
+                if (!h) {
+                    return null;
+                }
+
+                if (h.rawData && h.rawData[colName] !== undefined) {
+                    return h.rawData[colName];
+                }
+
+                const standardField = standardMap[colName];
+
+                return standardField && h[standardField] !== undefined
+                    ? h[standardField]
+                    : null;
+            });
+
+        } else {
+            // Longer periods are displayed as daily values.
+            const rowsByDate = {};
+
+            rows.forEach(h => {
+                if (!rowsByDate[h.date]) {
+                    rowsByDate[h.date] = [];
+                }
+
+                rowsByDate[h.date].push(h);
+            });
+
+            plotData = axisKeys.map(date => {
+                const dayRows = rowsByDate[date];
+
+                if (!hasEnoughDailyReadings(dayRows)) {
+                    return null;
+                }
+
+                let total = 0;
+                let validValues = 0;
+
+                dayRows.forEach(h => {
+                    let value = null;
+
+                    if (h.rawData && h.rawData[colName] !== undefined) {
+                        value = Number(h.rawData[colName]);
+                    } else {
+                        const standardField = standardMap[colName];
+
+                        if (
+                            standardField &&
+                            h[standardField] !== undefined &&
+                            h[standardField] !== null
+                        ) {
+                            value = Number(h[standardField]);
+                        }
+                    }
+
+                    if (Number.isFinite(value)) {
+                        total += value;
+                        validValues++;
+                    }
+                });
+
+                return validValues > 0 ? total : null;
+            });
+        }
 
         const siteIndex = state.data.findIndex(s => s.name === site.name);
         const color = colors[siteIndex !== -1 ? siteIndex % colors.length : idx % colors.length];
@@ -6257,7 +7140,27 @@ function renderChartInstance(id) {
                 }
             },
             scales: {
-                x: { ticks: { color: '#94a3b8', autoSkip: true, maxTicksLimit: 8 }, grid: { display: false } },
+                x: {
+                    ticks: {
+                        color: '#94a3b8',
+
+                        // Last 30 Days is wide enough to show every date.
+                        // Longer ranges still automatically skip labels.
+                        autoSkip: state.timeRange !== 'month',
+
+                        maxTicksLimit:
+                            state.timeRange === 'month'
+                                ? 30
+                                : 20,
+
+                        maxRotation: state.timeRange === 'month' ? 45 : 0,
+                        minRotation: state.timeRange === 'month' ? 45 : 0
+                    },
+
+                    grid: {
+                        display: false
+                    }
+                },
                 y: { 
                     ticks: { color: '#94a3b8' }, 
                     grid: { color: 'rgba(255,255,255,0.05)' },
@@ -6745,9 +7648,8 @@ function renderDashboardComparisonSection() {
     };
 
     state.data.forEach(site => {
-        const displayName = getSiteDisplayName(site.name);
-
-        const region = siteRegions[displayName];
+        const displayName = getRegionalReportName(site.name);
+        const region = getSiteRegion(site.name);
         if (!region || !regionalDetails[region]) return;
 
         let monthly = 0;
@@ -7132,7 +8034,7 @@ function renderDashboardComparisonSection() {
                 <div style="height: calc(100% - 2rem);"><canvas id="dbSteamChart"></canvas></div>
             </div>
             <div style="background: rgba(0,0,0,0.15); padding: 1.2rem; border-radius: 0.75rem; border: 1px solid rgba(255,255,255,0.05); height: 350px; cursor: zoom-in;" onclick="openZoomModal('dbLthwChart')">
-                <h3 style="font-size: 0.85rem; color: var(--primary); margin-bottom: 1rem; text-transform: uppercase;">LTHW Utilization Comparison</h3>
+                <h3 style="font-size: 0.85rem; color: var(--primary); margin-bottom: 1rem; text-transform: uppercase;">LTHW Utilisation Comparison</h3>
                 <div style="height: calc(100% - 2rem);"><canvas id="dbLthwChart"></canvas></div>
             </div>
             <div style="background: rgba(0,0,0,0.15); padding: 1.2rem; border-radius: 0.75rem; border: 1px solid rgba(255,255,255,0.05); height: 350px; cursor: zoom-in;" onclick="openZoomModal('dbTempChart')">
@@ -7169,9 +8071,8 @@ function renderRegionalSavingsChart() {
     };
 
     state.data.forEach(site => {
-        const displayName = getSiteDisplayName(site.name);
 
-        const region = siteRegions[displayName];
+        const region = getSiteRegion(site.name);
         if (!region || !regionalSums[region]) return;
 
         let monthly = 0;
@@ -7283,6 +8184,23 @@ function renderRegionalSavingsChart() {
 function renderDashboardComparisonCharts(cghSite, christieSite) {
     if (typeof Chart === 'undefined') return;
 
+    const cghRows = getFilteredRows(cghSite.hourly || []);
+    const christieRows = getFilteredRows(christieSite.hourly || []);
+
+    if (cghRows.length === 0 && christieRows.length === 0) {
+        renderNoDataCharts(
+            [
+                'dbElecProfileChart',
+                'dbThermalProfileChart',
+                'dbSteamChart',
+                'dbLthwChart'
+            ],
+            null
+        );
+
+        return;
+    }
+
     const cghDb = cghSite.dashboardData;
     const christieDb = christieSite.dashboardData;
 
@@ -7293,36 +8211,97 @@ function renderDashboardComparisonCharts(cghSite, christieSite) {
     if (state.timeRange === '24h') {
         labels = cdCgh.labels.map(l => (typeof l === 'string' && l.includes(' ')) ? l.split(' ')[1].substring(0, 5) : l);
     } else {
-        const cghRows = getFilteredRows(cghSite.hourly);
-        const christieRows = getFilteredRows(christieSite.hourly);
-
         const cghDaily = {};
+        const cghRowsByDate = {};
+
         cghRows.forEach(r => {
-            if (!cghDaily[r.date]) {
-                cghDaily[r.date] = { generationKWh: 0, importKWh: 0, exportKWh: 0, chpLthwKWh: 0, chpSteamKWh: 0, boilerSteamKWh: 0, chpLthwUtilised: 0, chpLthwGenerated: 0 };
+            if (!cghRowsByDate[r.date]) {
+                cghRowsByDate[r.date] = [];
             }
-            cghDaily[r.date].generationKWh += (r.actualElec || 0) * 1000;
-            cghDaily[r.date].importKWh += Math.max(0, ((r.actualElec || 0) - ((r.actualGas || 0) * 0.35)) * 1000);
-            cghDaily[r.date].chpLthwKWh += (r.actualGas || 0) * 0.9 * 1000;
-            cghDaily[r.date].chpSteamKWh += (r.actualGas || 0) * 0.35 * 1000;
-            cghDaily[r.date].chpLthwGenerated += (r.actualGas || 0) * 0.9 * 1000;
-            cghDaily[r.date].chpLthwUtilised += (r.actualGas || 0) * 0.9 * 0.8 * 1000;
+
+            cghRowsByDate[r.date].push(r);
+        });
+
+        Object.entries(cghRowsByDate).forEach(([date, rows]) => {
+            if (!hasEnoughDailyReadings(rows)) {
+                return;
+            }
+
+            cghDaily[date] = {
+                generationKWh: 0,
+                importKWh: 0,
+                exportKWh: 0,
+                chpLthwKWh: 0,
+                chpSteamKWh: 0,
+                boilerSteamKWh: 0,
+                chpLthwUtilised: 0,
+                chpLthwGenerated: 0
+            };
+
+            rows.forEach(r => {
+                cghDaily[date].generationKWh += (r.actualElec || 0) * 1000;
+                cghDaily[date].importKWh += Math.max(
+                    0,
+                    ((r.actualElec || 0) - ((r.actualGas || 0) * 0.35)) * 1000
+                );
+                cghDaily[date].chpLthwKWh += (r.actualGas || 0) * 0.9 * 1000;
+                cghDaily[date].chpSteamKWh += (r.actualGas || 0) * 0.35 * 1000;
+                cghDaily[date].chpLthwGenerated += (r.actualGas || 0) * 0.9 * 1000;
+                cghDaily[date].chpLthwUtilised += (r.actualGas || 0) * 0.9 * 0.8 * 1000;
+            });
         });
 
         const christieDaily = {};
+        const christieRowsByDate = {};
+
         christieRows.forEach(r => {
-            if (!christieDaily[r.date]) {
-                christieDaily[r.date] = { generationKWh: 0, importKWh: 0, exportKWh: 0, chpLthwKWh: 0, chpSteamKWh: 0, boilerSteamKWh: 0, chpLthwUtilised: 0, chpLthwGenerated: 0 };
+            if (!christieRowsByDate[r.date]) {
+                christieRowsByDate[r.date] = [];
             }
-            if (r.christieMetrics) {
-                christieDaily[r.date].generationKWh += r.christieMetrics.generationKWh || 0;
-                christieDaily[r.date].importKWh += r.christieMetrics.importKWh || 0;
-                christieDaily[r.date].exportKWh += r.christieMetrics.exportKWh || 0;
-                christieDaily[r.date].chpLthwKWh += r.christieMetrics.chpLthwKWh || 0;
-                christieDaily[r.date].chpSteamKWh += r.christieMetrics.chpSteamKWh || 0;
-                christieDaily[r.date].chpLthwGenerated += r.christieMetrics.chpLthwGenerated || 0;
-                christieDaily[r.date].chpLthwUtilised += r.christieMetrics.chpLthwUtilised || 0;
+
+            christieRowsByDate[r.date].push(r);
+        });
+
+        Object.entries(christieRowsByDate).forEach(([date, rows]) => {
+            if (!hasEnoughDailyReadings(rows)) {
+                return;
             }
+
+            christieDaily[date] = {
+                generationKWh: 0,
+                importKWh: 0,
+                exportKWh: 0,
+                chpLthwKWh: 0,
+                chpSteamKWh: 0,
+                boilerSteamKWh: 0,
+                chpLthwUtilised: 0,
+                chpLthwGenerated: 0
+            };
+
+            rows.forEach(r => {
+                if (r.operationalMetrics) {
+                    christieDaily[date].generationKWh +=
+                        r.operationalMetrics.generationKWh || 0;
+
+                    christieDaily[date].importKWh +=
+                        r.operationalMetrics.importKWh || 0;
+
+                    christieDaily[date].exportKWh +=
+                        r.operationalMetrics.exportKWh || 0;
+
+                    christieDaily[date].chpLthwKWh +=
+                        r.operationalMetrics.chpLthwKWh || 0;
+
+                    christieDaily[date].chpSteamKWh +=
+                        r.operationalMetrics.chpSteamKWh || 0;
+
+                    christieDaily[date].chpLthwGenerated +=
+                        r.operationalMetrics.chpLthwGenerated || 0;
+
+                    christieDaily[date].chpLthwUtilised +=
+                        r.operationalMetrics.chpLthwUtilised || 0;
+                }
+            });
         });
 
         const sortedDates = getDateAxis([...Object.keys(cghDaily), ...Object.keys(christieDaily)]);
@@ -7456,12 +8435,27 @@ function renderDashboardComparisonCharts(cghSite, christieSite) {
             },
             options: chartDefaults
         });
-        registerChart('dbLthwChart', dbLthwChart, 'LTHW Utilization Comparison (kWh)');
+        registerChart('dbLthwChart', dbLthwChart, 'LTHW Utilisation Comparison (kWh)');
     }
 }
 
 function renderDashboardComparisonProfileCharts(cghSite, christieSite) {
     if (typeof Chart === 'undefined') return;
+
+    const cghRows = getFilteredRows(cghSite.hourly || []);
+    const christieRows = getFilteredRows(christieSite.hourly || []);
+
+    if (cghRows.length === 0 && christieRows.length === 0) {
+        renderNoDataCharts(
+            [
+                'dbTempChart',
+                'dbMcrChart'
+            ],
+            null
+        );
+
+        return;
+    }
 
     const cghDb = cghSite.dashboardData;
     const christieDb = christieSite.dashboardData;
@@ -7473,25 +8467,66 @@ function renderDashboardComparisonProfileCharts(cghSite, christieSite) {
     if (state.timeRange === '24h') {
         labels = hhCgh.times.map(l => (typeof l === 'string' && l.includes(' ')) ? l.split(' ')[1].substring(0, 5) : l);
     } else {
-        const cghRows = getFilteredRows(cghSite.hourly);
-        const christieRows = getFilteredRows(christieSite.hourly);
-
         const cghDaily = {};
+        const cghRowsByDate = {};
+
         cghRows.forEach(r => {
-            if (!cghDaily[r.date]) cghDaily[r.date] = { count: 0, t1: 0, t2: 0 };
-            cghDaily[r.date].t1 += 62;
-            cghDaily[r.date].count++;
+            if (!cghRowsByDate[r.date]) {
+                cghRowsByDate[r.date] = [];
+            }
+
+            cghRowsByDate[r.date].push(r);
+        });
+
+        Object.entries(cghRowsByDate).forEach(([date, rows]) => {
+            if (!hasEnoughDailyReadings(rows)) {
+                return;
+            }
+
+            cghDaily[date] = {
+                count: rows.length,
+                t1: 62 * rows.length,
+                t2: 0
+            };
         });
 
         const christieDaily = {};
+        const christieRowsByDate = {};
+
         christieRows.forEach(r => {
-            if (!christieDaily[r.date]) christieDaily[r.date] = { count: 0, t1: 0, t2: 0, sp: 0 };
-            if (r.christieMetrics) {
-                christieDaily[r.date].t1 += r.christieMetrics.returnTemp1 || 0;
-                christieDaily[r.date].t2 += r.christieMetrics.returnTemp2 || 0;
-                christieDaily[r.date].sp += r.christieMetrics.steamPressure || 0;
-                christieDaily[r.date].count++;
+            if (!christieRowsByDate[r.date]) {
+                christieRowsByDate[r.date] = [];
             }
+
+            christieRowsByDate[r.date].push(r);
+        });
+
+        Object.entries(christieRowsByDate).forEach(([date, rows]) => {
+            if (!hasEnoughDailyReadings(rows)) {
+                return;
+            }
+
+            christieDaily[date] = {
+                count: 0,
+                t1: 0,
+                t2: 0,
+                sp: 0
+            };
+
+            rows.forEach(r => {
+                if (r.operationalMetrics) {
+                    christieDaily[date].t1 +=
+                        r.operationalMetrics.returnTemp1 || 0;
+
+                    christieDaily[date].t2 +=
+                        r.operationalMetrics.returnTemp2 || 0;
+
+                    christieDaily[date].sp +=
+                        r.operationalMetrics.steamPressure || 0;
+
+                    christieDaily[date].count++;
+                }
+            });
         });
 
         const sortedDates = getDateAxis([...Object.keys(cghDaily), ...Object.keys(christieDaily)]);
@@ -7773,7 +8808,7 @@ function runSiteOptimization(site, params) {
     // Determine max capacity per half hour from all available data (physical capacity constraint)
     let maxGenHalfHour = 0;
     site.hourly.forEach(h => {
-        const gen = h.christieMetrics ? h.christieMetrics.generationKWh : (h.actualElec * 1000 * 0.8);
+        const gen = h.operationalMetrics ? h.operationalMetrics.generationKWh : (h.actualElec * 1000 * 0.8);
         if (gen > maxGenHalfHour) {
             maxGenHalfHour = gen;
         }
@@ -7807,9 +8842,9 @@ function runSiteOptimization(site, params) {
         const p_gas_ccl = p_gas + cclGasRate;
 
         // 2. Fetch actual operations
-        const actual_gen = h.christieMetrics ? h.christieMetrics.generationKWh : (h.actualElec * 1000 * 0.8);
-        const actual_import = h.christieMetrics ? h.christieMetrics.importKWh : (h.actualElec * 1000 * 0.2);
-        const actual_export = h.christieMetrics ? h.christieMetrics.exportKWh : 0;
+        const actual_gen = h.operationalMetrics ? h.operationalMetrics.generationKWh : (h.actualElec * 1000 * 0.8);
+        const actual_import = h.operationalMetrics ? h.operationalMetrics.importKWh : (h.actualElec * 1000 * 0.2);
+        const actual_export = h.operationalMetrics ? h.operationalMetrics.exportKWh : 0;
         
         const actual_gas_chp = (h.rawData && h.rawData['CGH.GCHPa.(m3)']) 
             ? (h.rawData['CGH.GCHPa.(m3)'] * 11.1) 
@@ -7822,8 +8857,8 @@ function runSiteOptimization(site, params) {
         
         // Heat generated by CHP in this interval
         const actual_heat_chp_gen = actual_gen * (eff_thermal / eff_elec);
-        const actual_heat_chp_util = h.christieMetrics 
-            ? (h.christieMetrics.chpLthwUtilised + h.christieMetrics.chpSteamKWh)
+        const actual_heat_chp_util = h.operationalMetrics 
+            ? (h.operationalMetrics.chpLthwUtilised + h.operationalMetrics.chpSteamKWh)
             : actual_heat_chp_gen;
         const actual_heat_boiler = actual_gas_boiler * eff_boiler;
         const total_heat_demand = actual_heat_chp_util + actual_heat_boiler;
