@@ -64,19 +64,53 @@
             <h2 class="logo-text">Vital Checker</h2>
         </div>
 
-        <nav style="flex: 1;">
-            <div class="nav-section">
-                <p class="metric-label" style="color: #34d399;">SITE SELECTION</p>
-                <select id="siteSelect" class="select-site" style="border-color: rgba(52, 211, 153, 0.3);">
-                    <option value="all">Comparison: All Sites</option>
+        <div class="nav-section">
+            <button
+                id="dashboardHomeBtn"
+                class="btn btn-outline"
+                type="button"
+                onclick="openDashboardHome()"
+                style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem;"
+            >
+                <i data-lucide="house" style="width: 16px; height: 16px;"></i>
+                Dashboard Home
+            </button>
+
+            <div style="margin-top: 2rem;">
+                <p
+                    class="metric-label"
+                    style="color: #34d399; margin-bottom: 0.5rem;"
+                >
+                    SELECT A SITE
+                </p>
+
+                <select
+                    id="siteSelect"
+                    class="select-site"
+                    style="margin-top: 0; border-color: rgba(52, 211, 153, 0.3);"
+                >
+                    <option value="" disabled>Select a site</option>
                     <!-- Sites will be populated by JS -->
                 </select>
+
+                <button
+                    id="compareSitesBtn"
+                    class="btn btn-outline"
+                    type="button"
+                    onclick="openCompareSites()"
+                    style="width: 100%; margin-top: 0.75rem; display: flex; align-items: center; justify-content: center; gap: 0.5rem;"
+                >
+                    <i data-lucide="git-compare-arrows" style="width: 16px; height: 16px;"></i>
+                    Compare Sites
+                </button>
             </div>
+        </div>
+
 
             <div class="nav-section" style="margin-top: 3.5rem;">
                 <p class="metric-label">TIME RANGE</p>
                 <div style="display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.5rem;">
-                    <button class="btn btn-outline time-range-btn" id="timeBtn-24h" onclick="setTimeRange('24h')">Last 24 Hours</button>
+                    <button class="btn btn-outline time-range-btn" id="timeBtn-24h" onclick="setTimeRange('24h')">Yesterday</button>
                     <button class="btn btn-outline time-range-btn" id="timeBtn-month" onclick="setTimeRange('month')">Last 30 Days</button>
                     <button class="btn btn-outline time-range-btn" id="timeBtn-year" onclick="setTimeRange('year')">This Year</button>
                     <input type="date" id="dateStart" class="select-site" style="margin-top: 0.5rem;" onchange="updateDashboard()" oninput="updateDashboard()">
@@ -118,14 +152,15 @@
                 <p class="text-muted" id="dateRangeSubtitle">Showing data for Jan 2026 - Dec 2026</p>
             </div>
             <div style="display: flex; gap: 1rem;">
-                <button id="toggleComparisonGraphsBtnHeader" class="btn btn-outline" style="display: none;" onclick="toggleComparisonGraphs()">
-                    <i data-lucide="eye"></i> Show Graphs
-                </button>
-                <button class="btn btn-outline" onclick="extractData()">
+<button class="btn btn-outline" onclick="extractData()">
                     <i data-lucide="file-text"></i> Extract Daily Data
                 </button>
             </div>
         </header>
+
+        <div id="compareSitesPage" style="display: none;"></div>
+
+        <div id="standardDashboardPage">
 
         <!-- Metric Summary -->
         <div class="card-grid">
@@ -244,7 +279,7 @@
 
         <!-- Main Graph Area -->
         <div id="graphSection">
-            <h2 class="section-title">Consumption Trends (Actual vs Forecast)</h2>
+            <h2 class="section-title">Consumption Trends</h2>
             <div class="chart-container">
                 <canvas id="mainChart"></canvas>
             </div>
@@ -265,8 +300,8 @@
                 </button>
             </div>
             
-            <p id="explorerExplanation" style="color: var(--text-muted); font-size: 0.875rem; margin-top: 0.5rem; margin-bottom: 1.5rem; line-height: 1.6; max-width: 900px;">
-                This explorer displays high-resolution, half-hourly raw telemetry profiles (actual vs. forecast consumption and demand) from the active facility.
+            <p id="explorerExplanation" style="color: var(--text-muted); font-size: 0.875rem; margin-top: 0.5rem; margin-bottom: 1.5rem; line-height: 1.6; max-width: 90%;">
+                Use this tool to explore and compare telemetry metrics for the selected site or shared metrics across multiple sites in comparison mode. Data is shown half-hourly if 'Yesterday' is selected as the time range and is aggregated into daily values for 'Last 30 Days' and other longer reporting periods.
                 <span id="explorerComparisonNote" style="display: none; color: #818cf8; font-weight: 500; margin-left: 0.25rem;">
                     <i data-lucide="info" style="width: 12px; height: 12px; display: inline-block; vertical-align: middle; margin-right: 0.15rem;"></i>
                     Note: In portfolio comparison mode, since facilities maintain separate CSV telemetry datasets, this defaults to displaying data from <strong>Cheltenham General Hospital</strong>.
@@ -362,9 +397,17 @@
         <!-- Report Comments (Hidden until PDF generation or active view) -->
         <div id="commentSection" style="margin-top: 3rem; background: var(--bg-card); padding: 1.5rem; border-radius: 1rem; border: 1px solid var(--border);">
             <h3 style="margin-bottom: 1rem;">Report Comments</h3>
-            <textarea id="userComments" placeholder="Enter notes or analysis for this report..." style="width: 100%; background: rgba(0,0,0,0.2); border: 1px solid var(--border); border-radius: 0.5rem; padding: 1rem; color: white; min-height: 100px;"></textarea>
+            <textarea
+                id="userComments"
+                placeholder="Enter notes or analysis for this report..."
+                style="width: 100%; background: rgba(0,0,0,0.2); border: 1px solid var(--border); border-radius: 0.5rem; padding: 1rem; color: white; min-height: 100px;"
+            ></textarea>
         </div>
-    </main>
+
+        <!-- Closes standardDashboardPage -->
+        </div>
+
+        </main>
 
     <!-- Management Modal -->
     <div id="manageModal" class="modal">
