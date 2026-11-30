@@ -27,9 +27,6 @@ const DATA_MONTHS = [
     { year: 2026, month: 4 }
 ];
 
-const TELEMETRY_MODE = 'live';
-// 'live' = current/latest completed half-hour
-// 'daily' = latest available telemetry timestamp
 
 // =====================================================================
 // SITE REGISTRY
@@ -51,6 +48,7 @@ const SITES = {
         displayAlias: "Cheltenham Y12",              // name used in regional report tables
         aliases: ["Cheltenham General Hosp", "Cheltenham Y12"],
         contractJobNo: "CE20003",
+        hasExpectedData: false,
         protected: true,                             // cannot be removed via the UI
         source: {
             type: "csv",
@@ -71,6 +69,8 @@ const SITES = {
         displayAlias: "The Christie Y2",
         aliases: ["The Christie Y2"],
         contractJobNo: "CE20022",
+        hasExpectedData: false,
+        savingsReport: false, // REVIEW: no monthly savings report loaded yet - regional tables show N/A, not £0
         source: {
             type: "csv",
             pattern: "ChristieHospital_{yyyy}-{MM}-{dd}.csv",
@@ -101,7 +101,12 @@ const SITES = {
     "Ninewells":                 { region: "Scotland",            contractJobNo: "CE20006", source: { type: "synthetic", seed: "Ninewells" },                 demo: { monthly: -13047, ytd: -13322 } },
     "Lothian":                   { region: "Scotland",            contractJobNo: "CE20014", source: { type: "synthetic", seed: "Lothian" },                   demo: { monthly: -3866,  ytd: -36653 } },
     "Grampian":                  { region: "Scotland",            contractJobNo: "CE20009", source: { type: "synthetic", seed: "Grampian" },                  demo: { monthly: 0,      ytd: 0      } },
-    "Natural History Museum":    { region: "London",              contractJobNo: "CE20019", source: { type: "synthetic", seed: "Natural History Museum" },    demo: { monthly: 14196,  ytd: 155540 } },
+    "Natural History Museum":    { region: "London",              contractJobNo: "CE20019", source: { type: "synthetic", seed: "Natural History Museum" },    demo: { monthly: 14196,  ytd: 155540 } },    
+    "Northampton":               { region: "Midlands/South West", contractJobNo: "CE20004", source: { type: "synthetic", seed: "Northampton" },               demo: { monthly: 14257,  ytd: -83529 } },
+    "Oxford":                    { region: "Midlands/South West", contractJobNo: "CE20008", source: { type: "synthetic", seed: "Oxford" },                    demo: { monthly: -23745, ytd: 3378   } },
+    "Nottingham":                { region: "Midlands/South West", contractJobNo: "CE20018", source: { type: "synthetic", seed: "Nottingham" },                demo: { monthly: 29256,  ytd: 29256  } },
+    "Manchester Energy Network": { region: "North West",          contractJobNo: "CE20017", source: { type: "synthetic", seed: "Manchester Energy Network" }, demo: { monthly: 6021,   ytd: 6021   } },
+    "Salford":                   { region: "North West",          contractJobNo: "CE20007", source: { type: "synthetic", seed: "Salford" },                   demo: { monthly: -2441,  ytd: -52884 } },
     "Northwick Park":            { region: "London",              contractJobNo: "CE20020", source: { type: "synthetic", seed: "Northwick Park" },            demo: { monthly: 14896,  ytd: 14896  } }
 };
 
@@ -166,6 +171,13 @@ function getSiteParser(siteName) {
 function getSiteRegion(siteName) {
     const cfg = getSiteConfig(siteName);
     return cfg ? cfg.region : null;
+}
+
+// False when a site has no monthly savings report yet.
+// Regional tables show N/A for these sites instead of a misleading £0.
+function hasSavingsReport(siteName) {
+    const cfg = getSiteConfig(siteName);
+    return !(cfg && cfg.savingsReport === false);
 }
 
 // The name this site appears under in the regional report tables (aliases)
@@ -257,12 +269,13 @@ let state = {
     showRawData: false,
     sortCol: 'statusScore',
     sortDir: 'desc',
-    opRange: 'all',
     explorerConfigs: [],
     charts: {},
     hideGraphsOnComparison: false,
+    stackTrends: true,    // All Sites trends chart: true = stacked total, false = compare sites
     filterHighPriority: false,
-    cefData: null
+    cefData: null,
+    telemetryLoading: true // switch on at start before loading
 };
 
 // --- Telemetry and Scale Generators ---
@@ -327,8 +340,10 @@ function generateHourlyTelemetry(expectedGas, expectedElec, siteName) {
 
     for (let i = 0; i < 120; i++) { // 120 days of data loop
         const date = new Date(now);
-        date.setDate(now.getDate() - (120 - i));
-        const isoDate = date.toISOString().split('T')[0]; // format: 2026-09-24 (example)
+                // Last generated day = the anchor day itself (i = 119 -> 0 days back)
+        date.setDate(now.getDate() - (119 - i));
+        // Local date, not UTC: toISOString() shifts dates back a day during BST
+        const isoDate = toISODateLocal(date);
         
         // 1. Weekday vs Weekend Factor
         const dayOfWeek = date.getDay();
@@ -371,7 +386,8 @@ function generateHourlyTelemetry(expectedGas, expectedElec, siteName) {
                 forecastElec: foreElecVal,
                 expectedGas: expGasVal,
                 expectedElec: expElecVal,
-                heatDemand: actualGas * 8.0, // hardcoded value, replace with const
+                // MOCK ONLY: heat in kWh, assumed 80% of gas energy
+                heatDemand: actualGas * 1000 * 0.8, // hardcoded value, replace with const
                 // MOCK ONLY: extra operational values so synthetic sites can show dashboard graphs.
                 // These are demo values, not validated engineering calculations.
                 operationalMetrics: {
@@ -395,8 +411,7 @@ function generateHourlyTelemetry(expectedGas, expectedElec, siteName) {
                 rawData: {
                     'Generated Gas (kWh)': actualGas * 1000, // hardcoded value, replace with const
                     'Generated Elec (kWh)': actualElec * 1000, // hardcoded value, replace with const
-                    'Generated Heat (kWh)': actualGas * 8000 // hardcoded value, replace with const
-
+                    'Generated Heat (kWh)': actualGas * 1000 * 0.8 // hardcoded value, replace with const
                 }
             });
         }
@@ -676,7 +691,6 @@ let dbElecProfileChart, dbThermalProfileChart, dbSteamChart, dbLthwChart;
 let dbTempChart, dbMcrChart, regionalSavingsChart;
 let mainChart;
 let heatChart, availabilityChart, elecGenChart, lthwChart;
-let currentOperationalLabels = [];
 let zoomChartInstance = null;
 let cefComparisonChart = null;
 
@@ -956,6 +970,7 @@ async function init() {
 
     // data needs to be loaded depending on user input!!!!! not all of it!!!
     await loadAllRealSiteCSVs();
+    state.telemetryLoading = false; // switch off, loading is done
 
     // Add explicit listeners to date fields for instant style/refresh
     const dStart = document.getElementById('dateStart');
@@ -1276,7 +1291,7 @@ function populateSiteSelect() {
 // =====================================================================
 
 const RANGE_LABELS = {
-    '24h': 'Last 24 Hours',
+    '24h': 'Yesterday',
     'month': 'Last 30 Days',
     'year': 'Financial Year to Date',
     'calyear': 'Calendar Year to Date'
@@ -1467,7 +1482,7 @@ if (state.timeRange === '24h' && !r.custom) {
         : '';
 
     const period24h =
-        `Last 24 Hours: ${windowStart} - ${windowEnd} ·`;
+        `Yesterday: ${windowStart} - ${windowEnd} ·`;
 
     if (periodsInRange.size === 0) {
         el.textContent =
@@ -1708,35 +1723,44 @@ function getLatestAvailableTelemetryDate(sitesToCheck) {
 // Sites without data through the portfolio end date should show gaps.
 // Missing dates must never cause the range to move backwards merely
 // to obtain 30 populated days.
-function get30DayEndDate(filteredData) {
+function get30DayEndDate(filteredData = null) {
+    // getActiveDateRange() calls this without arguments, so work out the
+    // sites in the current view here: one site, or every site in All Sites.
+    const sitesToCheck = filteredData || (
+        state.selectedSite === 'all'
+            ? state.data
+            : state.data.filter(site => site.name === state.selectedSite)
+    );
+
     // Test mode remains explicitly controlled by ?asof=
     if (getTestModeDate()) {
         return getAnchorDate();
     }
 
-    // Live feed follows today's dashboard date.
-    if (TELEMETRY_MODE === 'live') {
-        return getAnchorDate();
-    }
+    // Production uses daily CSVs, so anchor the period to the
+    // newest telemetry date actually available for this view.
+    const latestDate = getLatestAvailableTelemetryDate(sitesToCheck);
 
-    // Daily/batch feed follows the newest telemetry available
-    // across whichever sites this view contains.
-    if (TELEMETRY_MODE === 'daily') {
-        const latestDate =
-            getLatestAvailableTelemetryDate(filteredData);
+    return latestDate
+        ? parseISODateLocal(latestDate)
+        : getAnchorDate();
+}
 
-        if (latestDate) {
-            return parseISODateLocal(latestDate);
-        }
-    }
+// Telemetry for the sites in the current view (one site, or every site in
+// All Sites). Daily/batch mode uses this so EVERY chart in the view shares
+// the same Yesterday end time - the newest reading across the view.
+function getVisibleTelemetry() {
+    const sites = state.selectedSite === 'all'
+        ? state.data
+        : state.data.filter(site => site.name === state.selectedSite);
 
-    return getAnchorDate();
+    return sites.flatMap(site => site.hourly || []);
 }
 
 // =====================================================================
 // REVIEW: LAST 24 HOURS DATA AVAILABILITY
 // ---------------------------------------------------------------------
-// The end of the "Last 24 Hours" window depends on how telemetry is
+// The end of the "Yesterday" window depends on how telemetry is
 // supplied in production.
 //
 // Option 1 - LIVE FEED:
@@ -1746,7 +1770,7 @@ function get30DayEndDate(filteredData) {
 //
 // Option 2 - DAILY / BATCH FEED:
 // If the server only receives completed daily CSV files, using the current
-// clock time could create a misleading mostly-empty "Last 24 Hours" view.
+// clock time could create a misleading mostly-empty "Yesterday" view.
 // In this case, the window should end at the latest telemetry timestamp
 // currently available from the feed/server.
 //
@@ -1758,33 +1782,17 @@ function get30DayEndDate(filteredData) {
 // and renderCoverageSubtitle() should all use the SAME resolved end time.
 // =====================================================================
 function get24HourEndTime(hourlyData = []) {
-
-    // TEST MODE:
-    // ?asof= gives us a date rather than a clock time.
-    // Treat that date as complete for testing.
     if (getTestModeDate()) {
-        const endTime = getAnchorDate();
-        endTime.setHours(23, 30, 0, 0);
-        return endTime;
-    }
+    // The as-of date represents the reporting day.
+    // Its final half-hour period is timestamped 00:00 the following day.
+    const endTime = getAnchorDate();
+    endTime.setDate(endTime.getDate() + 1);
+    endTime.setHours(0, 0, 0, 0);
+    return endTime;
+}
 
-    // LIVE FEED:
-    // Use the most recently completed half-hour relative to now.
-    if (TELEMETRY_MODE === 'live') {
-        const endTime = getAnchorDate();
-
-        endTime.setMinutes(
-            endTime.getMinutes() < 30 ? 0 : 30,
-            0,
-            0
-        );
-
-        return endTime;
-    }
-
-    // DAILY FEED:
-    // Use the timestamp of the latest telemetry row actually available.
-    if (TELEMETRY_MODE === 'daily' && hourlyData.length > 0) {
+    // Yesterday ends at the latest telemetry timestamp available.
+    if (hourlyData.length > 0) {
         const sorted = [...hourlyData].sort((a, b) =>
             `${a.date} ${a.time || '00:00'}`.localeCompare(
                 `${b.date} ${b.time || '00:00'}`
@@ -1792,22 +1800,19 @@ function get24HourEndTime(hourlyData = []) {
         );
 
         const latest = sorted[sorted.length - 1];
-
         const endTime = parseISODateLocal(latest.date);
         const [hour, minute] = (latest.time || '00:00')
             .split(':')
             .map(Number);
 
         endTime.setHours(hour, minute, 0, 0);
-
         return endTime;
     }
 
     return null;
 }
 // 24h uses a rolling window ending at the dashboard's current
-// "as of" date/time, not at the latest available telemetry reading.
-//
+// time depending on telemetry_mode
 // Readings retain their genuine timestamp dates. Missing expected
 // half-hours remain missing and are shown as gaps.
 function getFilteredRows(hourlyData) {
@@ -1816,7 +1821,9 @@ function getFilteredRows(hourlyData) {
     const r = getActiveDateRange();
 
     if (state.timeRange === '24h' && !r.custom) {
-        const endTime = get24HourEndTime();
+        const endTime = get24HourEndTime(getVisibleTelemetry());
+
+        if (!endTime) return [];
 
         const startTime = new Date(endTime);
         startTime.setHours(startTime.getHours() - 24);
@@ -1846,6 +1853,7 @@ function getFilteredRows(hourlyData) {
 }
 
 function updateDashboard() {
+    resetNoDataStates();
     updateContractButton();
     const isAll = state.selectedSite === 'all';
     
@@ -2750,26 +2758,111 @@ function formatBucketLabel(key) {
 // static 24h snapshot from the financial report, which looked like real
 // data for the selected period.
 function renderNoDataCharts(canvasIds, site) {
-    const r = (typeof getActiveDateRange === 'function') ? getActiveDateRange() : null;
-    const fmt = iso => new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    const r = getActiveDateRange();
+
+    // Uses the same labels as the reporting-period buttons
+    // (keys: 24h, month, year, calyear, contract).
+    const label = (r && r.custom)
+        ? 'this custom range'
+        : (RANGE_LABELS[state.timeRange] || 'Selected Period');
+
     let latest = null;
-    ((site && site.hourly) || []).forEach(h => { if (!latest || h.date > latest) latest = h.date; });
 
-    let label = 'this period';
-    if (r && r.custom) label = 'this custom range';
-    else if (typeof RANGE_LABELS !== 'undefined' && RANGE_LABELS[state.timeRange]) label = RANGE_LABELS[state.timeRange];
+    ((site && site.hourly) || []).forEach(h => {
+        if (!latest || h.date > latest) {
+            latest = h.date;
+        }
+    });
 
-    let msg = `No data for ${label}`;
-    if (r) msg += ` (${fmt(r.from)} – ${fmt(r.to)})`;
-    msg += latest ? `. Latest reading: ${fmt(latest)}.` : '. No readings loaded for this site.';
+    const fmt = iso => {
+        if (!iso) return '';
+        const d = parseISODateLocal(iso);
+
+        return d.toLocaleDateString('en-GB', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric'
+        });
+    };
+
+    // While CSVs are still loading, say so rather than "No data".
+    let msg = state.telemetryLoading
+        ? 'Loading telemetry...'
+        : `No data for ${label}`;
+
+    if (!state.telemetryLoading) {
+        if (r) {
+            msg += ` (${fmt(r.from)} - ${fmt(r.to)})`;
+        }
+
+        msg += latest
+            ? `. Latest reading: ${fmt(latest)}.`
+            : '. No readings loaded for this site.';
+    }
 
     canvasIds.forEach(id => {
         const canvas = document.getElementById(id);
-        if (!canvas || !canvas.parentElement) return;
-        canvas.parentElement.innerHTML =
-            `<div class="no-data-state" style="height:100%; display:flex; align-items:center; justify-content:center; ` +
-            `text-align:center; padding:1rem; color:var(--text-muted); font-size:0.85rem; ` +
-            `border:1px dashed var(--border); border-radius:0.5rem;">${msg}</div>`;
+
+        if (!canvas || !canvas.parentElement) {
+            return;
+        }
+
+        const parent = canvas.parentElement;
+
+        // Hide rather than remove the canvas.
+        // The same canvas is needed again when data becomes available.
+        canvas.style.display = 'none';
+
+        let emptyState = parent.querySelector('.no-data-state');
+
+        if (!emptyState) {
+            emptyState = document.createElement('div');
+            emptyState.className = 'no-data-state';
+
+            emptyState.style.cssText =
+                'height:100%; display:flex; align-items:center; ' +
+                'justify-content:center; text-align:center; padding:1rem; ' +
+                'color:var(--text-muted); font-size:0.85rem; ' +
+                'border:1px dashed var(--border); border-radius:0.5rem;';
+
+            parent.appendChild(emptyState);
+        }
+
+        emptyState.textContent = msg;
+    });
+}
+
+function restoreChartCanvas(canvasId) {
+    const canvas = document.getElementById(canvasId);
+
+    if (!canvas || !canvas.parentElement) {
+        return;
+    }
+
+    canvas.style.display = '';
+
+    const emptyState =
+        canvas.parentElement.querySelector('.no-data-state');
+
+    if (emptyState) {
+        emptyState.remove();
+    }
+}
+
+// Called at the start of every updateDashboard().
+// Clears every no-data message and shows every hidden canvas, so each
+// chart starts fresh. Any renderer that still has no data for the new
+// selection simply hides its canvas again via renderNoDataCharts().
+function resetNoDataStates() {
+    document.querySelectorAll('.no-data-state').forEach(emptyState => {
+        const parent = emptyState.parentElement;
+        const canvas = parent ? parent.querySelector('canvas') : null;
+
+        if (canvas) {
+            canvas.style.display = '';
+        }
+
+        emptyState.remove();
     });
 }
 
@@ -3260,12 +3353,17 @@ function renderMetrics(filteredData) {
 }
 
 // Builds the 48 expected half-hour positions for the rolling
-// Last 24 Hours window ending at the dashboard's "as of" time.
+// Yesterday window ending at the dashboard's "as of" time.
 //
 // These are axis positions only. A position with no matching telemetry
 // will be plotted as null rather than being filled with invented data.
 function get24HourAxis() {
-    const endTime = get24HourEndTime();
+    // Same end time as getFilteredRows(), so the axis, the filtered rows
+    // and the coverage subtitle always describe the same window.
+    const endTime = get24HourEndTime(getVisibleTelemetry())
+
+    if (!endTime) return [];
+
     const axis = [];
 
     for (let p = CONSTANTS.PERIODS_PER_DAY - 1; p >= 0; p--) {
@@ -3290,55 +3388,137 @@ function get24HourAxis() {
     return axis;
 }
 
+// All Sites view for the Consumption Trends chart:
+// true  = stacked (portfolio total, each site's share)
+// false = separate lines (compare sites against each other)
+function toggleTrendStack() {
+    state.stackTrends = !state.stackTrends;
+    // Only this chart uses the setting, so only redraw this chart.
+    // The button only shows in All Sites mode, so every site is in view.
+    renderChart(state.data);
+}
+
+// Adds the view toggle button next to the Consumption Trends title (All Sites only)
+function renderTrendStackToggle(isAll) {
+    const canvas = document.getElementById('mainChart');
+    if (!canvas || !canvas.parentElement) return;
+
+    let btn = document.getElementById('trendStackToggle');
+    if (!btn) {
+        btn = document.createElement('button');
+        btn.id = 'trendStackToggle';
+        btn.className = 'btn btn-outline';
+        btn.style.cssText = 'font-size: 0.7rem; padding: 0.2rem 0.6rem; margin-left: 0.75rem; vertical-align: middle; text-transform: none; letter-spacing: normal;';
+        btn.addEventListener('click', toggleTrendStack);
+
+        // Find the chart's title by its text and put the button next to it
+        const title = [...document.querySelectorAll('h1, h2, h3, h4')]
+            .find(h => h.textContent.includes('Consumption Trends'));
+        if (title) title.appendChild(btn);
+        else canvas.parentElement.insertAdjacentElement('beforebegin', btn);
+    }
+
+    btn.style.display = isAll ? 'inline-flex' : 'none';
+    btn.textContent = state.stackTrends
+        ? 'Switch to: Compare Sites'
+        : 'Switch to: Portfolio Total';
+}
 
 function renderChart(filteredData) {
     if (typeof Chart === 'undefined') {
-        console.error("Chart.js is not loaded. Skipping chart rendering.");
+        console.error(
+            'Chart.js is not loaded. Skipping chart rendering.'
+        );
         return;
     }
-    const ctx = document.getElementById('mainChart').getContext('2d');
-    if (state.charts.trends) state.charts.trends.destroy();
+
+    if (state.charts.trends) {
+        state.charts.trends.destroy();
+        state.charts.trends = null;
+    }
 
     const hasTelemetry = filteredData.some(site =>
         getFilteredRows(site.hourly || []).length > 0
     );
 
     if (!hasTelemetry) {
-        const canvas = document.getElementById('mainChart');
-
-        if (canvas && canvas.parentElement) {
-            renderNoDataCharts(['mainChart'], filteredData[0] || null);
-        }
+        renderNoDataCharts(
+            ['mainChart'],
+            filteredData[0] || null
+        );
 
         return;
     }
-    
+
+    restoreChartCanvas('mainChart');
+
+    const canvas = document.getElementById('mainChart');
+
+    if (!canvas) {
+        return;
+    }
+
+    const ctx = canvas.getContext('2d');
+
     let labels = [];
     let datasets = [];
     const isAll = state.selectedSite === 'all';
 
-    if (state.timeRange === '24h') {
-    const site = filteredData[0];
-        if (site) {
-            const recent = getFilteredRows(site.hourly);
-            const axis = get24HourAxis();
+        renderTrendStackToggle(isAll);
 
-            const rowsByTime = {};
+    // Stacked = filled bands; Compare = plain lines
+    const stackStyle = color => state.stackTrends
+        ? { borderColor: color, backgroundColor: color, fill: true, borderWidth: 0 }
+        : { borderColor: color, backgroundColor: 'transparent', fill: false, borderWidth: 2 };
 
-            recent.forEach(h => {
-                rowsByTime[`${h.date} ${h.time}`] = h;
+        if (state.timeRange === '24h') {
+        const axis = get24HourAxis();
+        labels = axis.map(p => p.label);
+
+        // Index a site's filtered rows by "date time" so each axis slot can find its reading
+        const indexByTime = site => {
+            const byTime = {};
+            getFilteredRows(site.hourly || []).forEach(h => {
+                byTime[`${h.date} ${h.time}`] = h;
             });
+            return byTime;
+        };
 
-            labels = axis.map(p => p.label);
+        if (isAll) {
+            // All Sites: one line per site (gas + electricity per half-hour).
+            // Previously only filteredData[0] (Cheltenham) was plotted.
+            const colors = [
+                '#6366f1', '#f43f5e', '#10b981', '#f59e0b', '#8b5cf6',
+                '#06b6d4', '#eab308', '#d946ef', '#ff7a00', '#14b8a6',
+                '#ec4899', '#22c55e', '#3b82f6', '#f97316', '#a855f7',
+                '#0ea5e9', '#84cc16', '#f472b6', '#fbbf24', '#4facfe'
+            ];
+
+            datasets = filteredData.map((site, i) => {
+                const byTime = indexByTime(site);
+                const siteIndex = state.data.findIndex(s => s.name === site.name);
+                const color = colors[(siteIndex !== -1 ? siteIndex : i) % colors.length];
+
+                return {
+                    label: site.name,
+                    data: axis.map(p => {
+                        const h = byTime[p.key];
+                        return h ? (h.actualGas || 0) + (h.actualElec || 0) : null;
+                    }),
+                    ...stackStyle(color),
+                    tension: 0.3,
+                    pointRadius: 0,
+                    spanGaps: false
+                };
+            });
+        } else {
+            // Single site: gas and electricity as separate lines
+            const byTime = indexByTime(filteredData[0]);
 
             datasets = [
                 {
                     label: 'Actual Gas (MWh)',
-                    data: axis.map(p =>
-                        rowsByTime[p.key]
-                            ? rowsByTime[p.key].actualGas
-                            : null
-                    ),
+                    data: axis.map(p => byTime[p.key] ? byTime[p.key].actualGas : null),
                     borderColor: '#fb7185',
                     backgroundColor: 'rgba(251, 113, 133, 0.1)',
                     fill: true,
@@ -3347,11 +3527,7 @@ function renderChart(filteredData) {
                 },
                 {
                     label: 'Actual Electricity (MWh)',
-                    data: axis.map(p =>
-                        rowsByTime[p.key]
-                            ? rowsByTime[p.key].actualElec
-                            : null
-                    ),
+                    data: axis.map(p => byTime[p.key] ? byTime[p.key].actualElec : null),
                     borderColor: '#818cf8',
                     backgroundColor: 'rgba(129, 140, 248, 0.1)',
                     fill: true,
@@ -3412,9 +3588,7 @@ function renderChart(filteredData) {
                 return {
                     label: site.name,
                     data: labels.map(l => (l in siteSeries[site.name]) ? siteSeries[site.name][l] : null),
-                    backgroundColor: color,
-                    fill: true,
-                    borderWidth: 0,
+                    ...stackStyle(color),
                     pointRadius: 0
                 };
             });
@@ -3475,7 +3649,15 @@ function renderChart(filteredData) {
                     tension: 0.4
                 }
             ];
+            // Real sites: expected is a copy of actual, so don't draw it
+            if (!isSyntheticSite(site.name)) {
+                datasets = datasets.filter(d => d.label !== 'Expected Consumption');
+            }
         }
+    }
+    // Daily ranges: show dates as DD/MM (24h labels are already times)
+    if (state.timeRange !== '24h') {
+        labels = labels.map(formatBucketLabel);
     }
 
     state.charts.trends = new Chart(ctx, {
@@ -3503,7 +3685,7 @@ function renderChart(filteredData) {
             },
             scales: {
                 y: {
-                    stacked: isAll && state.timeRange !== '24h',
+                    stacked: isAll && state.stackTrends,
                     beginAtZero: true,
                     grid: { color: 'rgba(255, 255, 255, 0.05)' },
                     ticks: { color: '#94a3b8' }
@@ -3515,20 +3697,109 @@ function renderChart(filteredData) {
             }
         }
     });
-    registerChart('mainChart', state.charts.trends, 'Energy Performance Trends');
+    registerChart('mainChart', state.charts.trends, 'Consumption Trends');
 }
 
-function setOpRange(range) {
-    state.opRange = range;
-    // Update active button styling
-    document.querySelectorAll('.op-range-btn').forEach(btn => btn.classList.remove('active'));
-    const btnId = range === 'custom' ? null : `opBtn-${range}`;
-    if (btnId) {
-        const btn = document.getElementById(btnId);
-        if (btn) btn.classList.add('active');
-    }
-    const site = state.data.find(s => s.name === 'Cheltenham General Hospital');
-    if (site) renderOperationalCharts(site);
+// Groups one site's readings for the selected period into buckets
+// (half-hours for 24h, days otherwise) and totals gas, electricity and heat.
+// Days with too few readings are left out so they show as gaps.
+// Shared by both Operational Detailed Analysis renderers.
+function groupOperationalBuckets(site) {
+    const rowsByBucket = {};
+    getFilteredRows(site.hourly || []).forEach(h => {
+        const key = telemetryBucketKey(h);
+        if (!rowsByBucket[key]) rowsByBucket[key] = [];
+        rowsByBucket[key].push(h);
+    });
+
+    const buckets = {};
+    Object.entries(rowsByBucket).forEach(([key, rows]) => {
+        if (state.timeRange !== '24h' && !hasEnoughDailyReadings(rows)) return;
+
+        buckets[key] = { gas: 0, elec: 0, heat: 0, count: rows.length };
+        rows.forEach(h => {
+            buckets[key].gas += h.actualGas || 0;
+            buckets[key].elec += h.actualElec || 0;
+            buckets[key].heat += h.heatDemand || 0;
+        });
+    });
+    return buckets;
+}
+
+// Shared y-axis/options helper for both Operational Detailed Analysis
+// renderers (single site and All Sites).
+// Y-axis always starts at zero so bar heights are honest, and the top
+// includes any forecast/target line so it can't be cut off.
+function chartOpts(yLabel, dataArray, referenceArray = []) {
+    const values = [...dataArray, ...referenceArray]
+        .filter(v => typeof v === 'number' && !isNaN(v));
+
+    const max = values.length ? Math.max(...values) : 0;
+
+    return {
+        responsive: true,
+        maintainAspectRatio: false,
+
+        plugins: {
+            legend: {
+                labels: {
+                    color: '#94a3b8',
+                    boxWidth: 14
+                }
+            },
+            tooltip: {
+                mode: 'index',
+                intersect: false,
+                backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                titleColor: '#94a3b8',
+                bodyColor: '#f8fafc',
+                borderColor: 'rgba(255,255,255,0.1)',
+                borderWidth: 1,
+                padding: 10,
+                bodyFont: {
+                    family: 'Outfit'
+                }
+            }
+        },
+
+        scales: {
+            x: {
+                ticks: {
+                    color: '#94a3b8',
+                    maxRotation: 45,
+                    autoSkip: true,
+                    maxTicksLimit: 14
+                },
+                grid: {
+                    color: 'rgba(255,255,255,0.05)'
+                }
+            },
+
+            xReference: {
+                display: false,
+                offset: false,
+                grid: {
+                    display: false
+                }
+            },
+
+            y: {
+                min: 0,
+                suggestedMax: max > 0 ? max * 1.1 : 10,
+                ticks: {
+                    color: '#94a3b8'
+                },
+                grid: {
+                    color: 'rgba(255,255,255,0.05)'
+                },
+                title: {
+                    display: true,
+                    text: yLabel,
+                    color: '#64748b'
+                }
+            }
+        }
+    };
 }
 
 function renderOperationalCharts(site) {
@@ -3550,56 +3821,23 @@ function renderOperationalCharts(site) {
 
         return;
     }
-    
-    // Ensure chronological sorting
-    data.sort((a, b) => (a.date + (a.time || '')) > (b.date + (b.time || '')) ? 1 : -1);
 
-    // --- Group by date for bar charts ---
-    const rowsByDate = {};
+    const byDate = groupOperationalBuckets(site);
 
-    data.forEach(h => {
-        if (!rowsByDate[h.date]) {
-            rowsByDate[h.date] = [];
-        }
+    let dateKeys;
+    let labels;
+    if (state.timeRange === '24h') {
+        const axis = get24HourAxis();
+        dateKeys = axis.map(p => p.key);
+        labels = axis.map(p => p.label);
+    } else {
+        dateKeys = getDateAxis(Object.keys(byDate));
+        labels = dateKeys.map(formatBucketLabel);
+    }
 
-        rowsByDate[h.date].push(h);
-    });
-
-    const byDate = {};
-
-    Object.entries(rowsByDate).forEach(([date, rows]) => {
-        if (
-            state.timeRange !== '24h' &&
-            !hasEnoughDailyReadings(rows)
-        ) {
-            return;
-        }
-
-        byDate[date] = {
-            gas: 0,
-            elec: 0,
-            heat: 0,
-            count: rows.length
-        };
-
-        rows.forEach(h => {
-            byDate[date].gas += h.actualGas || 0;
-            byDate[date].elec += h.actualElec || 0;
-            byDate[date].heat += h.heatDemand || 0;
-        });
-    });
-
-    const dateKeys = getDateAxis(Object.keys(byDate));
-
-    // Format date labels nicely (dd/mm)
-    const labels = dateKeys.map(d => {
-        const parts = d.split('-');
-        return `${parts[2]}/${parts[1]}`;
-    });
-    currentOperationalLabels = labels;
 
     // Update metric labels dynamically based on state.timeRange
-    const rangeText = state.timeRange === '24h' ? 'Daily' : ((state.timeRange === 'year' || state.timeRange === 'calyear' || state.timeRange === 'contract') ? 'Annual' : 'Monthly');
+    const rangeText = state.timeRange === '24h' ? 'Half-Hourly' : 'Daily';
     const labelAvail = document.getElementById('label-availabilityChart');
     if (labelAvail) labelAvail.textContent = `${rangeText} CHP Availability (Hours)`;
     const labelElec = document.getElementById('label-elecGenChart');
@@ -3609,77 +3847,22 @@ function renderOperationalCharts(site) {
 
     // Data arrays for charts
     const heatByDay = dateKeys.map(d => !byDate[d] ? null : parseFloat((byDate[d].heat).toFixed(1)));
-    const availHours = dateKeys.map(d => !byDate[d] ? null : parseFloat(((byDate[d].count / 48) * 24).toFixed(1)));  // settlement periods → hours
+    // Each reading = half an hour. Daily: up to 24 hrs. 24h mode: 0.5 per slot.
+    const availHours = dateKeys.map(d => !byDate[d] ? null : parseFloat((byDate[d].count * 0.5).toFixed(1)));  // settlement periods → hours
     const elecByDay = dateKeys.map(d => !byDate[d] ? null : parseFloat((byDate[d].elec).toFixed(3)));
     const gasAsLTHW = dateKeys.map(d => !byDate[d] ? null : parseFloat((byDate[d].gas * 0.9).toFixed(3)));  // approx LTHW from gas
 
     // Forecast baselines derived from site metrics
-    const forecastAvail = dateKeys.map(() => 24);  // 24 hrs/day target
+    // Target: 24 hrs per day, or 0.5 hrs per half-hour slot in 24h mode
+    const forecastAvail = dateKeys.map(() => state.timeRange === '24h' ? 0.5 : 24);
     const siteDefaults = getSiteDefaultMetrics(site.name);
     const expElec = site.metrics ? site.metrics.expectedElec : siteDefaults.expectedElec;
     const expGas = site.metrics ? site.metrics.expectedGas : siteDefaults.expectedGas;
-    const forecastElec = dateKeys.map(() => parseFloat((expElec / 30).toFixed(3)));
-    const forecastLTHW = dateKeys.map(() => parseFloat((expGas / 30 * 0.9).toFixed(3)));
+    const perBucket = state.timeRange === '24h' ? 30 * 48 : 30;
+    const forecastElec = dateKeys.map(() => parseFloat((expElec / perBucket).toFixed(3)));
+    const forecastLTHW = dateKeys.map(() => parseFloat((expGas / perBucket * 0.9).toFixed(3)));
 
-    const chartOpts = (yLabel, dataArray, datasetType = 'bar') => {
-        dataArray = dataArray.filter(v => v !== null && v !== undefined);
-        // Calculate smart bounds
-        let min = Math.min(...dataArray);
-        let max = Math.max(...dataArray);
-        
-        // Special case for Availability (Hours) - usually around 24
-        if (yLabel === 'Hours' && min > 15) {
-            min = 22;
-            max = 25;
-        } else if (max > 0) {
-            const range = max - min;
-            const avg = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
-            
-            // If variation is small (< 15% of avg), zoom in
-            if (range < avg * 0.15 && avg > 0) {
-                min = Math.floor(min - (avg * 0.05));
-                max = Math.ceil(max + (avg * 0.05));
-                if (min < 0) min = 0;
-            } else {
-                min = 0;
-                max = Math.ceil(max * 1.1);
-            }
-        } else {
-            min = 0;
-            max = 10;
-        }
-
-        return {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { 
-                legend: { labels: { color: '#94a3b8', boxWidth: 14 } },
-                tooltip: {
-                    mode: 'index',
-                    intersect: false,
-                    backgroundColor: 'rgba(15, 23, 42, 0.9)',
-                    titleColor: '#94a3b8',
-                    bodyColor: '#f8fafc',
-                    borderColor: 'var(--border)',
-                    borderWidth: 1,
-                    padding: 10,
-                    bodyFont: { family: 'Outfit' }
-                }
-            },
-            scales: {
-                x: { ticks: { color: '#94a3b8', maxRotation: 45, autoSkip: true, maxTicksLimit: 14 }, grid: { color: 'rgba(255,255,255,0.05)' } },
-                y: { 
-                    min: min,
-                    max: max,
-                    ticks: { color: '#94a3b8' }, 
-                    grid: { color: 'rgba(255,255,255,0.05)' }, 
-                    title: { display: true, text: yLabel, color: '#64748b' } 
-                }
-            }
-        };
-    };
-
-    // 1. Heat Demand Chart
+     // 1. Heat Demand Chart
     if (heatChart) heatChart.destroy();
     heatChart = new Chart(document.getElementById('heatChart'), {
         type: 'line',
@@ -3692,12 +3875,12 @@ function renderOperationalCharts(site) {
                 backgroundColor: 'rgba(67, 233, 123, 0.15)',
                 fill: true,
                 tension: 0.3,
-                pointRadius: dateKeys.length > 20 ? 0 : 3
+                pointRadius: (state.timeRange === '24h' || dateKeys.length <= 20) ? 3 : 0
             }]
         },
-        options: chartOpts('kWh', heatByDay, 'line')
+        options: chartOpts('kWh', heatByDay)
     });
-    registerChart('heatChart', heatChart, 'Heat Demand Analysis (kW)');
+    registerChart('heatChart', heatChart, 'Heat Demand Analysis (kWh)');
 
     // 2. CHP Availability Chart
     if (availabilityChart) availabilityChart.destroy();
@@ -3706,13 +3889,13 @@ function renderOperationalCharts(site) {
         data: {
             labels,
             datasets: [
-                { label: 'Actual Hours', data: availHours, backgroundColor: '#4facfe' },
-                { label: 'Target', data: forecastAvail, type: 'line', borderColor: '#f8fafc', borderDash: [4, 4], pointRadius: 0 }
+                { label: 'Actual Hours', data: availHours, backgroundColor: '#4facfe', order: 1 },
+                { label: 'Target', data: forecastAvail, type: 'line', borderColor: '#f8fafc', borderWidth: 2, borderDash: [], pointRadius: 0, order: 0, xAxisID: 'xReference' }
             ]
         },
-        options: chartOpts('Hours', availHours, 'bar')
+        options: chartOpts('Hours', availHours, forecastAvail)
     });
-    registerChart('availabilityChart', availabilityChart, 'Monthly CHP Availability (Hours)');
+    registerChart('availabilityChart', availabilityChart, 'CHP Availability (Hours)');
 
     // 3. CHP Generated Electricity
     if (elecGenChart) elecGenChart.destroy();
@@ -3721,11 +3904,11 @@ function renderOperationalCharts(site) {
         data: {
             labels,
             datasets: [
-                { label: 'Actual MWh', data: elecByDay, backgroundColor: '#a18cd1' },
-                { label: 'Forecast', data: forecastElec, type: 'line', borderColor: '#f8fafc', borderDash: [4, 4], pointRadius: 0 }
+                { label: 'Actual MWh', data: elecByDay, backgroundColor: '#a18cd1', order: 1 },
+                { label: 'Forecast', data: forecastElec, type: 'line', borderColor: '#f8fafc', borderWidth: 2, borderDash: [], pointRadius: 0, order: 0, xAxisID: 'xReference' }
             ]
         },
-        options: chartOpts('MWh', elecByDay, 'bar')
+        options: chartOpts('MWh', elecByDay, forecastElec)
     });
     registerChart('elecGenChart', elecGenChart, 'CHP Generated Electricity (MWh)');
 
@@ -3736,11 +3919,11 @@ function renderOperationalCharts(site) {
         data: {
             labels,
             datasets: [
-                { label: 'Actual MWh', data: gasAsLTHW, backgroundColor: '#fb7185' },
-                { label: 'Forecast', data: forecastLTHW, type: 'line', borderColor: '#f8fafc', borderDash: [4, 4], pointRadius: 0 }
+                { label: 'Actual MWh', data: gasAsLTHW, backgroundColor: '#fb7185', order: 1 },
+                { label: 'Forecast', data: forecastLTHW, type: 'line', borderColor: '#f8fafc', borderWidth: 2, borderDash: [], pointRadius: 0, order: 0, xAxisID: 'xReference' }
             ]
         },
-        options: chartOpts('MWh', gasAsLTHW, 'bar')
+        options: chartOpts('MWh', gasAsLTHW, forecastLTHW)
     });
     registerChart('lthwChart', lthwChart, 'LTHW Utilisation (MWh)');
 }
@@ -3753,7 +3936,7 @@ function renderOperationalComparisonCharts() {
     );
 
     if (sitesWithTelemetry.length === 0) {
-        renderNoDataCharts(
+            renderNoDataCharts(
             [
                 'heatChart',
                 'availabilityChart',
@@ -3766,58 +3949,32 @@ function renderOperationalComparisonCharts() {
         return;
     }
 
-    // Union all dates across all sites
-    const dateMap = {};
-    const siteDataGrouped = {}; // { siteName: { date: { gas, elec, heat, count } } }
-
+    // One set of buckets per site: siteDataGrouped[siteName][bucket]
+    const siteDataGrouped = {};
     state.data.forEach(site => {
-        const periodRows = getFilteredRows(site.hourly);
-        siteDataGrouped[site.name] = {};
-
-        const rowsByDate = {};
-
-        periodRows.forEach(h => {
-            if (!rowsByDate[h.date]) {
-                rowsByDate[h.date] = [];
-            }
-
-            rowsByDate[h.date].push(h);
-
-            // Keep the date available to the shared portfolio axis.
-            dateMap[h.date] = true;
-        });
-
-        Object.entries(rowsByDate).forEach(([date, rows]) => {
-            if (
-                state.timeRange !== '24h' &&
-                !hasEnoughDailyReadings(rows)
-            ) {
-                return;
-            }
-
-            siteDataGrouped[site.name][date] = {
-                gas: 0,
-                elec: 0,
-                heat: 0,
-                count: rows.length
-            };
-
-            rows.forEach(h => {
-                siteDataGrouped[site.name][date].gas += h.actualGas || 0;
-                siteDataGrouped[site.name][date].elec += h.actualElec || 0;
-                siteDataGrouped[site.name][date].heat += h.heatDemand || 0;
-            });
-        });
+        siteDataGrouped[site.name] = groupOperationalBuckets(site);
     });
 
-    const dateKeys = getDateAxis(Object.keys(dateMap));
-    const labels = dateKeys.map(d => {
-        const parts = d.split('-');
-        return `${parts[2]}/${parts[1]}`;
-    });
-    currentOperationalLabels = labels;
+    // Readings exist somewhere, but if no site had a complete enough day...
+    const anyBuckets = Object.values(siteDataGrouped)
+        .some(siteBuckets => Object.keys(siteBuckets).length > 0);
+    if (!anyBuckets) {
+        renderNoDataCharts(['heatChart', 'availabilityChart', 'elecGenChart', 'lthwChart'], null);
+        return;
+    }
 
-    const rangeText = state.timeRange === '24h' ? 'Daily' : ((state.timeRange === 'year' || state.timeRange === 'calyear') ? 'Annual' : 'Monthly');
+    let dateKeys;
+    let labels;
+    if (state.timeRange === '24h') {
+        const axis = get24HourAxis();
+        dateKeys = axis.map(p => p.key);
+        labels = axis.map(p => p.label);
+    } else {
+        dateKeys = getDateAxis([]);
+        labels = dateKeys.map(formatBucketLabel);
+    }
+
+    const rangeText = state.timeRange === '24h' ? 'Half-Hourly' : 'Daily';
     const labelAvail = document.getElementById('label-availabilityChart');
     if (labelAvail) labelAvail.textContent = `${rangeText} CHP Availability (Hours)`;
     const labelElec = document.getElementById('label-elecGenChart');
@@ -3825,13 +3982,15 @@ function renderOperationalComparisonCharts() {
     const labelLthw = document.getElementById('label-lthwChart');
     if (labelLthw) labelLthw.textContent = `${rangeText} CHP LTHW Utilisation (MWh)`;
 
+        // Same palette as Consumption Trends, so each site keeps its colour
     const getSiteColor = (index) => {
-        const hues = [
-            220, 345, 150, 45, 270, 325, 190, 15, 95, 290,
-            120, 205, 35, 255, 355, 165, 65, 280, 335, 180
+        const colors = [
+            '#6366f1', '#f43f5e', '#10b981', '#f59e0b', '#8b5cf6',
+            '#06b6d4', '#eab308', '#d946ef', '#ff7a00', '#14b8a6',
+            '#ec4899', '#22c55e', '#3b82f6', '#f97316', '#a855f7',
+            '#0ea5e9', '#84cc16', '#f472b6', '#fbbf24', '#4facfe'
         ];
-        const hue = hues[index % hues.length];
-        return `hsl(${hue}, 85%, 65%)`;
+        return colors[index % colors.length];
     };
 
     // Gather all merged arrays to determine bounds
@@ -3852,10 +4011,10 @@ function renderOperationalComparisonCharts() {
             label: site.name,
             data: dataPoints,
             borderColor: siteColor,
-            backgroundColor: siteColor.replace('65%)', '65%, 0.05)'),
+            backgroundColor: siteColor,
             fill: false,
             tension: 0.3,
-            pointRadius: dateKeys.length > 20 ? 0 : 3
+            pointRadius: (state.timeRange === '24h' || dateKeys.length <= 20) ? 3 : 0
         };
     });
 
@@ -3863,7 +4022,7 @@ function renderOperationalComparisonCharts() {
         const siteColor = getSiteColor(index);
         const dataPoints = dateKeys.map(d => {
             const dayData = siteDataGrouped[site.name][d];
-            const val = dayData ? parseFloat(((dayData.count / 48) * 24).toFixed(1)) : null;
+            const val = dayData ? parseFloat((dayData.count * 0.5).toFixed(1)) : null;
             if (val !== null) allAvails.push(val);
             return val;
         });
@@ -3871,14 +4030,14 @@ function renderOperationalComparisonCharts() {
             label: site.name,
             data: dataPoints,
             borderColor: siteColor,
-            backgroundColor: siteColor.replace('65%)', '65%, 0.05)'),
+            backgroundColor: siteColor,
             fill: false,
             tension: 0.3,
-            pointRadius: dateKeys.length > 20 ? 0 : 3
+            pointRadius: (state.timeRange === '24h' || dateKeys.length <= 20) ? 3 : 0
         };
     });
     // Add Availability Target
-    const forecastAvail = dateKeys.map(() => 24);
+    const forecastAvail = dateKeys.map(() => state.timeRange === '24h' ? 0.5 : 24);
     availDatasets.push({
         label: 'Target',
         data: forecastAvail,
@@ -3901,10 +4060,10 @@ function renderOperationalComparisonCharts() {
             label: site.name,
             data: dataPoints,
             borderColor: siteColor,
-            backgroundColor: siteColor.replace('65%)', '65%, 0.05)'),
+            backgroundColor: siteColor,
             fill: false,
             tension: 0.3,
-            pointRadius: dateKeys.length > 20 ? 0 : 3
+            pointRadius: (state.timeRange === '24h' || dateKeys.length <= 20) ? 3 : 0
         };
     });
 
@@ -3920,89 +4079,37 @@ function renderOperationalComparisonCharts() {
             label: site.name,
             data: dataPoints,
             borderColor: siteColor,
-            backgroundColor: siteColor.replace('65%)', '65%, 0.05)'),
+            backgroundColor: siteColor,
             fill: false,
             tension: 0.3,
-            pointRadius: dateKeys.length > 20 ? 0 : 3
+            pointRadius: (state.timeRange === '24h' || dateKeys.length <= 20) ? 3 : 0
         };
     });
-
-    const chartOptsComp = (yLabel, dataArrayMerged) => {
-        let min = Math.min(...dataArrayMerged);
-        let max = Math.max(...dataArrayMerged);
-
-        if (yLabel === 'Hours' && min > 15) {
-            min = 15;
-            max = 26;
-        } else if (max > 0) {
-            const range = max - min;
-            const avg = dataArrayMerged.reduce((a, b) => a + b, 0) / dataArrayMerged.length;
-            if (range < avg * 0.15 && avg > 0) {
-                min = Math.max(0, Math.floor(min - (avg * 0.05)));
-                max = Math.ceil(max + (avg * 0.05));
-            } else {
-                min = 0;
-                max = Math.ceil(max * 1.1);
-            }
-        } else {
-            min = 0;
-            max = 10;
-        }
-
-        return {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { 
-                legend: { labels: { color: '#94a3b8', boxWidth: 14 } },
-                tooltip: {
-                    mode: 'index',
-                    intersect: false,
-                    backgroundColor: 'rgba(15, 23, 42, 0.9)',
-                    titleColor: '#94a3b8',
-                    bodyColor: '#f8fafc',
-                    borderColor: 'var(--border)',
-                    borderWidth: 1,
-                    padding: 10,
-                    bodyFont: { family: 'Outfit' }
-                }
-            },
-            scales: {
-                x: { ticks: { color: '#94a3b8', maxRotation: 45, autoSkip: true, maxTicksLimit: 14 }, grid: { color: 'rgba(255,255,255,0.05)' } },
-                y: { 
-                    min: min,
-                    max: max,
-                    ticks: { color: '#94a3b8' }, 
-                    grid: { color: 'rgba(255,255,255,0.05)' }, 
-                    title: { display: true, text: yLabel, color: '#64748b' } 
-                }
-            }
-        };
-    };
 
     // 1. Heat Demand Comparison
     if (heatChart) heatChart.destroy();
     heatChart = new Chart(document.getElementById('heatChart'), {
         type: 'line',
         data: { labels, datasets: heatDatasets },
-        options: chartOptsComp('kWh', allHeats)
+        options: chartOpts('kWh', allHeats)
     });
-    registerChart('heatChart', heatChart, 'Heat Demand Analysis (kW)');
+    registerChart('heatChart', heatChart, 'Heat Demand Analysis (kWh)');
 
     // 2. Availability Comparison
     if (availabilityChart) availabilityChart.destroy();
     availabilityChart = new Chart(document.getElementById('availabilityChart'), {
         type: 'line',
         data: { labels, datasets: availDatasets },
-        options: chartOptsComp('Hours', allAvails)
+        options: chartOpts('Hours', allAvails, forecastAvail)
     });
-    registerChart('availabilityChart', availabilityChart, 'Monthly CHP Availability (Hours)');
+    registerChart('availabilityChart', availabilityChart, 'CHP Availability (Hours)');
 
     // 3. Electricity Generation Comparison
     if (elecGenChart) elecGenChart.destroy();
     elecGenChart = new Chart(document.getElementById('elecGenChart'), {
         type: 'line',
         data: { labels, datasets: elecDatasets },
-        options: chartOptsComp('MWh', allElecs)
+        options: chartOpts('MWh', allElecs)
     });
     registerChart('elecGenChart', elecGenChart, 'CHP Generated Electricity (MWh)');
 
@@ -4011,7 +4118,7 @@ function renderOperationalComparisonCharts() {
     lthwChart = new Chart(document.getElementById('lthwChart'), {
         type: 'line',
         data: { labels, datasets: lthwDatasets },
-        options: chartOptsComp('MWh', allLthws)
+        options: chartOpts('MWh', allLthws)
     });
     registerChart('lthwChart', lthwChart, 'LTHW Utilisation (MWh)');
 }
@@ -4029,7 +4136,6 @@ function handleSort(column) {
 function renderTable() {
     const tbody = document.getElementById('tableBody');
     tbody.innerHTML = '';
-
     const priorityBadge = document.getElementById('priorityBadge');
 
     // Clear all sort indicators
@@ -4048,57 +4154,67 @@ function renderTable() {
         currentIndicator.style.opacity = '1';
     }
 
-    // Calculate metrics and priority for each site
+    // Calculate metrics for each site.
+    // Uses getSiteStats() so the table matches the KPI cards exactly
+    // (same prices, CCL, night tariff and site carbon factors).
     const sitePerformance = state.data.map(site => {
-        let actual = 0, exp = 0, actualCost = 0, contractualCost = 0;
-        const periodRows = getFilteredRows(site.hourly);
-        
-        periodRows.forEach(h => {
-            actual += (h.actualGas + h.actualElec);
-            exp += (h.expectedGas + h.expectedElec);
-            
-            const gasPrice = (site.metrics ? (state.actualTariffs ? site.metrics.actualPriceGas : site.metrics.contractualPriceGas) : 0.04) || 0.04;
-            const elecPrice = (site.metrics ? (state.actualTariffs ? site.metrics.actualPriceElec : site.metrics.contractualPriceElec) : 0.18) || 0.18;
-            const contractualGasPrice = (site.metrics ? site.metrics.contractualPriceGas : 0.035) || 0.035;
-            const contractualElecPrice = (site.metrics ? site.metrics.contractualPriceElec : 0.15) || 0.15;
-            actualCost += (h.actualGas * 1000 * gasPrice) + (h.actualElec * 1000 * elecPrice);
-            contractualCost += (h.expectedGas * 1000 * contractualGasPrice) + (h.expectedElec * 1000 * contractualElecPrice);
-        });
+        const stats = getSiteStats(site);
 
-        const varPct = exp > 0 ? ((actual / exp) - 1) * 100 : 0;
-        const carbon = (actual * 0.2);
-        const modelSavingsPotential = actualCost * 0.12; 
-        
-        // Fetch excusing causes value from state.cefData
+        const actual = stats.energyVal;
+        const exp = stats.expGas + stats.expElec;
+        const actualCost = stats.actualCost;
+        const contractualCost = stats.contractualCost;
+        const carbon = stats.carbonVal;
+
+        // REVIEW: real sites have no independent expected/forecast data yet.
+        // The CSV parser copies actual into expected, so variance and status
+        // would always be ~100% and meaningless
+
+        // need to fix in general how Christie and Cheltenham fake expected
+        // data is used in the dashboard so this is a quick fix for now
+        // since seeing some of the forecast/expected stuff visually
+        // at least tells me it works as intended even if values wrong
+        const hasExpected =
+        isSyntheticSite(site.name) || site.hasExpectedData === true;
+        const varPct = hasExpected && exp > 0
+            ? ((actual / exp) - 1) * 100
+            : null;
+        const statusScore = hasExpected && contractualCost > 0
+            ? (actualCost / contractualCost) * 100
+            : null;
+
+        // Excusing causes come from the CEF report for the selected CEF month
         const monthData = state.cefData ? state.cefData[state.selectedCefMonth] : null;
         const cefSite = monthData ? monthData[site.name] : null;
         const excusing = cefSite ? (cefSite.ytdExcusing || 0) : 0;
 
-        const priorityScore = (Math.abs(varPct) * 1.5) + (carbon / 5) + (modelSavingsPotential / 500);
-        const statusScore = contractualCost > 0 ? (actualCost / contractualCost) * 100 : 100;
-
-        return { ...site, actual, exp, varPct, carbon, actualCost, contractualCost, excusing, modelSavingsPotential, priorityScore, statusScore };
+        return { ...site, actual, exp, varPct, carbon, actualCost, contractualCost, excusing, statusScore, hasExpected };
     });
 
-    // Determine the high priority sites (Amber or Red: statusScore >= 97%)
-    const highPriorityCount = sitePerformance.filter(s => s.statusScore >= 97).length;
+    // High priority = Amber or Red (status >= 97%). Sites with no status are excluded.
+    const isHighPriority = s => s.statusScore !== null && s.statusScore >= 97;
+    const highPriorityCount = sitePerformance.filter(isHighPriority).length;
 
     // Filter display sites if the high priority toggle is active
     let displaySites = [...sitePerformance];
     if (state.filterHighPriority) {
-        displaySites = displaySites.filter(s => s.statusScore >= 97);
+        displaySites = displaySites.filter(isHighPriority);
     }
 
     // Sort displaySites based on state.sortCol and state.sortDir
     displaySites.sort((a, b) => {
         let valA = a[state.sortCol];
         let valB = b[state.sortCol];
-        
+
+        // N/A values always go to the bottom
+        if (valA === null && valB === null) return 0;
+        if (valA === null) return 1;
+        if (valB === null) return -1;
+
         if (typeof valA === 'string') {
             valA = valA.toLowerCase();
             valB = valB.toLowerCase();
         }
-
         if (valA < valB) return state.sortDir === 'asc' ? -1 : 1;
         if (valA > valB) return state.sortDir === 'asc' ? 1 : -1;
         return 0;
@@ -4106,10 +4222,24 @@ function renderTable() {
 
     displaySites.forEach(site => {
         const row = document.createElement('tr');
-        
-        // High than 103% -> Red, 97% to 103% -> Amber, less than 97% -> Green
-        const statusClass = site.statusScore > 103 ? 'badge-danger' : site.statusScore >= 97 ? 'badge-warning' : 'badge-success';
-        const statusLabel = site.statusScore.toFixed(1) + '%';
+
+        // Higher than 103% -> Red, 97% to 103% -> Amber, less than 97% -> Green.
+        // N/A when the site has no independent expected data.
+        const hasStatus = site.statusScore !== null;
+        const statusClass = !hasStatus ? 'badge-glow-neutral'
+            : site.statusScore > 103 ? 'badge-danger'
+            : site.statusScore >= 97 ? 'badge-warning'
+            : 'badge-success';
+        const statusLabel = hasStatus ? site.statusScore.toFixed(1) + '%' : 'N/A';
+
+        const statusTooltip = !hasStatus
+            ? 'No independent expected data for this site yet, so status cannot be calculated.'
+            : `Status Score: ${site.statusScore.toFixed(1)}% of expected costs occurred.<br>` +
+              (site.statusScore > 103
+                  ? "Critical: Cost exceeds 103% of expectation."
+                  : site.statusScore >= 97
+                      ? "Review: Cost is within expected variance (97% - 103%)."
+                      : "Healthy: Cost is below 97% of expectation.");
 
         if (site.isMock) {
             row.style.background = 'rgba(79, 172, 254, 0.08)';
@@ -4117,25 +4247,23 @@ function renderTable() {
             row.setAttribute('data-tooltip', 'This site uses simulated (Mock) data');
         }
 
-        const statusTooltip = `Status Score: ${site.statusScore.toFixed(1)}% of expected costs occurred.<br>` +
-            (site.statusScore > 103 
-                ? "Critical: Cost exceeds 103% of expectation." 
-                : site.statusScore >= 97 
-                    ? "Review: Cost is within expected variance (97% - 103%)." 
-                    : "Healthy: Cost is below 97% of expectation.");
+        const noForecast = '<span class="text-muted">No forecast</span>';
+        const varCell = site.varPct === null
+            ? '<td class="text-muted">N/A</td>'
+            : `<td class="${site.varPct > 0 ? 'diff-up' : 'diff-down'}">${site.varPct > 0 ? '+' : ''}${site.varPct.toFixed(1)}%</td>`;
 
         row.innerHTML = `
             <td>${site.name} ${site.isMock ? '<span style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: #fbbf24; color: #1e3a8a; -webkit-text-fill-color: #1e3a8a; font-size: 10px; font-weight: 800; margin-left: 0.5rem; vertical-align: middle; position: relative; top: -1px; box-shadow: 0 0 4px rgba(251, 191, 36, 0.5);" title="Dummy / Simulated Data">D</span>' : ''}</td>
             <td>${site.actual.toFixed(1)}</td>
-            <td>${site.exp.toFixed(1)}</td>
-            <td class="${site.varPct > 0 ? 'diff-up' : 'diff-down'}">${site.varPct > 0 ? '+' : ''}${site.varPct.toFixed(1)}%</td>
+            <td ${site.hasExpected ? '' : 'data-tooltip="No independent expected/forecast data for this site yet."'}>${site.hasExpected ? site.exp.toFixed(1) : noForecast}</td>
+            ${varCell}
             <td>${site.carbon.toFixed(1)}</td>
-            <td>£${(site.contractualCost / 1000).toFixed(1)}k</td>
+            <td ${site.hasExpected ? '' : 'data-tooltip="No contractual baseline for this site yet."'}>${site.hasExpected ? '£' + (site.contractualCost / 1000).toFixed(1) + 'k' : noForecast}</td>
             <td>£${(site.actualCost / 1000).toFixed(1)}k</td>
             <td data-tooltip="Year-to-Date Excusing Causes: £${Math.round(site.excusing).toLocaleString()}">${site.excusing === 0 ? '£0' : '£' + (site.excusing / 1000).toFixed(1) + 'k'}</td>
             <td data-tooltip="${statusTooltip}"><span class="badge ${statusClass}">${statusLabel}</span></td>
         `;
-        
+
         // Add click listener for deep dive
         row.style.cursor = 'pointer';
         row.classList.add('clickable-row');
@@ -4152,11 +4280,25 @@ function renderTable() {
         tbody.appendChild(row);
     });
 
+    // Explain why real sites show "No forecast" / N/A
+    let tableNote = document.getElementById('tableForecastNote');
+    if (!tableNote) {
+        tableNote = document.createElement('p');
+        tableNote.id = 'tableForecastNote';
+        tableNote.className = 'text-muted';
+        tableNote.style.cssText = 'font-size: 0.75rem; margin-top: 0.75rem;';
+        tbody.closest('table').insertAdjacentElement('afterend', tableNote);
+    }
+    const noForecastSites = sitePerformance.filter(s => !s.hasExpected).map(s => s.name);
+    tableNote.textContent = noForecastSites.length
+        ? `Expected, Contractual Cost, Variance and Status are not available for ${noForecastSites.join(', ')}: no forecast data is loaded for these sites yet. Mock [D] sites use simulated expected values.`
+        : '';
+
     // Update Priority Badge
     if (priorityBadge) {
         priorityBadge.textContent = `High Priority: ${highPriorityCount} Sites`;
         priorityBadge.style.display = highPriorityCount > 0 ? 'inline-block' : 'none';
-        
+
         if (state.filterHighPriority) {
             priorityBadge.style.background = "rgba(246, 211, 101, 0.8)";
             priorityBadge.style.color = "#1e293b";
@@ -4168,7 +4310,7 @@ function renderTable() {
             priorityBadge.style.boxShadow = "none";
             priorityBadge.style.border = "none";
         }
-        
+
         priorityBadge.setAttribute('data-tooltip', "Triage Tool: Flags sites requiring immediate attention (Red or Amber).<br>Click this badge to filter table to only show High Priority sites!");
     }
 }
@@ -4255,7 +4397,6 @@ function extractData() {
 // Load CSV telemetry for every site the registry marks as real-data.
 // Runs sequentially so the fetch batches don't overwhelm a local server,
 // and restores the user's selected site afterwards.
-// CSV_RACE_FIX_V1
 // Load real-site telemetry without touching state.selectedSite.
 // Data loading and UI selection are deliberately separate concerns.
 async function loadAllRealSiteCSVs() {
@@ -4520,7 +4661,11 @@ function renderRawDataTable() {
     body.innerHTML = '';
 
     if (state.rawCSVHeaders.length === 0) {
+
         if (state.selectedSite === 'all') {
+            // REVIEW: Raw Data fallback exposes forecastGas / forecastElec. 
+            // Confirm source of genuine real-site forecast data. 
+            // Don't present copied/derived placeholders as real forecasts.
             const fallbackHeaders = ['Site Name', 'Date', 'Time', 'Actual Gas (MWh)', 'Actual Elec (MWh)', 'Forecast Gas (MWh)', 'Forecast Elec (MWh)', 'Heat Demand (kWh)'];
             
             // Render Headers
@@ -4641,9 +4786,9 @@ function renderRawDataTable() {
         filteredRows = state.rawCSVRows.filter(row => {
             const timestamp = row[0];
             if (!timestamp) return false;
-            const dateParts = timestamp.split(' ')[0].split('/');
-            if (dateParts.length !== 3) return false;
-            const isoDate = `${dateParts[2]}-${dateParts[1]}-${dateParts[0]}`;
+            const parsedTimestamp = parseCSVTimestamp(timestamp);
+            if (!parsedTimestamp) return false;
+            const isoDate = parsedTimestamp.isoDate;
             if (dateFrom && isoDate < dateFrom) return false;
             if (dateTo && isoDate > dateTo) return false;
             return true;
@@ -4929,8 +5074,6 @@ function openDeepDive(type) {
         return;
     }
     
-    // If 'all' is selected, we can show the primary site (CGH) or a portfolio summary
-    // For now, let's find the active site or default to the first site in data
     let site = state.data.find(s => s.name === siteName);
     if (siteName === 'all' || !site) {
         site = state.data.find(s => s.name === DEFAULT_SITE) || state.data[0];
@@ -5045,6 +5188,9 @@ function renderCarbonDeepDive(site, title, content) {
     title.innerHTML = `Carbon Emissions Breakdown: <span style="color: #10b981">${site.name}</span>`;
     
     const stats = getSiteStats(site);
+    const gasCarbonFactor = site.metrics?.carbonFactorGas ?? CONSTANTS.CARBON_GAS;
+    const elecCarbonFactor = site.metrics?.carbonFactorElec ?? CONSTANTS.CARBON_ELEC;
+
     
     const segments = {
         'Morning (06:00-12:00)': { actual: 0, target: 0 },
@@ -5062,8 +5208,13 @@ function renderCarbonDeepDive(site, title, content) {
             else if (hour >= 12 && hour < 18) segKey = 'Day / Afternoon (12:00-18:00)';
             else if (hour >= 18 && hour < 24) segKey = 'Evening (18:00-00:00)';
 
-            const actualCarbon = (h.actualGas * 0.18) + (h.actualElec * 0.21);
-            const targetCarbon = (h.expectedGas * 0.18) + (h.expectedElec * 0.21);
+            const actualCarbon =
+                (h.actualGas * gasCarbonFactor) +
+                (h.actualElec * elecCarbonFactor);
+
+            const targetCarbon =
+                (h.expectedGas * gasCarbonFactor) +
+                (h.expectedElec * elecCarbonFactor);
 
             segments[segKey].actual += actualCarbon;
             segments[segKey].target += targetCarbon;
@@ -5082,12 +5233,11 @@ function renderCarbonDeepDive(site, title, content) {
                 <table style="width: 100%; border-collapse: collapse;">
                     <tr style="border-bottom: 1px solid var(--border);">
                         <td style="padding: 0.8rem 0;">Electricity (Grid)</td>
-                        <td style="text-align: right; font-weight: bold; padding: 0.8rem 0; color: white;">${((stats.
-                            elecDayVol + stats.elecNightVol) * 0.21).toFixed(1)} tCO2e</td>
+                        <td style="text-align: right; font-weight: bold; padding: 0.8rem 0; color: white;">${(((stats.elecDayVol + stats.elecNightVol) * elecCarbonFactor).toFixed(1))} tCO2e</td>
                     </tr>
                     <tr style="border-bottom: 1px solid var(--border);">
                         <td style="padding: 0.8rem 0;">Natural Gas</td>
-                        <td style="text-align: right; font-weight: bold; padding: 0.8rem 0; color: white;">${(stats.gasVol * 0.18).toFixed(1)} tCO2e</td>
+                        <td style="text-align: right; font-weight: bold; padding: 0.8rem 0; color: white;">${(stats.gasVol * gasCarbonFactor).toFixed(1)} tCO2e</td>
                     </tr>
                     <tr style="font-size: 1.1rem; font-weight: bold; color: #10b981;">
                         <td style="padding: 1rem 0;">Total Emissions</td>
@@ -6280,15 +6430,17 @@ async function handleAddSite(e) {
 
             dataLines.forEach(line => {
                 const cols = line.split(',');
-                if (cols.length < 28) return;
+                if (cols.length < 29) return;
                 // REVIEW: `cols[28]` is 29 column for heat kwh, 
                 // but this check only allows rows w/ less than 29 columns 
                 // (because indexing starts at 0) 
                 // Should this be `< 29`?
 
                 const timestamp = cols[0];
-                const dateParts = timestamp.split(' ')[0].split('/');
-                const isoDate = `${dateParts[2]}-${dateParts[1]}-${dateParts[0]}`;
+                // Same timestamp parser as the main CSV loader (handles both date formats)
+                const parsedTimestamp = parseCSVTimestamp(timestamp);
+                if (!parsedTimestamp) return;   // skip rows with an unreadable timestamp
+                const isoDate = parsedTimestamp.isoDate;
 
                 const gasM3 = parseFloat(cols[3]) || 0;
                 const elecDay = parseFloat(cols[4]) || 0;
@@ -6383,8 +6535,7 @@ function saveState() {
     try {
         // localStorage holds CONFIG ONLY - never telemetry.
         // Synthetic telemetry is regenerated on load; real telemetry is
-        // re-fetched by loadSiteCSV(). Keeping `hourly` out means storage
-        // stays a few KB no matter how many sites are added.
+        // re-fetched by loadSiteCSV(). 
         const dataToSave = state.data.map(site => {
             const copy = { ...site };
             delete copy.hourly;
@@ -6397,7 +6548,6 @@ function saveState() {
             selectedSite: state.selectedSite,
             explorerConfigs: state.explorerConfigs,
             timeRange: state.timeRange,
-            opRange: state.opRange,
             liveModel: state.liveModel,
             actualTariffs: state.actualTariffs,
             hideGraphsOnComparison: state.hideGraphsOnComparison
@@ -6413,7 +6563,6 @@ function saveState() {
                 selectedSite: state.selectedSite,
                 explorerConfigs: state.explorerConfigs,
                 timeRange: state.timeRange,
-                opRange: state.opRange,
                 liveModel: state.liveModel,
                 actualTariffs: state.actualTariffs,
                 hideGraphsOnComparison: state.hideGraphsOnComparison
@@ -6475,21 +6624,32 @@ function loadState() {
         state.selectedSite = canonicalSiteName(parsed.selectedSite || DEFAULT_SITE);
         state.explorerConfigs = parsed.explorerConfigs || [];
         state.timeRange = parsed.timeRange || 'year';
-        state.opRange = parsed.opRange || 'all';
         state.liveModel = parsed.liveModel || false;
         state.actualTariffs = parsed.actualTariffs || false;
         state.hideGraphsOnComparison = parsed.hideGraphsOnComparison || false;
 
         // Migration & Regeneration Logic
-        state.data.forEach(site => {
-            // Metrics always come from the registry. Synthetic sites also get
-            // their telemetry regenerated here; real sites wait for loadSiteCSV().
-            if (site.isMock) {
-                site.metrics = getSiteDefaultMetrics(site.name);
-                site.hourly = generateHourlyTelemetry(site.metrics.expectedGas, site.metrics.expectedElec, site.name);
-            } else if (!site.metrics) {
-                site.metrics = getSiteDefaultMetrics(site.name);
-            }
+    state.data.forEach(site => {
+        // The registry is the source of truth for whether a site is real
+        // or synthetic. Do this before deciding whether to generate telemetry.
+        site.isMock = isSyntheticSite(site.name);
+
+        // Metrics come from the registry defaults when they are missing.
+        if (!site.metrics) {
+            site.metrics = getSiteDefaultMetrics(site.name);
+        }
+
+        // Synthetic sites regenerate their telemetry after reload.
+        // Real sites remain empty until loadSiteCSV() loads genuine telemetry.
+        if (site.isMock) {
+            site.hourly = generateHourlyTelemetry(
+                site.metrics.expectedGas,
+                site.metrics.expectedElec,
+                site.name
+            );
+        } else {
+            site.hourly = [];
+        }
 
             if (site.name === "Cheltenham General Hospital") {
                 // Ensure historical data and metrics are present for Cheltenham
@@ -6664,11 +6824,6 @@ function loadState() {
                     }, 500);
                 }
             }
-
-            // Provenance always comes from the registry, never from
-            // whatever was persisted in localStorage.
-            site.isMock = isSyntheticSite(site.name);
-
             // Resilient check: If it is a mock site and does not have dashboardData, sync its default values
             if (site.isMock && defaultSiteData[site.name] && (!site.dashboardData || !site.dashboardData.monthlySavingsVariance)) {
                 const defaults = defaultSiteData[site.name];
@@ -6849,37 +7004,67 @@ function populateDataExplorer() {
     // Headers for dropdown
     let headers = [];
     if (state.selectedSite === 'all') {
-        const headerCounts = {};
-        state.data.forEach(s => {
-            if (s.rawHeaders) {
-                s.rawHeaders.forEach(h => {
-                    headerCounts[h] = (headerCounts[h] || 0) + 1;
+    // All Sites uses trusted common parsed metrics rather than
+    // trying to match site-specific raw CSV header names.
+    headers = [
+        'Actual Gas',
+        'Actual Electricity',
+        'Heat Demand'
+    ];
+        } else {
+            const site = state.data.find(
+                s => s.name === state.selectedSite
+            );
+
+            if (site && site.rawHeaders) {
+                headers = site.rawHeaders.filter(h => {
+                    const cleanHeader = h
+                        .replace('CGH.', '')
+                        .replace('CH ', '')
+                        .trim()
+                        .toLowerCase();
+
+                    return cleanHeader !== 'timestamp' &&
+                        cleanHeader !== 'period' &&
+                        cleanHeader !== 'time' &&
+                        cleanHeader !== 'xaxisvalue' &&
+                        cleanHeader !== 'xaxisvalues' &&
+                        cleanHeader !== 'interval';
+                });
+
+            } else if (
+                state.rawCSVHeaders &&
+                state.rawCSVHeaders.length > 0
+            ) {
+                headers = state.rawCSVHeaders.filter(h => {
+                    const cleanHeader = h
+                        .replace('CGH.', '')
+                        .replace('CH ', '')
+                        .trim()
+                        .toLowerCase();
+
+                    return cleanHeader !== 'timestamp' &&
+                        cleanHeader !== 'period' &&
+                        cleanHeader !== 'time' &&
+                        cleanHeader !== 'xaxisvalue' &&
+                        cleanHeader !== 'xaxisvalues' &&
+                        cleanHeader !== 'interval';
                 });
             }
-        });
-        delete headerCounts['Timestamp'];
-        delete headerCounts['Period'];
-        delete headerCounts['Time'];
-        
-        headers = Object.keys(headerCounts)
-            .filter(h => headerCounts[h] > 1)
-            .sort((a, b) => a.localeCompare(b));
-            
-        if (headers.length === 0) {
-            isExplorerVisible = false;
         }
-    } else {
-        const site = state.data.find(s => s.name === state.selectedSite);
-        if (site && site.rawHeaders) {
-            headers = site.rawHeaders.filter(h => h !== 'Timestamp' && h !== 'Period' && h !== 'Time');
-        } else if (state.rawCSVHeaders && state.rawCSVHeaders.length > 0) {
-            headers = state.rawCSVHeaders.filter(h => h !== 'Timestamp' && h !== 'Period' && h !== 'Time');
+
+        if (
+            headers.length === 0 &&
+            state.selectedSite !== 'all'
+        ) {
+            headers = [
+                'Actual Gas',
+                'Actual Electricity',
+                'Forecast Gas',
+                'Forecast Electricity',
+                'Heat Demand'
+            ];
         }
-    }
-    
-    if (headers.length === 0 && state.selectedSite !== 'all') {
-        headers = ['Actual Gas', 'Actual Electricity', 'Forecast Gas', 'Forecast Electricity', 'Heat Demand'];
-    }
     // REVIEW: In all sites mode, explorer is hidden when no raw header is shared
     // by more than one site (it is only checking raw headers?). !all it isn't using these
     // common metrics above and why not? They should be shared across sites even if sites
@@ -6922,6 +7107,28 @@ function populateDataExplorer() {
             `;
             container.appendChild(card);
             if (window.lucide) lucide.createIcons();
+        }
+
+        // Refresh metric options in case the selected site has changed.
+        const metricSelect = card.querySelector('select');
+
+        if (metricSelect) {
+            const previousValue = config.colName;
+
+            metricSelect.innerHTML = headers.map(h =>
+                `<option value="${h.replace(/"/g, '&quot;')}">
+                    ${h.replace('CGH.', '').replace(/\(.*\)/, '')}
+                </option>`
+            ).join('');
+
+            // Keep the existing metric if it is available for this site.
+            if (headers.includes(previousValue)) {
+                metricSelect.value = previousValue;
+            } else if (headers.length > 0) {
+                // Otherwise switch the config to the first valid metric.
+                config.colName = headers[0];
+                metricSelect.value = headers[0];
+            }
         }
         
         // Always render/update
@@ -7000,10 +7207,13 @@ function renderChartInstance(id) {
     let labels;
 
     if (is24h) {
-        // 24h keeps individual half-hourly readings.
-        axisKeys = rowsBase.map(h => `${h.date} ${h.time}`);
+        // Use the same expected 48 half-hour positions as the other 24h charts.
+        // Missing readings remain gaps instead of disappearing from the x-axis.
+        const axis = get24HourAxis();
 
-        labels = rowsBase.map(h => h.time || h.date);
+        
+        axisKeys = axis.map(p => p.key);
+        labels = axis.map(p => p.label);
 
     } else {
         // Longer ranges use one position per calendar day,
@@ -7651,6 +7861,10 @@ function renderDashboardComparisonSection() {
         const displayName = getRegionalReportName(site.name);
         const region = getSiteRegion(site.name);
         if (!region || !regionalDetails[region]) return;
+                if (!hasSavingsReport(site.name)) {
+            regionalDetails[region].push({ site: displayName, monthly: null, ytd: null });
+            return;
+        }
 
         let monthly = 0;
         let ytd = 0;
@@ -7672,6 +7886,13 @@ function renderDashboardComparisonSection() {
         regionalSums[region].monthly += monthly;
         regionalSums[region].ytd += ytd;
     });
+
+    // Regions where no site has a savings report show N/A, not £0
+    for (const region in regionalSums) {
+        if (!regionalDetails[region].some(r => r.monthly !== null)) {
+            regionalSums[region] = { monthly: null, ytd: null };
+        }
+    }
 
     // Add total row to each regional details list
     for (const region in regionalDetails) {
@@ -8070,14 +8291,13 @@ function renderRegionalSavingsChart() {
         "London": { monthly: 0, ytd: 0 }
     };
 
+        const reported = new Set();
     state.data.forEach(site => {
-
         const region = getSiteRegion(site.name);
         if (!region || !regionalSums[region]) return;
-
+        if (!hasSavingsReport(site.name)) return;   // no report: leave it out, not £0
         let monthly = 0;
         let ytd = 0;
-
         if (site.dashboardData) {
             monthly = site.dashboardData.monthlySavingsVariance || 0;
             ytd = site.dashboardData.ytdSavingsVariance || 0;
@@ -8085,10 +8305,15 @@ function renderRegionalSavingsChart() {
             monthly = site.financialMetrics.monthlySavingsVariance || 0;
             ytd = site.financialMetrics.ytdSavingsVariance || 0;
         }
-
         regionalSums[region].monthly += monthly;
         regionalSums[region].ytd += ytd;
+        reported.add(region);
     });
+
+    // Regions with no reporting sites get no bar rather than a £0 bar
+    for (const region in regionalSums) {
+        if (!reported.has(region)) regionalSums[region] = { monthly: null, ytd: null };
+    }
     
     const regions = ["Midlands & S. West", "Scotland", "North East", "North West", "London"];
     const monthlyData = [
@@ -8208,8 +8433,45 @@ function renderDashboardComparisonCharts(cghSite, christieSite) {
     let cdCgh = cghDb.chartData;
     let cdChristie = christieDb.chartData;
 
-    if (state.timeRange === '24h') {
-        labels = cdCgh.labels.map(l => (typeof l === 'string' && l.includes(' ')) ? l.split(' ')[1].substring(0, 5) : l);
+if (state.timeRange === '24h') {
+    // Build from telemetry on the same rolling axis as the other 24h charts.
+    // Previously this drew the static report snapshot (db.chartData),
+    // whose final "Period 48" slot is all zeros.
+    const axis = get24HourAxis();
+    labels = axis.map(p => p.label);
+
+    const toSeries = rows => {
+        const byKey = {};
+        rows.forEach(r => {
+            byKey[`${r.date} ${r.time}`] = r.operationalMetrics || null;
+        });
+
+        // Missing reading or missing metric -> null (gap), never 0
+        const pick = field => axis.map(p =>
+            byKey[p.key] ? (byKey[p.key][field] ?? null) : null
+        );
+
+        return {
+            electricalProfile: {
+                generationKWh: pick('generationKWh'),
+                importKWh: pick('importKWh'),
+                exportKWh: pick('exportKWh')
+            },
+            thermalProfile: {
+                chpLthwKWh: pick('chpLthwKWh'),
+                chpSteamKWh: pick('chpSteamKWh'),
+                boilerSteamKWh: pick('boilerSteamKWh')
+            },
+            steam: { chpSteamKWh: pick('chpSteamKWh') },
+            lthw: {
+                chpLthwGenerated: pick('chpLthwGenerated'),
+                chpLthwUtilised: pick('chpLthwUtilised')
+            }
+        };
+    };
+
+    cdCgh = toSeries(getFilteredRows(cghSite.hourly || []));
+    cdChristie = toSeries(getFilteredRows(christieSite.hourly || []));
     } else {
         const cghDaily = {};
         const cghRowsByDate = {};
@@ -8464,91 +8726,69 @@ function renderDashboardComparisonProfileCharts(cghSite, christieSite) {
     let hhCgh = cghDb.hhProfiles;
     let hhChristie = christieDb.hhProfiles;
 
+        // Build both sites' profile series from real telemetry.
+    // 24h: one point per half-hour on the shared rolling axis.
+    // Longer ranges: daily averages, skipping days with too few readings.
+    // Missing readings or metrics stay null (gaps), never 0.
+    // Previously: 24h drew the hhProfiles report snapshot, and longer ranges
+    // drew hardcoded constants for Cheltenham (62 / 45 / 72 / 7.5).
+    const average = values => {
+        const nums = values.filter(v => typeof v === 'number' && !isNaN(v));
+        return nums.length
+            ? nums.reduce((a, b) => a + b, 0) / nums.length
+            : null;
+    };
+
+    let keys;
+    let groupKey;
+
     if (state.timeRange === '24h') {
-        labels = hhCgh.times.map(l => (typeof l === 'string' && l.includes(' ')) ? l.split(' ')[1].substring(0, 5) : l);
+        const axis = get24HourAxis();
+        keys = axis.map(p => p.key);
+        labels = axis.map(p => p.label);
+        groupKey = r => `${r.date} ${r.time}`;
     } else {
-        const cghDaily = {};
-        const cghRowsByDate = {};
-
-        cghRows.forEach(r => {
-            if (!cghRowsByDate[r.date]) {
-                cghRowsByDate[r.date] = [];
-            }
-
-            cghRowsByDate[r.date].push(r);
-        });
-
-        Object.entries(cghRowsByDate).forEach(([date, rows]) => {
-            if (!hasEnoughDailyReadings(rows)) {
-                return;
-            }
-
-            cghDaily[date] = {
-                count: rows.length,
-                t1: 62 * rows.length,
-                t2: 0
-            };
-        });
-
-        const christieDaily = {};
-        const christieRowsByDate = {};
-
-        christieRows.forEach(r => {
-            if (!christieRowsByDate[r.date]) {
-                christieRowsByDate[r.date] = [];
-            }
-
-            christieRowsByDate[r.date].push(r);
-        });
-
-        Object.entries(christieRowsByDate).forEach(([date, rows]) => {
-            if (!hasEnoughDailyReadings(rows)) {
-                return;
-            }
-
-            christieDaily[date] = {
-                count: 0,
-                t1: 0,
-                t2: 0,
-                sp: 0
-            };
-
-            rows.forEach(r => {
-                if (r.operationalMetrics) {
-                    christieDaily[date].t1 +=
-                        r.operationalMetrics.returnTemp1 || 0;
-
-                    christieDaily[date].t2 +=
-                        r.operationalMetrics.returnTemp2 || 0;
-
-                    christieDaily[date].sp +=
-                        r.operationalMetrics.steamPressure || 0;
-
-                    christieDaily[date].count++;
-                }
-            });
-        });
-
-        const sortedDates = getDateAxis([...Object.keys(cghDaily), ...Object.keys(christieDaily)]);
-        labels = sortedDates.map(d => {
-            const p = d.split('-');
-            return `${p[2]}/${p[1]}`;
-        });
-
-        hhCgh = {
-            temp1: sortedDates.map(d => cghDaily[d] ? 62.0 : null),
-            temp2: sortedDates.map(d => cghDaily[d] ? 45.0 : null),
-            mcrPct: sortedDates.map(d => cghDaily[d] ? 72.0 : null),
-            steamPressure: sortedDates.map(d => cghDaily[d] ? 7.5 : null)
-        };
-
-        hhChristie = {
-            temp1: sortedDates.map(d => christieDaily[d] && christieDaily[d].count > 0 ? christieDaily[d].t1 / christieDaily[d].count : null),
-            temp2: sortedDates.map(d => christieDaily[d] && christieDaily[d].count > 0 ? christieDaily[d].t2 / christieDaily[d].count : null),
-            mcrPct: sortedDates.map(d => christieDaily[d] && christieDaily[d].count > 0 ? (christieDaily[d].sp / christieDaily[d].count) * 10 : null),
-            steamPressure: sortedDates.map(d => christieDaily[d] && christieDaily[d].count > 0 ? christieDaily[d].sp / christieDaily[d].count : null)
-        };
+        keys = getDateAxis([]);
+        labels = keys.map(formatBucketLabel);
+        groupKey = r => r.date;
     }
+
+    const toSeries = site => {
+        const groups = {};
+
+        getFilteredRows(site.hourly || []).forEach(r => {
+            const k = groupKey(r);
+            if (!groups[k]) groups[k] = [];
+            groups[k].push(r);
+        });
+
+        const metric = (k, field) => {
+            const rows = groups[k];
+            if (!rows) return null;
+
+            if (state.timeRange !== '24h' && !hasEnoughDailyReadings(rows)) {
+                return null;
+            }
+
+            return average(rows.map(r =>
+                r.operationalMetrics ? r.operationalMetrics[field] : null
+            ));
+        };
+
+        const steamPressure = keys.map(k => metric(k, 'steamPressure'));
+
+        return {
+            temp1: keys.map(k => metric(k, 'returnTemp1')),
+            temp2: keys.map(k => metric(k, 'returnTemp2')),
+            steamPressure: steamPressure,
+            // REVIEW: % MCR approximated as steam pressure x 10,
+            // same approximation as the single-site chart.
+            mcrPct: steamPressure.map(v => v === null ? null : v * 10)
+        };
+    };
+
+    hhCgh = toSeries(cghSite);
+    hhChristie = toSeries(christieSite);
 
     const chartDefaults = {
         responsive: true, maintainAspectRatio: false,
