@@ -27,6 +27,9 @@ const DATA_MONTHS = [
     { year: 2026, month: 4 }
 ];
 
+const DATA_SOURCE = 'csv';
+// Later: 'api'
+
 
 // =====================================================================
 // SITE REGISTRY
@@ -2444,11 +2447,7 @@ function renderCefTracker() {
     if (window.lucide) lucide.createIcons();
 }
 
-function toggleComparisonGraphs() {
-    
-    saveState();
-    updateDashboard();
-}
+
 
 function renderFinancialSummary(site) {
     const container = document.getElementById('financialSummaryContainer');
@@ -4168,108 +4167,40 @@ function getComparisonSiteColor(site, fallbackIndex = 0) {
     ];
 }
 
-function getComparisonKpiChartsHtml() {
-    const chartCard = (title, canvasId) => `
-        <div
-            class="card"
-            style="
-                min-width: 0;
-                max-width: 100%;
-                overflow: hidden;
-                padding: 1rem;
-            "
-        >
-            <p class="metric-label">
-                ${title}
-            </p>
 
-            <div
-                style="
-                    width: 100%;
-                    min-width: 0;
-                    height: 320px;
-                    position: relative;
-                "
-            >
-                <canvas id="${canvasId}"></canvas>
-            </div>
-        </div>
-    `;
 
-    return `
-        <div
-            id="comparisonKpiChartsSection"
-            style="
-                width: 100%;
-                max-width: 100%;
-                min-width: 0;
-                box-sizing: border-box;
-                margin-top: 1.5rem;
-                background: rgba(15, 23, 42, 0.3);
-                border: 1px solid var(--border);
-                border-radius: 0.75rem;
-                padding: 1.5rem;
-            "
-        >
-            <h2
-                class="section-title"
-                style="margin-bottom: 0.25rem;"
-            >
-                Detailed KPI Comparison
-            </h2>
+function renderComparisonExplorerCards() {
+    const container = document.getElementById('comparisonExplorerChartsContainer');
+    const emptyState = document.getElementById('comparisonExplorerEmptyState');
+    if (!container) return;
 
-            <p
-                class="text-muted"
-                style="
-                    font-size: 0.85rem;
-                    margin-bottom: 1.25rem;
-                "
-            >
-                Detailed electrical, thermal and operational profiles for the selected sites.
-            </p>
+    container.replaceChildren();
+    const configs = state.explorerConfigs || [];
+    if (emptyState) emptyState.style.display = configs.length ? 'none' : 'block';
 
-            <div
-                style="
-                    display: grid;
-                    width: 100%;
-                    min-width: 0;
-                    grid-template-columns:
-                        repeat(auto-fit, minmax(min(100%, 460px), 1fr));
-                    gap: 1.5rem;
-                "
-            >
-                ${chartCard(
-                    'Electrical Profile Comparison (kWh)',
-                    'comparisonElectricalProfileChart'
-                )}
+    configs.forEach(config => {
+        const template = document.getElementById('comparisonExplorerCardTemplate');
+        const fragment = template.content.cloneNode(true);
+        const card = fragment.querySelector('.comparison-explorer-card');
+        card.id = `comparisonExplorerCard_${config.id}`;
 
-                ${chartCard(
-                    'Thermal Profile Comparison (kWh)',
-                    'comparisonThermalProfileChart'
-                )}
+        const metricSelect = fragment.querySelector('.comparison-explorer-metric');
+        metricSelect.value = config.colName;
+        metricSelect.addEventListener('change', event =>
+            updateComparisonExplorerConfig(config.id, 'colName', event.target.value)
+        );
 
-                ${chartCard(
-                    'Detailed Steam Output Comparison (kWh)',
-                    'comparisonSteamOutputChart'
-                )}
+        const typeSelect = fragment.querySelector('.comparison-explorer-type');
+        typeSelect.value = config.type;
+        typeSelect.addEventListener('change', event =>
+            updateComparisonExplorerConfig(config.id, 'type', event.target.value)
+        );
 
-                ${chartCard(
-                    'LTHW Generated and Utilised Comparison (kWh)',
-                    'comparisonLthwProfileChart'
-                )}
-
-                ${chartCard(
-                    'Temperature Profile Comparison (°C)',
-                    'comparisonTemperatureChart'
-                )}
-
-                ${chartCard(
-                    '% MCR and Steam Pressure Comparison',
-                    'comparisonMcrPressureChart'
-                )}
-            </div>
-        </div>
-    `;
+        fragment.querySelector('.comparison-explorer-remove')
+            .addEventListener('click', () => removeComparisonExplorerChart(config.id));
+        fragment.querySelector('canvas').id = `comparisonExplorerChart_${config.id}`;
+        container.appendChild(fragment);
+    });
 }
 
 function addComparisonExplorerChart() {
@@ -4315,620 +4246,60 @@ function updateComparisonExplorerConfig(id, key, value) {
     saveState();
 }
 
-function getComparisonExplorerHtml() {
-    const configs = state.explorerConfigs || [];
 
-    const graphCards = configs.map(config => {
-        const metrics = [
-            'Actual Gas',
-            'Actual Electricity',
-            'Heat Demand'
-        ];
-
-        const metricOptions = metrics.map(metric => `
-            <option
-                value="${metric}"
-                ${config.colName === metric ? 'selected' : ''}
-            >
-                ${metric}
-            </option>
-        `).join('');
-
-        return `
-            <div
-                class="table-container"
-                style="
-                    padding: 1.5rem;
-                    position: relative;
-                    min-width: 0;
-                    min-height: 450px;
-                "
-            >
-                <div
-                    style="
-                        display: flex;
-                        justify-content: space-between;
-                        align-items: center;
-                        margin-bottom: 1rem;
-                        gap: 0.5rem;
-                    "
-                >
-                    <select
-                        class="select-site"
-                        style="
-                            flex: 1;
-                            margin: 0;
-                            height: 40px;
-                            padding: 0 2.5rem 0 0.75rem;
-                            line-height: 40px;
-                            box-sizing: border-box;
-                        "
-                        onchange="
-                            updateComparisonExplorerConfig(
-                                '${config.id}',
-                                'colName',
-                                this.value
-                            )
-                        "
-                    >
-                        ${metricOptions}
-                    </select>
-
-                    <select
-                        class="select-site"
-                        style="
-                            width: 100px;
-                            margin: 0;
-                            height: 40px;
-                            padding: 0 2.5rem 0 0.75rem;
-                            line-height: 40px;
-                            box-sizing: border-box;
-                        "
-                        onchange="
-                            updateComparisonExplorerConfig(
-                                '${config.id}',
-                                'type',
-                                this.value
-                            )
-                        "
-                    >
-                        <option
-                            value="line"
-                            ${config.type === 'line' ? 'selected' : ''}
-                        >
-                            Line
-                        </option>
-                        <option
-                            value="bar"
-                            ${config.type === 'bar' ? 'selected' : ''}
-                        >
-                            Bar
-                        </option>
-                    </select>
-
-                    <button
-                        type="button"
-                        class="btn"
-                        style="
-                            background: rgba(239, 68, 68, 0.1);
-                            color: #ef4444;
-                            width: 38px;
-                            height: 38px;
-                            padding: 0;
-                            display: flex;
-                            align-items: center;
-                            justify-content: center;
-                            border: 1px solid rgba(239, 68, 68, 0.2);
-                        "
-                        onclick="
-                            removeComparisonExplorerChart(
-                                '${config.id}'
-                            )
-                        "
-                        title="Remove graph"
-                    >
-                        <i
-                            data-lucide="trash-2"
-                            style="width: 16px;"
-                        ></i>
-                    </button>
-                </div>
-
-                <div
-                    style="
-                        width: 100%;
-                        min-width: 0;
-                        height: 350px;
-                        position: relative;
-                    "
-                >
-                    <canvas
-                        id="comparisonExplorerChart_${config.id}"
-                    ></canvas>
-                </div>
-            </div>
-        `;
-    }).join('');
-
-    return `
-        <div
-            id="comparisonExplorerSection"
-            style="
-                width: 100%;
-                max-width: 100%;
-                min-width: 0;
-                box-sizing: border-box;
-                margin-top: 1.5rem;
-                background: rgba(15, 23, 42, 0.3);
-                border: 1px solid var(--border);
-                border-radius: 0.75rem;
-                padding: 1.5rem;
-            "
-        >
-            <div
-                style="
-                    display: flex;
-                    justify-content: space-between;
-                    align-items: center;
-                    gap: 1rem;
-                    flex-wrap: wrap;
-                    margin-bottom: 1.25rem;
-                "
-            >
-                <div>
-                    <h2
-                        class="section-title"
-                        style="margin-bottom: 0.25rem;"
-                    >
-                        Dynamic Data Explorer
-                    </h2>
-
-                    <p
-                        class="text-muted"
-                        style="font-size: 0.85rem;"
-                    >
-                        Use this tool to explore and compare shared metrics across multiple sites. 
-                        Data is shown half-hourly if 'Yesterday' is selected as the time range and is 
-                        aggregated into daily values for longer reporting periods.
-                    </p>
-                </div>
-
-                <button
-                    type="button"
-                    class="btn btn-primary"
-                    style="
-                        height: 40px;
-                        padding: 0 2.5rem 0 0.75rem;
-                        line-height: 40px;
-                        box-sizing: border-box;
-                        font-size: 0.9rem;
-                    "
-                    onclick="addComparisonExplorerChart()"
-                >
-                    <i
-                        data-lucide="plus"
-                        style="
-                            width: 16px;
-                            margin-right: 0.5rem;
-                            vertical-align: middle;
-                        "
-                    ></i>
-                    Add Graph
-                </button>
-            </div>
-
-            <div
-                id="comparisonExplorerChartsContainer"
-                style="
-                    display: grid;
-                    grid-template-columns:
-                        repeat(auto-fill, minmax(min(100%, 600px), 1fr));
-                    gap: 1.5rem;
-                "
-            >
-                ${
-                    graphCards || `
-                        <div
-                            style="
-                                padding: 3rem;
-                                text-align: center;
-                                color: var(--text-muted);
-                                border: 1px dashed var(--border);
-                                border-radius: 0.75rem;
-                            "
-                        >
-                            No graphs added yet. Click Add Graph.
-                        </div>
-                    `
-                }
-            </div>
-        </div>
-    `;
-}
 
 function renderCompareSitesPage() {
-    const container = document.getElementById('compareSitesPage');
+    const selectedSites = getComparisonSiteData();
+    const chips = document.getElementById('comparisonSiteChips');
+    const select = document.getElementById('comparisonSiteSelect');
+    const emptyState = document.getElementById('comparisonEmptyState');
+    const content = document.getElementById('comparisonContent');
 
-    if (!container) {
-        return;
+    if (chips) {
+        chips.replaceChildren();
+        selectedSites.forEach(site => {
+            const template = document.getElementById('comparisonSiteChipTemplate');
+            const fragment = template.content.cloneNode(true);
+            fragment.querySelector('.comparison-site-chip-name').textContent = site.name;
+            const removeButton = fragment.querySelector('.comparison-site-chip-remove');
+            removeButton.title = `Remove ${site.name}`;
+            removeButton.addEventListener('click', () => removeComparisonSite(site.name));
+            chips.appendChild(fragment);
+        });
     }
 
-    const selectedSites = state.comparisonSites
-        .map(name => state.data.find(site => site.name === name))
-        .filter(Boolean);
+    if (select) {
+        select.replaceChildren(new Option('Choose another site', ''));
+        [...sites]
+            .filter(name => !state.comparisonSites.includes(name))
+            .sort(compareSiteNames)
+            .forEach(name => select.add(new Option(name, name)));
+    }
 
-    const selectedChips = selectedSites.map(site => `
-        <div
-            style="
-                display: inline-flex;
-                align-items: center;
-                gap: 0.5rem;
-                padding: 0.55rem 0.8rem;
-                border-radius: 999px;
-                background: rgba(129, 140, 248, 0.12);
-                border: 1px solid rgba(129, 140, 248, 0.35);
-                color: white;
-                font-size: 0.85rem;
-            "
-        >
-            <span>${site.name}</span>
+    const canCompare = selectedSites.length >= 2;
+    if (emptyState) emptyState.style.display = canCompare ? 'none' : 'block';
+    if (content) content.style.display = canCompare ? 'block' : 'none';
 
-            <button
-                type="button"
-                onclick="removeComparisonSite('${site.name.replace(/'/g, "\\'")}')"
-                style="
-                    border: none;
-                    background: transparent;
-                    color: var(--text-muted);
-                    cursor: pointer;
-                    font-size: 1rem;
-                    line-height: 1;
-                    padding: 0;
-                "
-                title="Remove ${site.name}"
-            >
-                &times;
-            </button>
-        </div>
-    `).join('');
-
-    const availableSites = [...sites]
-        .filter(name => !state.comparisonSites.includes(name))
-        .sort(compareSiteNames);
-
-    const siteOptions = availableSites.map(name => `
-        <option value="${name.replace(/"/g, '&quot;')}">
-            ${name}
-        </option>
-    `).join('');
-
-    container.innerHTML = `
-        <section
-            style="
-                width: 100%;
-                max-width: 100%;
-                min-width: 0;
-                box-sizing: border-box;
-                overflow: hidden;
-                background: rgba(30, 41, 59, 0.4);
-                border: 1px solid var(--border);
-                border-radius: 1rem;
-                padding: 2rem;
-                margin-bottom: 2rem;
-            "
-        >
-            <div
-                style="
-                    display: flex;
-                    justify-content: space-between;
-                    align-items: flex-start;
-                    gap: 1rem;
-                    flex-wrap: wrap;
-                    margin-bottom: 1.5rem;
-                "
-            >
-                <div>
-                    <h1 class="section-title" style="margin-bottom: 0.35rem;">
-                        Compare Sites
-                    </h1>
-
-                    <p class="text-muted" style="font-size: 0.9rem;">
-                        Add the specific sites you want to compare.
-                    </p>
-                </div>
-
-                <button
-                    type="button"
-                    class="btn btn-outline"
-                    onclick="exitComparisonMode()"
-                >
-                    Back to Site Dashboard
-                </button>
-            </div>
-
-            <p class="metric-label" style="margin-bottom: 0.75rem;">
-                SELECTED SITES
-            </p>
-
-            <div
-                id="comparisonSiteChips"
-                style="
-                    display: flex;
-                    flex-wrap: wrap;
-                    align-items: center;
-                    gap: 0.75rem;
-                    margin-bottom: 1.25rem;
-                "
-            >
-                ${selectedChips}
-
-                <div style="display: inline-flex; gap: 0.5rem;">
-                    <select
-                        id="comparisonSiteSelect"
-                        class="select-site"
-                        style="
-                            margin: 0;
-                            min-width: 260px;
-                            height: 40px;
-                        "
-                    >
-                        <option value="">Choose another site</option>
-                        ${siteOptions}
-                    </select>
-
-                    <button
-                        type="button"
-                        class="btn btn-primary"
-                        onclick="addSelectedComparisonSite()"
-                    >
-                        Add Site
-                    </button>
-                </div>
-            </div>
-
-            ${
-                selectedSites.length < 2
-                    ? `
-                        <div
-                            style="
-                                padding: 1.25rem;
-                                border: 1px dashed var(--border);
-                                border-radius: 0.75rem;
-                                color: var(--text-muted);
-                                text-align: center;
-                            "
-                        >
-                            Add at least one more site to begin comparison.
-                        </div>
-                    `
-                    : `
-                        <div
-                            id="comparisonChartsArea"
-                            style="
-                                width: 100%;
-                                max-width: 100%;
-                                min-width: 0;
-                                box-sizing: border-box;
-                                overflow: hidden;
-                                margin-top: 1.5rem;
-                                background: rgba(15, 23, 42, 0.3);
-                                border: 1px solid var(--border);
-                                border-radius: 0.75rem;
-                                padding: 1.5rem;
-                            "
-                        >
-                            <h2
-                                class="section-title"
-                                style="margin-bottom: 0.25rem;"
-                            >
-                                Consumption Trends
-                            </h2>
-
-                            <p
-                                class="text-muted"
-                                style="font-size: 0.85rem; margin-bottom: 1.25rem;"
-                            >
-                                Total gas and electricity consumption for each selected site.
-                            </p>
-
-                            <div
-                                style="
-                                    width: 100%;
-                                    max-width: 100%;
-                                    min-width: 0;
-                                    height: 420px;
-                                    position: relative;
-                                    overflow: hidden;
-                                "
-                            >
-                                <canvas
-                                    id="comparisonConsumptionChart"
-                                    style="
-                                        display: block;
-                                        width: 100% !important;
-                                        max-width: 100% !important;
-                                        height: 100% !important;
-                                    "
-                                ></canvas>
-                            </div>
-                        </div>
-
-                         ${getComparisonKpiChartsHtml()}
-                         ${getComparisonExplorerHtml()}
-
-                            <div
-                                style="
-                                    margin-top: 1.5rem;
-                                    background: rgba(15, 23, 42, 0.3);
-                                    border: 1px solid var(--border);
-                                    border-radius: 0.75rem;
-                                    padding: 1.5rem;
-                                "
-                            >
-                                <h2
-                                    class="section-title"
-                                    style="margin-bottom: 0.25rem;"
-                                >
-                                    Operational Detailed Analysis
-                                </h2>
-
-                                <p
-                                    class="text-muted"
-                                    style="font-size: 0.85rem;
-                                    margin-bottom: 1.25rem;"
-                                >
-                                    Operational metrics for the selected comparison sites.
-                                </p>
-
-                                <div
-                                    style="
-                                        display: grid;
-                                        grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
-                                        gap: 1.5rem;
-                                    "
-                                >
-                                    <div
-                                        class="card"
-                                        style="
-                                            min-width: 0;
-                                            max-width: 100%;
-                                            overflow: hidden;
-                                        "
-                                    >
-                                        <p class="metric-label">
-                                            Heat Demand Analysis (kWh)
-                                        </p>
-
-                                        <div
-                                            style="
-                                                width: 100%;
-                                                min-width: 0;
-                                                height: 300px;
-                                                position: relative;
-                                                overflow: hidden;
-                                            "
-                                        >
-                                            <canvas id="comparisonHeatChart"></canvas>
-                                        </div>
-                                    </div>
-
-                                    <div
-                                        class="card"
-                                        style="
-                                            min-width: 0;
-                                            max-width: 100%;
-                                            overflow: hidden;
-                                        "
-                                    >
-                                        <p
-                                            id="comparisonLabelAvailability"
-                                            class="metric-label"
-                                        >
-                                            CHP Availability (Hours)
-                                        </p>
-
-                                        <div
-                                            style="
-                                                width: 100%;
-                                                min-width: 0;
-                                                height: 300px;
-                                                position: relative;
-                                                overflow: hidden;
-                                            "
-                                        >
-                                            <canvas id="comparisonAvailabilityChart"></canvas>
-                                        </div>
-                                    </div>
-
-                                    <div
-                                        class="card"
-                                        style="
-                                            min-width: 0;
-                                            max-width: 100%;
-                                            overflow: hidden;
-                                        "
-                                    >
-                                        <p
-                                            id="comparisonLabelElectricity"
-                                            class="metric-label"
-                                        >
-                                            CHP Generated Electricity (MWh)
-                                        </p>
-
-                                        <div
-                                            style="
-                                                width: 100%;
-                                                min-width: 0;
-                                                height: 300px;
-                                                position: relative;
-                                                overflow: hidden;
-                                            "
-                                        >
-                                            <canvas id="comparisonElectricityChart"></canvas>
-                                        </div>
-                                    </div>
-
-                                    <div
-                                        class="card"
-                                        style="
-                                            min-width: 0;
-                                            max-width: 100%;
-                                            overflow: hidden;
-                                        "
-                                    >
-                                        <p
-                                            id="comparisonLabelLthw"
-                                            class="metric-label"
-                                        >
-                                            CHP LTHW Utilisation (MWh)
-                                        </p>
-
-                                        <div
-                                            style="
-                                                width: 100%;
-                                                min-width: 0;
-                                                height: 300px;
-                                                position: relative;
-                                                overflow: hidden;
-                                            "
-                                        >
-                                            <canvas id="comparisonLthwChart"></canvas>
-                                        </div>
-                                    </div>
-                                </div>
-                        </div>
-                        
-                    `
-            }
-        </section>
-    `;
+    renderComparisonExplorerCards();
 
     const currentTitleEl = document.getElementById('currentSiteTitle');
-
-    if (currentTitleEl) {
-        currentTitleEl.textContent = 'Site Comparison';
-    }
-
+    if (currentTitleEl) currentTitleEl.textContent = 'Site Comparison';
     const subtitle = document.getElementById('dateRangeSubtitle');
-
     if (subtitle) {
-        subtitle.textContent =
-            selectedSites.length < 2
-                ? 'Select at least two sites'
-                : `Comparing ${selectedSites.length} selected sites`;
+        subtitle.textContent = canCompare
+            ? `Comparing ${selectedSites.length} selected sites`
+            : 'Select at least two sites';
     }
 
-    if (selectedSites.length >= 2) {
+    if (canCompare) {
         renderComparisonConsumptionChart();
         renderSelectedKpiComparisonCharts();
         renderComparisonDataExplorer();
         renderSelectedOperationalComparisonCharts();
     }
-
-    if (window.lucide) {
-        lucide.createIcons();
-    }
+    if (window.lucide) lucide.createIcons();
 }
+
 
 function updateComparisonExplorerMetric(metric) {
     state.comparisonExplorerMetric = metric;
@@ -9216,24 +8587,31 @@ function populateDataExplorer() {
             card.style.position = 'relative';
             card.style.minHeight = '450px';
             
-            card.innerHTML = `
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; gap: 0.5rem;">
-                    <select class="select-site" style="flex: 1; margin-top: 0; height: 38px; padding: 0.5rem; background: rgba(0,0,0,0.2); font-size: 0.85rem;" onchange="updateExplorerConfig('${config.id}', 'colName', this.value)">
-                        ${headers.map(h => `<option value="${h.replace(/"/g, '&quot;')}" ${h === config.colName ? 'selected' : ''}>${h.replace('CGH.', '').replace(/\(.*\)/, '')}</option>`).join('')}
-                    </select>
-                    <select class="select-site" style="width: 100px; margin-top: 0; height: 38px; padding: 0.5rem; background: rgba(0,0,0,0.2); font-size: 0.85rem;" onchange="updateExplorerConfig('${config.id}', 'type', this.value)">
-                        <option value="line" ${config.type === 'line' ? 'selected' : ''}>Line</option>
-                        <option value="bar" ${config.type === 'bar' ? 'selected' : ''}>Bar</option>
-                    </select>
-                    <button class="btn" style="background: rgba(239, 68, 68, 0.1); color: #ef4444; width: 38px; height: 38px; padding: 0; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(239, 68, 68, 0.2);" onclick="removeExplorerChart('${config.id}')">
-                        <i data-lucide="trash-2" style="width: 16px;"></i>
-                    </button>
-                </div>
-                <div style="height: 350px; position: relative;">
-                    <canvas id="canvas_${config.id}"></canvas>
-                </div>
-            `;
-            container.appendChild(card);
+                          const template = document.getElementById('siteExplorerCardTemplate');
+              const fragment = template.content.cloneNode(true);
+              const metricSelect = fragment.querySelector('.site-explorer-metric');
+              metricSelect.innerHTML = '';
+              headers.forEach(header => {
+                  const option = new Option(
+                      header.replace('CGH.', '').replace(/\(.*\)/, ''),
+                      header
+                  );
+                  option.selected = header === config.colName;
+                  metricSelect.add(option);
+              });
+              metricSelect.addEventListener('change', event =>
+                  updateExplorerConfig(config.id, 'colName', event.target.value)
+              );
+              const typeSelect = fragment.querySelector('.site-explorer-type');
+              typeSelect.value = config.type;
+              typeSelect.addEventListener('change', event =>
+                  updateExplorerConfig(config.id, 'type', event.target.value)
+              );
+              fragment.querySelector('.site-explorer-remove')
+                  .addEventListener('click', () => removeExplorerChart(config.id));
+              fragment.querySelector('canvas').id = `canvas_${config.id}`;
+              card.appendChild(fragment);
+container.appendChild(card);
             if (window.lucide) lucide.createIcons();
         }
 
