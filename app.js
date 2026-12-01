@@ -40,15 +40,27 @@ Chart.register(chartLegendGapPlugin);
 // =====================================================================
 const CONSTANTS = {
     PERIODS_PER_DAY: 48,            // Half-hourly settlement periods
+    HOURS_PER_PERIOD: 0.5,
+    /*
+    * Source CSVs appear to be normalised upstream to 48 half-hour
+    * periods on UK daylight-saving transition dates.
+    *
+    * Do not apply an additional BST/GMT adjustment until IT confirms
+    * whether repeated/missing periods are combined, removed, shifted
+    * or otherwise transformed during upstream processing.
+    */
+
     MOCK_DAYS: 120,                 // Days of synthetic telemetry to generate - remove later temporary
     MOCK_CARBON_GAS: 0.18,        
     MOCK_CARBON_ELEC: 0.21,             
     MOCK_PRICE_GAS: 0.04,        
     MOCK_PRICE_ELEC: 0.18,
 
+    DEFAULT_GAS_CV: 39.5,           // DEFAULT calorific value
     FY_START_MONTH: 7,              // July, Vital Energi's financial year start
     MJ_PER_KWH: 3.6,                // exact conversion
-    KJ_PER_KWH: 3600     
+    KJ_PER_KWH: 3600,
+    POWER_EFFICIENCY_MULTIPLIER: 195
 };
 
 // temporary for testing while only have april files
@@ -83,8 +95,38 @@ const SITES = {
         contractJobNo: "CE20003",
         hasExpectedData: false,      
         supportingData: {
-            forecastTariffFile:
-                null
+            dataFromModelFile: null,
+            forecastTariffFile: null,
+            indexation: null,
+            excusingCauseModel: {
+                dayValuePoundsPerHour: null,
+                nightValuePoundsPerHour: null
+            },
+            contractualTariffs: {
+                importElectricityDayPencePerKWh: null,
+                importElectricityNightPencePerKWh: null,
+                electricityCclPencePerKWh: null,
+                gasPencePerKWh: null,
+                gasCclPencePerKWh: null,
+                carbonSavingsBaseValuePerTonne: 16, // not sure what this is
+                includeExportInDisplacedElectricity: false
+            },
+            actualTariffs: {
+                importElectricityDayPencePerKWh: null,
+                importElectricityNightPencePerKWh: null,
+                electricityCclPencePerKWh: null,
+                gasPencePerKWh: null,
+                gasCclPencePerKWh: null,
+                carbonValuePoundsPerTonne: null,
+                actualTariffBoilerEfficiency: 0.81 // taken from the workbook, cannot find any references to it
+            },
+            demandSideSavings: {
+                lightingUpgradeActualAnnualBaseValuePounds: 16157,
+                lightingUpgradeForecastAnnualBaseValuePounds: 17067,
+                controlsAndBMSAnnualBaseValuePounds: 47779,
+                controlsAndBMSMultiplier: 0.2,
+                avoidedCostsAnnualBaseValuePounds: 127436
+            },
         },
         source: {
             type: "csv",
@@ -93,12 +135,18 @@ const SITES = {
             parser: "cgh"
         },
         calculationFactors: {
-            steamEnthalpyKJPerKg: 2425,
-            gasCvFallbackMJPerM3: 40
+            // specific enthalpy of steam (contractual) assuming
+            // feedwater at 80 degrees (specific enthalpy of liquid water ~300)
+            netSteamEnthalpyKJPerKg: 2424.7, 
+            gasCvOverrideMJPerM3: null,
+            heatEfficiencyMultiplier: 115,
+            referenceBoilerEfficiency: 0.77,
+            reducedDemandMaxChpGenerationKWhPerPeriod: 641,
+
         },
         metrics: {
             expectedGas: 1826, expectedElec: 673,
-            carbonFactorGas: 0.18, carbonFactorElec: 0.21,
+            carbonFactorGas: 0.18, carbonFactorElec: 0.48,
             contractualPriceGas: 0.042, contractualPriceElec: 0.165,
             actualPriceGas: 0.041, actualPriceElec: 0.182, 
             cclElectricityFallback: 0.00775, cclGasFallback: 0.00672, 
@@ -114,8 +162,81 @@ const SITES = {
         hasExpectedData: false,
         savingsReport: false, // REVIEW: no monthly savings report loaded yet - regional tables show N/A, not £0
         supportingData: {
-            forecastTariffFile:
-                null
+            dataFromModelFile: null,
+            forecastTariffFile: null,
+            indexation: null,
+            exportCreditRevenuePounds: null,
+            excusingCauseModel: {
+                dayValuePoundsPerHour: null,
+                nightValuePoundsPerHour: null
+            },
+            contractualTariffs: {
+                importElectricityDayPencePerKWh: null,
+                importElectricityNightPencePerKWh: null,
+                electricityCclPencePerKWh: null,
+                gasPencePerKWh: null,
+                gasCclPencePerKWh: null,
+                carbonSavingsBaseValuePerTonne: 21, // check what this is
+                includeExportInDisplacedElectricity: true,
+            },
+            actualTariffs: {
+                importElectricityDayPencePerKWh: null,
+                importElectricityNightPencePerKWh: null,
+                electricityCclPencePerKWh: null,
+                gasPencePerKWh: null,
+                gasCclPencePerKWh: null,
+                carbonSavingsBaseValuePerTonne: null
+            },
+            demandSideSavings: {
+                demandSideWorksAnnualCarbonSavingTonnes: 1346,
+                ecmsAnnualDuosRedKWh: 267780.482202553,
+                ecmsAnnualDuosAmberKWh: 887650.300369352,
+                ecmsAnnualDuosGreenKWh: 1255526.7009266,
+
+                deemedSavings: {
+                    heatingDistribution: {
+                        actualAnnualBaseValuePounds: 11101,
+                        forecastAnnualBaseValuePounds: 25268
+                    },
+                    airHandlingUnitEcFans: {
+                        actualAnnualBaseValuePounds: 23820.5152894742,
+                        forecastAnnualBaseValuePounds: 34787
+                    },
+                    chillerUpgrades: {
+                        actualAnnualBaseValuePounds: 26350,
+                        forecastAnnualBaseValuePounds: 15416
+                    },
+                    redundantEnergyCentreFans: {
+                        forecastAnnualBaseValuePounds: 5015,
+                        meterReadings: null
+                    },
+                    lightingUpgrades: {
+                        actualDayEnergySavedKWh: 794878.112708333,
+                        actualNightEnergySavedKWh: 327302.752291667,
+                        forecastAnnualBaseValuePounds: 111833
+                    },
+                    bmsSystemEfficiencyImprovements: {
+                        actualAnnualBaseValuePounds: 138547,
+                        forecastAnnualBaseValuePounds: 61142
+                    },
+                    insulation: {
+                        actualAnnualBaseValuePounds: 35268,
+                        forecastAnnualBaseValuePounds: 33136
+                    },
+                    avoidedSteamLosses: {
+                        actualAnnualBaseValuePounds: 0,
+                        forecastAnnualBaseValuePounds: 2222.4
+                    },
+                    steamTrapSavings: {
+                        actualAnnualBaseValuePounds: 34193.4,
+                        forecastAnnualBaseValuePounds: 34193.4
+                    },
+                    operationalSavings: {
+                        actualAnnualBaseValuePounds: 140321,
+                        forecastAnnualBaseValuePounds: 140321
+                    }
+                }
+            }
         },
         source: {
             type: "csv",
@@ -124,9 +245,13 @@ const SITES = {
             parser: "christie"
         },
         calculationFactors: {
-            gasCvFallbackMJPerM3: 40,
+            gasCvOverrideMJPerM3: null,
             combiBoilerEfficiency: 0.79,
-            steamEnthalpyKJPerKg: 2415.60
+            // specific enthalpy of steam (contractual) assuming
+            // feedwater at 80 degrees (specific enthalpy of liquid water ~300)
+            netSteamEnthalpyKJPerKg: 2415.60,
+            heatEfficiencyMultiplier: 113,
+            referenceBoilerEfficiency: 0.79
         },
         metrics: {
             expectedGas: 1900, expectedElec: 750,
@@ -196,12 +321,14 @@ function getSiteConfig(siteName) {
 }
 
 function getSiteGasCvMJPerM3(siteName) {
-    return (
+    const override =
         getSiteConfig(siteName)
             ?.calculationFactors
-            ?.gasCvFallbackMJPerM3 ??
-        null
-    );
+            ?.gasCvOverrideMJPerM3;
+
+    return Number.isFinite(override)
+        ? override
+        : CONSTANTS.DEFAULT_GAS_CV;
 }
 
 // True when a site's telemetry comes from real CSV files.
@@ -313,12 +440,6 @@ const defaultSiteData = (() => {
     }
     return map;
 })();
-
-// big json string
-// TEMPORARY LEGACY SUPPORT
-const christieFallbackData = "{\"dashboardData\": {\"siteName\": \"The Christie Hospital\", \"reportDate\": \"2026-04-23\", \"monthlySavingsVariance\": 0.0, \"ytdSavingsVariance\": 0.0, \"chpRunHrsPlan\": 0, \"chpRunHrsActual\": 24, \"chpElecEff\": 0.35057355409235647, \"chpThermalEff\": 0.33949500575472813, \"combiEfficiency\": null, \"chpElecGenerated\": 32076, \"exportElectricity\": 12293, \"chpLthwGenerated\": 15991, \"boiler1Eff\": 0.6348776807639838, \"avgHourlyGen\": 1336.5, \"importElectricity\": 45140, \"chpLthwRejected\": 4455, \"boiler2Eff\": 0.9788684718498658, \"chpOutput\": 0.49850801939574785, \"solarGeneration\": 1283, \"chpLthwUtilisedPct\": 0.7214057907573009, \"boiler3Eff\": null, \"invertor1Gen\": 210, \"invertor2Gen\": 334, \"invertor3Gen\": 300, \"invertor4Gen\": 439, \"chpGas\": 91495.77777777777, \"combiGas\": 7539.888888888889, \"boiler1Gas\": 16288.88888888889, \"boiler2Gas\": 8288.88888888889, \"boiler3Gas\": 0, \"chpSteam\": 19526.359603199988, \"fsCombiSteam\": 11841.22222222222, \"boiler1Steam\": 5864.540000000001, \"boiler2Steam\": 3785.1110000000017, \"boiler3Steam\": 0, \"ashp1Gen\": 0, \"ashp1Cons\": 0, \"ashp1Cop\": \"-\", \"ashp2Gen\": 0, \"ashp2Cons\": 7, \"ashp2Cop\": 0, \"wshpGen\": 0, \"wshpCons\": 0, \"wshpCop\": 0, \"chartData\": {\"labels\": [\"1900-06-03 01:00:00\", \"1900-06-03 01:30:00\", \"1900-06-03 02:00:00\", \"1900-06-03 02:30:00\", \"1900-06-03 03:00:00\", \"1900-06-03 03:30:00\", \"1900-06-03 04:00:00\", \"1900-06-03 04:30:00\", \"1900-06-03 05:00:00\", \"1900-06-03 05:30:00\", \"1900-06-03 06:00:00\", \"1900-06-03 06:30:00\", \"1900-06-03 07:00:00\", \"1900-06-03 07:30:00\", \"1900-06-03 08:00:00\", \"1900-06-03 08:30:00\", \"1900-06-03 09:00:00\", \"1900-06-03 09:30:00\", \"1900-06-03 10:00:00\", \"1900-06-03 10:30:00\", \"1900-06-03 11:00:00\", \"1900-06-03 11:30:00\", \"1900-06-03 12:00:00\", \"1900-06-03 12:30:00\", \"1900-06-03 13:00:00\", \"1900-06-03 13:30:00\", \"1900-06-03 14:00:00\", \"1900-06-03 14:30:00\", \"1900-06-03 15:00:00\", \"1900-06-03 15:30:00\", \"1900-06-03 16:00:00\", \"1900-06-03 16:30:00\", \"1900-06-03 17:00:00\", \"1900-06-03 17:30:00\", \"1900-06-03 18:00:00\", \"1900-06-03 18:30:00\", \"1900-06-03 19:00:00\", \"1900-06-03 19:30:00\", \"1900-06-03 20:00:00\", \"1900-06-03 20:30:00\", \"1900-06-03 21:00:00\", \"1900-06-03 21:30:00\", \"1900-06-03 22:00:00\", \"1900-06-03 22:30:00\", \"1900-06-03 23:00:00\", \"1900-06-03 23:30:00\", \"1900-06-04 00:00:00\", \"Period 48\"], \"electricalProfile\": {\"generationKWh\": [668.0, 668.0, 670.0, 668.0, 668.0, 668.0, 668.0, 666.0, 668.0, 670.0, 666.0, 668.0, 668.0, 668.0, 670.0, 668.0, 668.0, 666.0, 668.0, 670.0, 668.0, 668.0, 670.0, 668.0, 668.0, 668.0, 668.0, 668.0, 670.0, 666.0, 668.0, 670.0, 668.0, 670.0, 668.0, 668.0, 668.0, 670.0, 670.0, 668.0, 668.0, 668.0, 668.0, 668.0, 668.0, 668.0, 668.0, 0.0], \"importKWh\": [152.0, 147.0, 146.0, 147.0, 147.0, 144.0, 144.0, 145.0, 144.0, 143.0, 145.0, 149.0, 163.0, 171.0, 169.0, 173.0, 179.0, 184.0, 192.0, 189.0, 193.0, 197.0, 195.0, 198.0, 191.0, 195.0, 193.0, 230.0, 213.0, 198.0, 213.0, 202.0, 189.0, 186.0, 183.0, 184.0, 174.0, 173.0, 173.0, 167.0, 153.0, 147.0, 150.0, 146.0, 142.0, 148.0, 144.0, 0.0], \"exportKWh\": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], \"solarGen\": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 8.0, 4.0, 14.0, 28.0, 42.0, 54.0, 74.0, 98.0, 122.0, 138.0, 146.0, 158.0, 166.0, 170.0, 166.0, 168.0, 160.0, 156.0, 142.0, 132.0, 114.0, 94.0, 76.0, 58.0, 40.0, 24.0, 10.0, 4.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}, \"thermalProfile\": {\"chpLthwKWh\": [327.0, 325.0, 325.0, 325.0, 326.0, 325.0, 324.0, 325.0, 316.0, 324.0, 324.0, 323.0, 323.0, 324.0, 325.0, 327.0, 328.0, 329.0, 332.0, 333.0, 335.0, 336.0, 339.0, 335.0, 345.0, 345.0, 344.0, 342.0, 343.0, 335.0, 344.0, 344.0, 344.0, 345.0, 345.0, 343.0, 336.0, 342.0, 341.0, 340.0, 338.0, 338.0, 335.0, 326.0, 333.0, 332.0, 330.0, 0.0], \"chpSteamKWh\": [406.7638791999999, 406.7638791999999, 407.04769999999996, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.4776775999999, 406.7638791999999, 407.04769999999996, 406.4776775999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 407.04769999999996, 406.7638791999999, 406.7638791999999, 406.4776775999999, 406.7638791999999, 407.04769999999996, 406.7638791999999, 406.7638791999999, 407.04769999999996, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 407.04769999999996, 406.4776775999999, 406.7638791999999, 407.04769999999996, 406.7638791999999, 407.04769999999996, 406.7638791999999, 406.7638791999999, 406.7638791999999, 407.04769999999996, 407.04769999999996, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 0.0], \"boilerSteamKWh\": [432.7950000000001, 430.1110000000001, 456.95100000000014, 463.66100000000006, 488.48800000000006, 483.12, 566.3240000000001, 488.48800000000006, 457.62200000000007, 478.42300000000006, 502.57900000000006, 550.22, 570.3500000000001, 503.92100000000005, 493.85600000000005, 507.2760000000001, 509.9600000000001, 485.1330000000001, 431.4530000000001, 407.297, 327.448, 331.47400000000005, 314.69900000000007, 453.59600000000006, 399.24500000000006, 360.32700000000006, 347.5780000000001, 338.855, 314.0280000000001, 265.0450000000001, 216.06200000000004, 296.58200000000005, 289.87200000000007, 193.24800000000005, 257.66400000000004, 289.87200000000007, 220.08800000000002, 244.91500000000002, 294.5690000000001, 262.3610000000001, 267.72900000000004, 293.22700000000003, 337.51300000000003, 339.52600000000007, 360.99800000000005, 362.3400000000001, 346.90700000000004, 0.0]}, \"steam\": {\"chpSteamKWh\": [406.7638791999999, 406.7638791999999, 407.04769999999996, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.4776775999999, 406.7638791999999, 407.04769999999996, 406.4776775999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 407.04769999999996, 406.7638791999999, 406.7638791999999, 406.4776775999999, 406.7638791999999, 407.04769999999996, 406.7638791999999, 406.7638791999999, 407.04769999999996, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 407.04769999999996, 406.4776775999999, 406.7638791999999, 407.04769999999996, 406.7638791999999, 407.04769999999996, 406.7638791999999, 406.7638791999999, 406.7638791999999, 407.04769999999996, 407.04769999999996, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 406.7638791999999, 0.0], \"fsCombiSteamKWh\": [298.44444444444446, 175.55555555555557, 368.66666666666663, 316.0, 316.0, 245.77777777777777, 351.11111111111114, 298.44444444444446, 263.3333333333333, 280.8888888888889, 298.44444444444446, 351.11111111111114, 333.5555555555556, 280.8888888888889, 280.8888888888889, 316.0, 351.11111111111114, 333.5555555555556, 298.44444444444446, 298.44444444444446, 245.77777777777777, 245.77777777777777, 298.44444444444446, 158.0, 193.11111111111111, 140.44444444444446, 0.0, 0.0, 263.3333333333333, 245.77777777777777, 140.44444444444446, 193.11111111111111, 316.0, 158.0, 193.11111111111111, 263.3333333333333, 122.88888888888889, 210.66666666666669, 263.3333333333333, 245.77777777777777, 210.66666666666669, 193.11111111111111, 280.8888888888889, 263.3333333333333, 245.77777777777777, 263.3333333333333, 298.44444444444446, 0.0], \"boiler1SteamKWh\": [207.33900000000003, 213.37800000000004, 220.08800000000005, 214.72000000000003, 238.87600000000003, 293.22700000000003, 312.01500000000004, 265.045, 234.17900000000003, 222.77200000000002, 246.92800000000005, 268.40000000000003, 313.357, 264.374, 251.62500000000003, 246.92800000000005, 256.32200000000006, 261.01900000000006, 212.70700000000002, 195.26100000000002, 137.555, 154.33000000000004, 93.94000000000001, 228.81100000000004, 141.58100000000002, 143.59400000000002, 118.09600000000003, 137.555, 239.54700000000005, 190.56400000000005, 165.06600000000003, 224.11400000000003, 217.40400000000002, 135.54200000000003, 203.31300000000005, 220.08800000000005, 152.317, 195.93200000000002, 220.08800000000005, 180.49900000000005, 193.91900000000004, 230.15300000000005, 248.94100000000003, 246.92800000000005, 263.03200000000004, 260.34800000000007, 252.29600000000002, 0.0], \"boiler2SteamKWh\": [225.45600000000002, 216.73300000000003, 236.86300000000006, 248.94100000000003, 249.61200000000005, 189.893, 254.30900000000003, 223.44300000000004, 223.44300000000004, 255.65100000000004, 255.65100000000004, 281.82000000000005, 256.99300000000005, 239.54700000000005, 242.23100000000002, 260.34800000000007, 253.63800000000003, 224.11400000000003, 218.74600000000004, 212.03600000000003, 189.893, 177.14400000000003, 220.75900000000004, 224.78500000000003, 257.66400000000004, 216.73300000000003, 229.48200000000003, 201.30000000000004, 74.48100000000001, 74.48100000000001, 50.99600000000001, 72.46800000000002, 72.46800000000002, 57.70600000000001, 54.351000000000006, 69.784, 67.77100000000002, 48.983000000000004, 74.48100000000001, 81.86200000000002, 73.81000000000002, 63.074000000000005, 88.57200000000002, 92.59800000000001, 97.96600000000001, 101.99200000000002, 94.611, 0.0], \"boiler3SteamKWh\": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}, \"lthw\": {\"chpLthwGenerated\": [327.0, 325.0, 325.0, 325.0, 326.0, 325.0, 324.0, 325.0, 316.0, 324.0, 324.0, 323.0, 323.0, 324.0, 325.0, 327.0, 328.0, 329.0, 332.0, 333.0, 335.0, 336.0, 339.0, 335.0, 345.0, 345.0, 344.0, 342.0, 343.0, 335.0, 344.0, 344.0, 344.0, 345.0, 345.0, 343.0, 336.0, 342.0, 341.0, 340.0, 338.0, 338.0, 335.0, 326.0, 333.0, 332.0, 330.0, 0.0], \"chpLthwRejected\": [74.5, 76.0, 75.5, 76.0, 77.0, 76.0, 74.5, 71.5, 75.0, 71.5, 68.5, 67.0, 58.0, 58.5, 55.5, 63.0, 64.0, 71.5, 78.0, 76.0, 83.0, 93.0, 106.0, 114.0, 115.0, 117.5, 118.0, 117.5, 118.5, 118.0, 109.5, 112.5, 117.0, 122.5, 122.5, 118.5, 122.5, 121.0, 121.5, 119.0, 110.0, 107.0, 99.5, 97.0, 97.5, 95.0, 87.0, 0.0], \"chpLthwUtilised\": [505.0, 498.0, 499.0, 498.0, 498.0, 498.0, 499.0, 507.0, 482.0, 505.0, 511.0, 512.0, 530.0, 531.0, 539.0, 528.0, 528.0, 515.0, 508.0, 514.0, 504.0, 486.0, 466.0, 442.0, 460.0, 455.0, 452.0, 449.0, 449.0, 434.0, 469.0, 463.0, 454.0, 445.0, 445.0, 449.0, 427.0, 442.0, 439.0, 442.0, 456.0, 462.0, 471.0, 458.0, 471.0, 474.0, 486.0, 0.0]}, \"heatPumps\": {\"ashp1Heat\": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], \"ashp1Elec\": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], \"ashp2Heat\": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], \"ashp2Elec\": [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0], \"wshpHeat\": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], \"wshpElec\": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}}, \"hhProfiles\": {\"times\": [\"1900-06-03 01:00:00\", \"1900-06-03 01:30:00\", \"1900-06-03 02:00:00\", \"1900-06-03 02:30:00\", \"1900-06-03 03:00:00\", \"1900-06-03 03:30:00\", \"1900-06-03 04:00:00\", \"1900-06-03 04:30:00\", \"1900-06-03 05:00:00\", \"1900-06-03 05:30:00\", \"1900-06-03 06:00:00\", \"1900-06-03 06:30:00\", \"1900-06-03 07:00:00\", \"1900-06-03 07:30:00\", \"1900-06-03 08:00:00\", \"1900-06-03 08:30:00\", \"1900-06-03 09:00:00\", \"1900-06-03 09:30:00\", \"1900-06-03 10:00:00\", \"1900-06-03 10:30:00\", \"1900-06-03 11:00:00\", \"1900-06-03 11:30:00\", \"1900-06-03 12:00:00\", \"1900-06-03 12:30:00\", \"1900-06-03 13:00:00\", \"1900-06-03 13:30:00\", \"1900-06-03 14:00:00\", \"1900-06-03 14:30:00\", \"1900-06-03 15:00:00\", \"1900-06-03 15:30:00\", \"1900-06-03 16:00:00\", \"1900-06-03 16:30:00\", \"1900-06-03 17:00:00\", \"1900-06-03 17:30:00\", \"1900-06-03 18:00:00\", \"1900-06-03 18:30:00\", \"1900-06-03 19:00:00\", \"1900-06-03 19:30:00\", \"1900-06-03 20:00:00\", \"1900-06-03 20:30:00\", \"1900-06-03 21:00:00\", \"1900-06-03 21:30:00\", \"1900-06-03 22:00:00\", \"1900-06-03 22:30:00\", \"1900-06-03 23:00:00\", \"1900-06-03 23:30:00\", \"1900-06-04 00:00:00\", \"Period 48\"], \"steamPressure\": [76.521, 76.674, 76.73, 76.601, 76.547, 76.501, 76.493, 76.602, 76.671, 76.035, 76.116, 76.083, 76.353, 76.606, 76.791, 76.711, 76.774, 76.787, 76.623, 76.596, 76.552, 76.656, 76.399, 75.596, 75.181, 75.456, 75.213, 74.146, 73.628, 72.946, 72.767, 73.9, 74.229, 73.201, 73.139, 73.235, 72.806, 73.518, 73.521, 72.952, 71.544, 73.764, 74.541, 75.781, 76.044, 75.876, 75.98, 0.0], \"mcrPct\": [2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 2681.0, 0.0], \"importKWh\": [152.0, 147.0, 146.0, 147.0, 147.0, 144.0, 144.0, 145.0, 144.0, 143.0, 145.0, 149.0, 163.0, 171.0, 169.0, 173.0, 179.0, 184.0, 192.0, 189.0, 193.0, 197.0, 195.0, 198.0, 191.0, 195.0, 193.0, 230.0, 213.0, 198.0, 213.0, 202.0, 189.0, 186.0, 183.0, 184.0, 174.0, 173.0, 173.0, 167.0, 153.0, 147.0, 150.0, 146.0, 142.0, 148.0, 144.0, 0.0], \"exportKWh\": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], \"temp1\": [6.47187614440917, 5.97187614440917, 5.69062614440917, 5.47812461853027, 5.671875, 5.61874961853027, 5.76250076293945, 5.14999961853027, 4.69375038146972, 4.90937614440917, 4.53437614440917, 4.55624961853027, 6.24374961853027, 13.6749992370605, 22.2906265258789, 23.7156257629394, 18.75, 23.171875, 16.4000015258789, 13.0499992370605, 13.7781257629394, 14.7562522888183, 15.6906242370605, 16.0437507629394, 16.8875007629394, 17.4656257629394, 17.7625007629394, 18.8093757629394, 19.09375, 19.2437515258789, 19.6593742370605, 19.5875015258789, 19.4437522888183, 19.2593765258789, 18.9156265258789, 18.6593742370605, 18.2374992370605, 17.3187522888183, 16.4187507629394, 15.1875, 13.8812522888183, 12.6343765258789, 11.5718765258789, 10.6500015258789, 9.79999923706054, 9.21562576293945, 8.52499961853027, 0.0], \"temp2\": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], \"temp3\": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}, \"tempLabels\": {\"temp1\": \"Outside Air Temp (\\u00b0C)\", \"temp2\": \"ASHP1 Flow Temp (\\u00b0C)\", \"temp3\": \"ASHP2 Flow Temp (\\u00b0C)\"}}, \"calorificValues\": {\"2026-01\": 4.051699999999999, \"2026-02\": 3.7994}, \"indexationValues\": {}}";
-
-const cefFallbackData = '{"2026-04": {"Bridlington": {"siteName": "Bridlington", "lastReportDate": "2026-05-01", "startDate": "2026-04-01", "endDate": "2027-03-31", "elapsedDays": 30, "fullYearDays": 364, "annualTarget": 178813.0, "ytdForecast": 16288.976573966072, "ytdActual": 15704.517707502026, "ytdExcusing": 7.021384508567534, "ytdRunHours": 0.0, "annualRunHours": 0.0, "monthlyAvailTarget": null, "monthlyAvailActual": null, "ytdAvailTarget": null, "ytdAvailActual": null, "notes": "Notes: Solar at 118.29 % of generation forecast.\\nHeat pumps + heat pump carbon \\u00a3(3,323) in the month. YTD excusing causes:\\nExcusing Cause (rtn temps): \\u00a30 (to be agreed)\\nExcusing Cause (solar): \\u00a37 (to be agreed)\\nCOP of heat pumps 1.36 in the month vs 2.19 forecast.", "solutionsJobNo": "CE20005", "veulsJobNo": "VC90214", "chpRunHoursActualMonth": 50, "expectedYtdSavings": 14737.335164835165, "adjustedYtdSavings": 15711.539092010593, "rawSavingsVariance": 967.1825426668602, "adjustedSavingsVariance": 974.2039271754275, "progressPercentage": 8.241758241758241, "expectedRunHoursYtd": 0.0, "outageHoursYtd": 0.0, "outageCostYtd": 0.0, "status": "Ahead (Raw & Adj)", "statusClass": "badge-success"}, "Coventry": {"siteName": "Coventry", "lastReportDate": "2026-05-01", "startDate": "2025-06-24", "endDate": "2026-06-23", "elapsedDays": 311, "fullYearDays": 364, "annualTarget": 2224815.0, "ytdForecast": 1883281.196800559, "ytdActual": 1921219.477951884, "ytdExcusing": 139704.0909129071, "ytdRunHours": 0.0, "annualRunHours": 0.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 1.0, "ytdAvailTarget": 0.9163987138263665, "ytdAvailActual": 0.9384378349410504, "notes": "Year 5: (Apr 2026) \\nMonthly CHP availability: 100% vs. 93.33% target   (720 hrs v 672)                                                                \\nMonthly savings: \\u00a3 8,384 (Based on base tariffs.)\\n\\nYear 5: YTD\\nYTD CHP availability: 93.84% vs. 91.64% target  (7,004.5 v 6,840)                                                                   \\nYTD savings: \\u00a3180,587 (Based on base tariffs.)\\n\\nYTD Excusing Causes-\\nCHP downtime: \\u00a322,766 (partially agreed)\\nLTHW utilisation: \\u00a361,571 (to be agreed)\\n MTHW high return temps: \\u00a378,133 (to be agreed)\\n\\u2022\\tCHP generated MTHW above hourly forecast of 891 kW. Actual was 954 kW in the month. The associated gain was \\u00a32,070 in the month.\\n\\u2022\\tExport issue investigated and found that the engine has not been modulating. The overnight site electrical demand is now less than MCR. Acer have accessed the meter, but, there is still an ongoing issue. Questions raised by Stewart Willliams to Mitie.", "expectedYtdSavings": 1900872.1565934066, "adjustedYtdSavings": 2060923.5688647912, "rawSavingsVariance": 20347.321358477464, "adjustedSavingsVariance": 160051.41227138462, "progressPercentage": 85.43956043956044, "expectedRunHoursYtd": 0.0, "outageHoursYtd": 455.3, "outageCostYtd": 22766.0, "status": "Ahead (Raw & Adj)", "statusClass": "badge-success"}, "Cheltenham General Hospital": {"siteName": "Cheltenham General Hospital", "lastReportDate": "2026-05-01", "startDate": "2025-11-14", "endDate": "2026-11-13", "elapsedDays": 168, "fullYearDays": 364, "annualTarget": 801040.0, "ytdForecast": 384404.39786994416, "ytdActual": 344690.6700565131, "ytdExcusing": 33172.208946266015, "ytdRunHours": 635.8, "annualRunHours": 1456.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 0.9111111111111111, "ytdAvailTarget": 0.9285714285714286, "ytdAvailActual": 0.9027777777777778, "notes": "Reduced thermal demand: \\u00a34,3224 (to be agreed)\\nCHP downtime: \\u00a3187 (partially agreed)\\nBoiler 1 & 3 Economiser Excusing Cause: \\u00a386 (to be agreed)\\nYTD excusing causes:\\nReduced thermal demand: \\u00a328,694 (to be agreed)\\nCHP downtime: \\u00a33,848 (partially agreed)\\nBoiler 1 & 3 Economiser Excusing Cause: \\u00a3487 (to be agreed)", "solutionsJobNo": "CE20003", "veulsJobNo": "VC90190", "chpRunHoursActualMonth": 656, "expectedYtdSavings": 369710.76923076925, "adjustedYtdSavings": 377862.87900277914, "rawSavingsVariance": -25020.099174256145, "adjustedSavingsVariance": 8152.1097720098915, "progressPercentage": 46.15384615384615, "expectedRunHoursYtd": 672.0, "outageHoursYtd": 36.200000000000045, "outageCostYtd": 3848.0, "status": "Ahead (Adj Only)", "statusClass": "badge-warning"}, "Gloucestershire": {"siteName": "Gloucestershire", "lastReportDate": "2026-05-01", "startDate": "2025-11-14", "endDate": "2026-11-13", "elapsedDays": 168, "fullYearDays": 364, "annualTarget": 2069753.0, "ytdForecast": 1011845.3575969402, "ytdActual": 860494.6787472423, "ytdExcusing": 98319.57088450716, "ytdRunHours": 0.0, "annualRunHours": 8232.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 0.9583333333333334, "ytdAvailTarget": 0.9286954365079365, "ytdAvailActual": 0.8937251984126984, "notes": "Monthly excusing causes:\\nCHP Downtime: \\u00a3879 (to be agreed)\\nLow demand: \\u00a314,568 (agreed in principle).\\n\\nYTD excusing causes:\\nCHP Downtime: \\u00a34,859 (partially agreed).\\nLow demand: \\u00a393,460 (agreed in principle).", "solutionsJobNo": "CE20011", "veulsJobNo": "VC90252", "chpRunHoursActualMonth": 690, "expectedYtdSavings": 955270.6153846155, "adjustedYtdSavings": 958814.2496317495, "rawSavingsVariance": -94775.93663737318, "adjustedSavingsVariance": 3543.634247133974, "progressPercentage": 46.15384615384615, "expectedRunHoursYtd": 3799.3846153846157, "outageHoursYtd": 3799.3846153846157, "outageCostYtd": 4859.0, "status": "Ahead (Adj Only)", "statusClass": "badge-warning"}, "Imperial College London": {"siteName": "Imperial College London", "lastReportDate": "2026-05-01", "startDate": "2026-01-01", "endDate": "2026-12-31", "elapsedDays": 120, "fullYearDays": 364, "annualTarget": 7700000.0, "ytdForecast": 0.0, "ytdActual": 0.0, "ytdExcusing": 0.0, "ytdRunHours": 0.0, "annualRunHours": 0.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 0.9694444444444444, "ytdAvailTarget": 0.9333333333333333, "ytdAvailActual": 0.9451388888888889, "notes": "Agreement not live so no guaranteed savings to report on", "solutionsJobNo": "CE20010", "veulsJobNo": "VC90203", "chpRunHoursActualMonth": 1402, "expectedYtdSavings": 2538461.5384615385, "adjustedYtdSavings": 0.0, "rawSavingsVariance": -2538461.5384615385, "adjustedSavingsVariance": -2538461.5384615385, "progressPercentage": 32.967032967032964, "expectedRunHoursYtd": 0.0, "outageHoursYtd": 0.0, "outageCostYtd": 0.0, "status": "Behind Target", "statusClass": "badge-danger"}, "Leeds St James": {"siteName": "Leeds St James", "lastReportDate": "2026-05-01", "startDate": "2025-06-13", "endDate": "2026-06-12", "elapsedDays": 322, "fullYearDays": 364, "annualTarget": 2832420.0, "ytdForecast": 2484844.389672509, "ytdActual": 2380012.1113577066, "ytdExcusing": 44318.18350790805, "ytdRunHours": 36.0, "annualRunHours": 8064.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 0.9833333333333333, "ytdAvailTarget": 0.9192546583850931, "ytdAvailActual": 0.8962215320910973, "notes": "Notes: \\n\\u2022\\tPlease note that combi steam calculates from \\u00bd hour header pressure, and CHP steam is calculated from the data sheet, with f/s the remainder.\\n\\u2022\\tAvailability of the engine is up  on forecast and the CHP LTHW utilisation kW are higher:\\nF/c LTHW / hr\\t1,460 kW\\tMonth = +185,306 kWh\\nActual LTHW/ hr\\t1,683 kW\\t\\u00a37,149\\n\\n\\n\\u2022\\tSite thermal demand is down 1,128 MWh in the month. \\n\\u2022\\tElectrical demand is down in the month 63.4 MWh in the month, and down -448 MWh YTD.\\n\\t\\tMONTH Variance\\nF/c day elec generation / hr\\t4,174 kW\\tMonth = +83,141 kWh\\nActual day elec generation/ hr\\t4,181 kW\\t\\u00a3712\\n\\t\\tMONTH Variance\\nF/c night elec generation / hr\\t3,625 kW\\tMonth = +83,930 kWh\\nActual night elec generation/ hr\\t3,888 kW\\t\\u00a3300\\n\\n\\n\\u2022\\tVariance \\u00a318,867 due to update of LTHW utilisation data and updated cv rate and gas / electricity tariffs for January.", "solutionsJobNo": "CE20015", "veulsJobNo": "VC90261", "chpRunHoursActualMonth": 708, "expectedYtdSavings": 2505602.3076923075, "adjustedYtdSavings": 2424330.2948656147, "rawSavingsVariance": -125590.19633460091, "adjustedSavingsVariance": -81272.01282669278, "progressPercentage": 88.46153846153845, "expectedRunHoursYtd": 7133.538461538461, "outageHoursYtd": 7097.538461538461, "outageCostYtd": 0.0, "status": "Behind Target", "statusClass": "badge-danger"}, "Lothian": {"siteName": "Lothian", "lastReportDate": "2026-05-01", "startDate": "2025-07-01", "endDate": "2026-06-30", "elapsedDays": 304, "fullYearDays": 364, "annualTarget": 1334692.7314763109, "ytdForecast": 1130206.9128956227, "ytdActual": 973170.4322204666, "ytdExcusing": 120383.09927613141, "ytdRunHours": 6792.5, "annualRunHours": 8064.0, "monthlyAvailTarget": 0.9347222222222222, "monthlyAvailActual": 0.8902777777777777, "ytdAvailTarget": 0.9210526315789473, "ytdAvailActual": 0.9309895833333334, "notes": "Monthly Excusing Causes:\\n\\u00a3185 (CHP downtime) (to be agreed)\\n\\u00a311,837 (electrical demand including CCL remodel) (to be agreed)  \\n\\nYTD Excusing Causes:\\n\\u00a3431 (CHP downtime) (to be agreed)\\n\\u00a3119,952  (electrical demand including CCL remodel) (to be agreed)  \\u2022\\tThe generated LTHW is below data sheet expectations. What is utilised is a higher percent of what is actually generated. \\n\\u2022\\tElectrical demand Excusing Cause has been included and has been re- based on the updated Year 7 demand. This includes CCL payable.\\nVariance of \\u00a3 (1,303) due to gas updates and a wkbook change to combi steam. A quote for a new replacement is being sought.", "solutionsJobNo": "CE20014", "veulsJobNo": "VC90299", "chpRunHoursActualMonth": 641, "expectedYtdSavings": 1114688.4350791168, "adjustedYtdSavings": 1093553.531496598, "rawSavingsVariance": -141518.0028586503, "adjustedSavingsVariance": -21134.90358251892, "progressPercentage": 83.51648351648352, "expectedRunHoursYtd": 6734.769230769231, "outageHoursYtd": 0.0, "outageCostYtd": 0.0, "status": "Behind Target", "statusClass": "badge-danger"}, "Natural History Museum": {"siteName": "Natural History Museum", "lastReportDate": "2026-05-01", "startDate": "2025-06-21", "endDate": "2026-06-20", "elapsedDays": 314, "fullYearDays": 364, "annualTarget": 1279742.1354487392, "ytdForecast": 1101936.6682932663, "ytdActual": 1228214.2339427222, "ytdExcusing": 29261.939519815096, "ytdRunHours": 0.0, "annualRunHours": 0.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 1.0, "ytdAvailTarget": 0.9171974522292994, "ytdAvailActual": 0.9867303609341825, "notes": "Year 2: (Apr 2026)\\nMonthly CHP availability: 100% vs. 93.33% target. (Ran 720 v 672 hrs)\\nMonthly solar: 5,966 kWh v 5,174 kWh target. \\nMonthly ASHP CoP:  4.0  v 3.6 target. \\nMonthly WSHP CoP: 3.48 v 3.59 target.  \\nMonthly absorption chiller COP: 0.11 v 0.7 forecast (did not run)\\nMonthly electric chiller EER: 4.6 v forecast 5.0 target.   \\nMonthly Excusing Causes \\nCHP downtime: \\u00a30 (to be agreed)\\nWSHP high RT Excusing Cause: \\u00a30 (to be agreed)\\nASHP high RT Excusing Cause: \\u00a394 (to be agreed)", "expectedYtdSavings": 1103953.3805794069, "adjustedYtdSavings": 1257476.1734625374, "rawSavingsVariance": 124260.85336331534, "adjustedSavingsVariance": 153522.7928831305, "progressPercentage": 86.26373626373626, "expectedRunHoursYtd": 0.0, "outageHoursYtd": 0.0, "outageCostYtd": 0.0, "status": "Ahead (Raw & Adj)", "statusClass": "badge-success"}, "New Cross": {"siteName": "New Cross", "lastReportDate": "2026-05-01", "startDate": "2025-10-10", "endDate": "2026-10-09", "elapsedDays": 203, "fullYearDays": 364, "annualTarget": 631843.1646430587, "ytdForecast": 220510.88292616012, "ytdActual": 195251.00484850106, "ytdExcusing": 184.395789443196, "ytdRunHours": 0.0, "annualRunHours": 0.0, "monthlyAvailTarget": null, "monthlyAvailActual": null, "ytdAvailTarget": null, "ytdAvailActual": null, "notes": "Down in the month due to low site electrical demand resulting in exporting generated electricity and throttling generation.\\n\\u00a31,494 variance in Solar PV as export calculation updated. \\nNo heat pump csv data, so meter reads used to approximate electrical consumption in day and night periods, as well as heat output.\\n\\u00a385 variance due to heat pump COP (1.8 vs 1.7 target) and calculations/approximations using the meter reads.\\n\\nStill awaiting confirmation from ECS.", "expectedYtdSavings": 352374.0725893981, "adjustedYtdSavings": 195435.40063794426, "rawSavingsVariance": -157123.06774089707, "adjustedSavingsVariance": -156938.67195145387, "progressPercentage": 55.769230769230774, "expectedRunHoursYtd": 0.0, "outageHoursYtd": 0.0, "outageCostYtd": 0.0, "status": "Behind Target", "statusClass": "badge-danger"}, "Ninewells": {"siteName": "Ninewells", "lastReportDate": "2026-05-01", "startDate": "2026-03-01", "endDate": "2027-02-28", "elapsedDays": 61, "fullYearDays": 364, "annualTarget": 3975015.4695444647, "ytdForecast": 715450.2899435408, "ytdActual": 678109.7835729291, "ytdExcusing": 24018.915360104205, "ytdRunHours": 1352.0, "annualRunHours": 8064.0, "monthlyAvailTarget": 0.8333333333333334, "monthlyAvailActual": 0.8513888888888889, "ytdAvailTarget": 0.8524590163934426, "ytdAvailActual": 0.9234972677595629, "notes": "Down in the month due to:\\n\\u2022\\tVery low LTHW utilisation, CHP LTHW \\u00a3(27,714).\\n\\u2022\\tCHP steam \\u00a3(4,004)\\n\\u2022\\tFREME heat recovery \\u00a3(3,318)\\n\\nAs a silver lining, the capacity market payment is \\u00a311.8k.", "solutionsJobNo": "CE20006", "veulsJobNo": "VC90224", "chpRunHoursActualMonth": 613, "expectedYtdSavings": 666142.7023137702, "adjustedYtdSavings": 702128.6989330333, "rawSavingsVariance": 11967.081259158906, "adjustedSavingsVariance": 35985.99661926308, "progressPercentage": 16.758241758241756, "expectedRunHoursYtd": 1351.3846153846152, "outageHoursYtd": 0.0, "outageCostYtd": 0.0, "status": "Ahead (Raw & Adj)", "statusClass": "badge-success"}, "Northampton": {"siteName": "Northampton", "lastReportDate": "2026-05-01", "startDate": "2025-08-24", "endDate": "2026-08-23", "elapsedDays": 250, "fullYearDays": 364, "annualTarget": 1156552.0, "ytdForecast": 885321.1811398052, "ytdActual": 691845.665983592, "ytdExcusing": 109946.33270362565, "ytdRunHours": 0.0, "annualRunHours": 8232.0, "monthlyAvailTarget": 0.9334467257927348, "monthlyAvailActual": 0.9777777777777777, "ytdAvailTarget": 0.9439480217065566, "ytdAvailActual": 0.8768333333333334, "notes": "Monthly result supported by excusing values :\\u00a35,764 biomass \\u00a3 2036 CHP downtime, \\u00a3108 hot well temp , all to be agreed                                                                                YTD \\u00a388,699  biomass, \\u00a3 19705 downtime and \\u00a3 256 hotwell all partially agreed", "solutionsJobNo": "CE20004", "veulsJobNo": "VC90206", "chpRunHoursActualMonth": 704, "expectedYtdSavings": 794335.1648351648, "adjustedYtdSavings": 801791.9986872177, "rawSavingsVariance": -102489.49885157275, "adjustedSavingsVariance": 7456.833852052921, "progressPercentage": 68.68131868131869, "expectedRunHoursYtd": 5653.846153846154, "outageHoursYtd": 5653.846153846154, "outageCostYtd": 19705.0, "status": "Ahead (Adj Only)", "statusClass": "badge-warning"}, "Nottingham": {"siteName": "Nottingham", "lastReportDate": "2026-05-01", "startDate": "2026-04-01", "endDate": "2027-03-31", "elapsedDays": 30, "fullYearDays": 364, "annualTarget": 3322315.127278623, "ytdForecast": 285364.8201000801, "ytdActual": 262022.74820271216, "ytdExcusing": 52598.492366233426, "ytdRunHours": 719.0, "annualRunHours": 16464.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 0.0, "ytdAvailTarget": 0.9333333333333333, "ytdAvailActual": 0.0, "notes": "CHP 2 under availability target but operating at 100% output when on.\\n\\nClient still awaiting further evidence for the fractured alternator excusing cause (from meeting minutes).\\n\\nIssue with heat pump data, until resolved will register as a negative value, currently (\\u00a31,388) in the month.\\n\\nUpdated CV rates to average of the previous contract year.%", "expectedYtdSavings": 273817.1808196667, "adjustedYtdSavings": 314621.2405689456, "rawSavingsVariance": -11794.432616954553, "adjustedSavingsVariance": 40804.05974927888, "progressPercentage": 8.241758241758241, "expectedRunHoursYtd": 1356.923076923077, "outageHoursYtd": 637.9230769230769, "outageCostYtd": 0.0, "status": "Ahead (Adj Only)", "statusClass": "badge-warning"}, "Northwick Park": {"siteName": "Northwick Park", "lastReportDate": "2026-05-01", "startDate": "2026-04-01", "endDate": "2027-03-31", "elapsedDays": 30, "fullYearDays": 364, "annualTarget": 2759882.0, "ytdForecast": 234336.73799518857, "ytdActual": 248111.1043711367, "ytdExcusing": 1121.6222626187566, "ytdRunHours": 711.5, "annualRunHours": 8232.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 0.9881944444444445, "ytdAvailTarget": 0.9333333333333333, "ytdAvailActual": 0.9881944444444445, "notes": "Monthly excusing causes:Missing Block J solar panels: \\u00a3630 (agreed in principle)\\nCHP downtime: \\u00a31,122 (to be agreed)", "expectedYtdSavings": 227462.8021978022, "adjustedYtdSavings": 249232.72663375546, "rawSavingsVariance": 20648.302173334494, "adjustedSavingsVariance": 21769.92443595326, "progressPercentage": 8.241758241758241, "expectedRunHoursYtd": 678.4615384615385, "outageHoursYtd": 24.0, "outageCostYtd": 1122.0, "status": "Ahead (Raw & Adj)", "statusClass": "badge-success"}, "Manchester Energy Network": {"siteName": "Manchester Energy Network", "lastReportDate": "2026-05-01", "startDate": "2026-04-01", "endDate": "2027-03-31", "elapsedDays": 30, "fullYearDays": 364, "annualTarget": 625245.1278421538, "ytdForecast": 50558.70738174549, "ytdActual": 56579.65068786245, "ytdExcusing": 0.0, "ytdRunHours": 0.0, "annualRunHours": 0.0, "monthlyAvailTarget": 0.92, "monthlyAvailActual": 0.9958333333333333, "ytdAvailTarget": 0.92, "ytdAvailActual": 0.9958333333333333, "notes": "0", "expectedYtdSavings": 51531.19185512256, "adjustedYtdSavings": 56579.65068786245, "rawSavingsVariance": 5048.458832739889, "adjustedSavingsVariance": 5048.458832739889, "progressPercentage": 8.241758241758241, "expectedRunHoursYtd": 0.0, "outageHoursYtd": 0.0, "outageCostYtd": 0.0, "status": "Ahead (Raw & Adj)", "statusClass": "badge-success"}, "Oxford": {"siteName": "Oxford", "lastReportDate": "2026-05-01", "startDate": "2025-10-01", "endDate": "2026-09-30", "elapsedDays": 212, "fullYearDays": 364, "annualTarget": 3567085.130125938, "ytdForecast": 2029876.0571875009, "ytdActual": 2027251.2030453377, "ytdExcusing": 6002.782032142859, "ytdRunHours": 4940.0, "annualRunHours": 8232.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 0.9763888888888889, "ytdAvailTarget": 0.9339622641509434, "ytdAvailActual": 0.9709119496855346, "notes": "CHP heat utilised lower than forecast, (\\u00a3 9K) exhaust and (\\u00a38K jacket water, Churchill heat lower than forecast (\\u00a38K), Electrical effciency lower than forecast (\\u00a36K)and demand side savings always below forecast (\\u00a32K)", "solutionsJobNo": "CE20008", "veulsJobNo": "VC90223", "chpRunHoursActualMonth": 703, "expectedYtdSavings": 2077533.0977656564, "adjustedYtdSavings": 2033253.9850774806, "rawSavingsVariance": -50281.89472031873, "adjustedSavingsVariance": -44279.11268817587, "progressPercentage": 58.24175824175825, "expectedRunHoursYtd": 4794.461538461539, "outageHoursYtd": 0.0, "outageCostYtd": 0.0, "status": "Behind Target", "statusClass": "badge-danger"}, "Salford": {"siteName": "Salford", "lastReportDate": "2026-05-01", "startDate": "2025-05-15", "endDate": "2026-05-14", "elapsedDays": 351, "fullYearDays": 364, "annualTarget": 2211502.002106055, "ytdForecast": 2128579.2882955093, "ytdActual": 1845810.605881732, "ytdExcusing": 229885.09288202613, "ytdRunHours": 7365.0, "annualRunHours": 8064.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 0.95, "ytdAvailTarget": 0.9230769230769231, "ytdAvailActual": 0.8742877492877493, "notes": "Monthly excusing causes:\\nCHP downtime: \\u00a3170 (to be agreed)\\nLow methane content excusing cause: \\u00a36,845 (agreed in principle)                          There is a positive variance in the month of \\u00a36,757,\\nLTHW shortfall due to trauma unit high temps: \\u00a314,182 (not agreed)                                                YTD excusing causes\\nCHP downtime: \\u00a32,458 (partially agreed).\\nLow methane excusing cause: \\u00a362,273 (agreed in principle)\\nElectrical incomer excusing cause: \\u00a318,672 (agreed in principle)\\nLTHW shortfall due to trauma unit high temps: \\u00a3139,683 (not agreed)\\nTurnberg Isolation Excusing Cause: \\u00a36,681 (to be agreed)  There is a positive variance in the month of \\u00a36,757, this is due to a correction being made to the combi gas, as it was discovered to have been over recording.", "solutionsJobNo": "CE20007", "veulsJobNo": "VC90225", "chpRunHoursActualMonth": 684, "expectedYtdSavings": 2132519.7877451247, "adjustedYtdSavings": 2075695.6987637582, "rawSavingsVariance": -286709.1818633927, "adjustedSavingsVariance": -56824.08898136648, "progressPercentage": 96.42857142857143, "expectedRunHoursYtd": 7776.0, "outageHoursYtd": 411.0, "outageCostYtd": 2458.0, "status": "Behind Target", "statusClass": "badge-danger"}, "Scarborough": {"siteName": "Scarborough", "lastReportDate": "2026-05-01", "startDate": "2026-04-01", "endDate": "2027-03-31", "elapsedDays": 30, "fullYearDays": 364, "annualTarget": 751864.4344180995, "ytdForecast": 59068.64643824022, "ytdActual": 32005.412136972715, "ytdExcusing": 316.57649195325234, "ytdRunHours": 50.0, "annualRunHours": 8232.0, "monthlyAvailTarget": 0.8333333333333334, "monthlyAvailActual": 0.06944444444444445, "ytdAvailTarget": 0.8333333333333334, "ytdAvailActual": 0.06944444444444445, "notes": "Excusing Month and Year to data as first month of contract year.\\nCHP downtime: \\u00a3255 (to be agreed)\\nHigh return temp: \\u00a361 (to be agreed)", "solutionsJobNo": "CE20005", "veulsJobNo": "VC90214", "chpRunHoursActualMonth": 50, "expectedYtdSavings": 61966.8489905027, "adjustedYtdSavings": 32321.988628925967, "rawSavingsVariance": -29961.436853529987, "adjustedSavingsVariance": -29644.860361576735, "progressPercentage": 8.241758241758241, "expectedRunHoursYtd": 678.4615384615385, "outageHoursYtd": 628.4615384615385, "outageCostYtd": 255.0, "status": "Behind Target", "statusClass": "badge-danger"}, "York": {"siteName": "York", "lastReportDate": "2026-05-01", "startDate": "2025-09-24", "endDate": "2026-09-23", "elapsedDays": 219, "fullYearDays": 364, "annualTarget": 1227443.6611466648, "ytdForecast": 764466.4926795746, "ytdActual": 697879.4748070639, "ytdExcusing": 43798.04456635525, "ytdRunHours": 0.0, "annualRunHours": 8232.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 0.6361111111111111, "ytdAvailTarget": 0.9269406392694064, "ytdAvailActual": 0.8236301369863014, "notes": "Notes:\\nYear 2: (Apr 2026 ) \\nMonthly Excusing Causes-\\nHigh return temps: \\u00a32,599 (agreed in principle)\\n        Year 2: YTD\\nYTD Excusing Causes-\\nCHP downtime: \\u00a328,226 (to be agreed)\\n High return temps: \\u00a36,119 (agreed in principle)\\nReduced output CHP (90% 20 Feb \\u2013 18 Mar) \\u00a39,453 (to be agreed)", "solutionsJobNo": "CE20002", "veulsJobNo": "VC90189", "chpRunHoursActualMonth": 458, "expectedYtdSavings": 738489.4554701087, "adjustedYtdSavings": 741677.5193734192, "rawSavingsVariance": -40609.98066304473, "adjustedSavingsVariance": 3188.063903310569, "progressPercentage": 60.16483516483516, "expectedRunHoursYtd": 4952.7692307692305, "outageHoursYtd": 4952.7692307692305, "outageCostYtd": 28226.0, "status": "Ahead (Adj Only)", "statusClass": "badge-warning"}, "Grampian": {"siteName": "Grampian", "lastReportDate": "2026-05-01", "startDate": "2025-12-12", "endDate": "2026-12-11", "elapsedDays": 140, "fullYearDays": 364, "annualTarget": 2457422.0104264678, "ytdForecast": 1208745.6219928109, "ytdActual": 765682.7420427478, "ytdExcusing": 334705.9099731264, "ytdRunHours": 0.0, "annualRunHours": 0.0, "monthlyAvailTarget": 0.94, "monthlyAvailActual": 0.953, "ytdAvailTarget": 0.94, "ytdAvailActual": 0.8585, "notes": "CEF Q1 report in agreement with zero position .Excusing cause in place for all CHP downtime and reduced output, but uses seasonal electrical efficiency target of 26% vs monthly target of 27.2% resulting in reported shortfall  to the customer , zeroed in this format pending review next month", "solutionsJobNo": "CE20009", "veulsJobNo": "VC90242", "chpRunHoursActualMonth": 707, "expectedYtdSavings": 945162.3117024876, "adjustedYtdSavings": 1100388.6520158742, "rawSavingsVariance": -179479.56965973985, "adjustedSavingsVariance": 155226.34031338652, "progressPercentage": 38.46153846153847, "expectedRunHoursYtd": 0.0, "outageHoursYtd": 0.0, "outageCostYtd": 0.0, "status": "Ahead (Adj Only)", "statusClass": "badge-warning"}, "The Christie": {"siteName": "The Christie", "lastReportDate": "2026-05-01", "startDate": "2025-11-19", "endDate": "2026-11-18", "elapsedDays": 163, "fullYearDays": 364, "annualTarget": 1999345.0, "ytdForecast": 962562.5059706263, "ytdActual": 659032.8542445591, "ytdExcusing": 350885.91545237345, "ytdRunHours": 3893.0, "annualRunHours": 8088.0, "monthlyAvailTarget": 0.9333333333333333, "monthlyAvailActual": 0.9930555555555556, "ytdAvailTarget": 0.9386503067484663, "ytdAvailActual": 0.9951431492842536, "notes": "Year 2: (Apr 2026 ) \\nMonthly CHP availability: 99.31% vs 93.33% target (715 hours v 672)\\nMonthly Excusing Causes:\\n\\u00a38,999 (reduced CHP output (50%)) (agreed in principle)\\nYear 2: YTD\\nCHP availability: 99.51% vs. 93.87% target                                                                      \\nSavings: \\u00a347,356 (Based on base tariffs.)\\nExcusing Causes-\\n\\u00a3350,886 (reduced CHP output (50%)) (agreed in principle)", "expectedYtdSavings": 895311.0851648352, "adjustedYtdSavings": 1009918.7696969325, "rawSavingsVariance": -236278.23092027614, "adjustedSavingsVariance": 114607.68453209731, "progressPercentage": 44.78021978021978, "expectedRunHoursYtd": 3621.824175824176, "outageHoursYtd": 0.0, "outageCostYtd": 0.0, "status": "Ahead (Adj Only)", "statusClass": "badge-warning"}}}';
 
 // sets Cheltenham as the default site (user can change via dropdown)
 let state = {
@@ -613,22 +734,6 @@ function generateMockData() {
         if (isRealDataSite(site)) {
             siteData.isMock = false;
             siteData.metrics = getSiteDefaultMetrics(site);
-        }
-
-        // okay so currently real site report data is embedded into this generateMOCKData
-        // really this data shouls come from the monthly financial reporting source?
-        // CHristies does try to load christue_dashboard_data.json later on but 
-        // this is all we have for Cheltenham
-        // replace with monthly financial perfomance report loader
-
-        // TEMPORARY LEGACY SUPPORT
-        if (site === "The Christie") {
-            try {
-                const dataObj = JSON.parse(christieFallbackData); // actually hard coded as JSON data at start of file 
-                siteData.dashboardData = dataObj.dashboardData;
-                siteData.calorificValues = dataObj.calorificValues;
-                siteData.indexationValues = dataObj.indexationValues;
-            } catch(e) { console.error(e); }
         }
 
         // TEMPORARY LEGACY SUPPORT
@@ -1381,21 +1486,6 @@ function closeZoomModal() {
     document.getElementById('zoomModal').style.display = 'none';
 }
 
-// --- CEF Data Loader ---
-function loadCefFallback() {
-    if (typeof cefFallbackData !== 'undefined') {
-        try {
-            state.cefData = JSON.parse(cefFallbackData);
-            const monthKeys = Object.keys(state.cefData);
-            monthKeys.sort().reverse();
-            state.selectedCefMonth = monthKeys[0] || '2026-04';
-            console.log("CORS/Fetch Fallback: Loaded state.cefData successfully from embedded fallback data.");
-        } catch (fallbackErr) {
-            console.error("Error parsing embedded fallback CEF data:", fallbackErr);
-        }
-    }
-}
-
 window.changeCefMonth = function(month) {
     state.selectedCefMonth = month;
     renderCefTracker();
@@ -1404,17 +1494,19 @@ window.changeCefMonth = function(month) {
 async function init() {
     loadState();
     // Always open on Dashboard Home when the app starts.
-    state.selectedSite = 'all';
-    state.viewMode = 'home';
+    // Unless user save state exists.
+    if (!state.selectedSite) {
+        state.selectedSite = 'all';
+    }
+
+    if (!state.viewMode) {
+        state.viewMode = 'home';
+    }
     showTestModeBanner();
     setupReportingPeriodButtons();
     setupContractYearButton();
     await loadContracts();
-
-    // If nothing was restored from storage, fall back to the registry default.
-    if (!state.selectedSite) {
-        state.selectedSite = DEFAULT_SITE;
-    }
+    await loadSteamLookupTable();
     
     // Load CEF Summary Data - should check if this is going to be
     // info stored in workbooks to be bread in when site is live or
@@ -1429,12 +1521,22 @@ async function init() {
             state.selectedCefMonth = monthKeys[0] || '2026-04'; // if no month keys do april 2026
             console.log("Loaded state.cefData successfully:", Object.keys(state.cefData).length, "months structured.");
         } else {
-            console.error("Failed to fetch cef_summary_data.json, using fallback:", cefRes.statusText);
-            loadCefFallback();
+            console.error(
+                'Failed to fetch cef_summary_data.json:',
+                cefRes.statusText
+            );
+
+            state.cefData = null;
+            state.selectedCefMonth = null;
         }
-    } catch (err) {
-        console.error("Error loading cef_summary_data.json, using fallback:", err);
-        loadCefFallback();
+    } catch (error) {
+        console.error(
+            'Error loading cef_summary_data.json:',
+            error
+        );
+
+        state.cefData = null;
+        state.selectedCefMonth = null;
     }
     
     // Ensure Explorer is ready before any rendering
@@ -1550,10 +1652,17 @@ async function init() {
 
     // data needs to be loaded depending on user input!!!!! not all of it!!!
     await loadAllRealSiteCSVs();
-    state.telemetryLoading = false; // switch off, loading is done
+        state.telemetryLoading = false;
 
-    // Re-render with real CSV data now loaded
-    openDashboardHome();
+        // Restore the page the user was viewing.
+        showDashboardPage(state.viewMode);
+
+        if (state.viewMode === 'compare') {
+            renderCompareSitesPage();
+        } else {
+            updateDashboard();
+        }
+
 }
 
 function parseOptionalNumber(value) {
@@ -1611,21 +1720,50 @@ function parseCSVTimestamp(timestamp) {
     };
 }
 
+function parseDataFromModelFile(fileContent) {
+    /*
+     * TODO: Parse the approved Data from Model file.
+     *
+     * Expected output:
+     *
+     * {
+     *     reducedDemandLookup: [
+     *         {
+     *             generationKWh: number,
+     *             utilisedLthwKWh: number,
+     *             chpSteamKWh: number
+     *         }
+     *     ]
+     * }
+     *
+     * These values reproduce the workbook's approximate
+     * VLOOKUP against the Data from Model generation,
+     * LTHW and steam table.
+     *
+     * Return null until the final server file format
+     * and loading route are confirmed.
+     */
+
+    return null;
+}
+
 function parseChristieCSVRow(cols) {
     // Christie-specific column mapping
     const christieConfig = getSiteConfig("The Christie");
 
+    const combiBoilerEfficiency =
+        christieConfig
+            .calculationFactors
+            .combiBoilerEfficiency;
+
     const steamEnthalpyKWhPerKg =
         christieConfig
             .calculationFactors
-            .steamEnthalpyKJPerKg /
+            .netSteamEnthalpyKJPerKg /
         CONSTANTS.KJ_PER_KWH;
 
-    const combiBoilerEfficiency =
-        christieConfig.calculationFactors.combiBoilerEfficiency;
-
     const chpGasM3 =
-        parseOptionalNumber(cols[3]);
+    parseOptionalNumber(cols[3]);
 
     const boiler1GasM3 =
         parseOptionalNumber(cols[4]);
@@ -1648,8 +1786,8 @@ function parseChristieCSVRow(cols) {
     ];
 
     const hasGasReading =
-        gasReadings.some(value =>
-            Number.isFinite(value)
+        gasReadings.some(
+            Number.isFinite
         );
 
     const gasM3 =
@@ -1663,28 +1801,53 @@ function parseChristieCSVRow(cols) {
 
     const gasCvMJPerM3 =
         getSiteGasCvMJPerM3(
-            "The Christie"
+            'The Christie'
         );
 
-    const cvKWhPerM3 =
-        gasCvMJPerM3 === null
-            ? null
-            : gasCvMJPerM3 /
-                CONSTANTS.MJ_PER_KWH;
+    const calculateGasEnergyKWh =
+        gasVolumeM3 => {
+            if (
+                !Number.isFinite(
+                    gasVolumeM3
+                ) ||
+                !Number.isFinite(
+                    gasCvMJPerM3
+                )
+            ) {
+                return null;
+            }
 
-        const combiSteamKW =
-            combiGasM3 === null ||
-            cvKWhPerM3 === null
-                ? null
-                : 2 *
-                    combiGasM3 *
-                    cvKWhPerM3 *
-                    combiBoilerEfficiency;
+            return (
+                gasVolumeM3 *
+                gasCvMJPerM3 /
+                CONSTANTS.MJ_PER_KWH
+            );
+        };
 
-        const combiSteamKWh =
-            combiSteamKW === null
-                ? null
-                : combiSteamKW / 2;
+    const chpGasEnergyKWh =
+        calculateGasEnergyKWh(
+            chpGasM3
+        );
+
+    const boiler1GasEnergyKWh =
+        calculateGasEnergyKWh(
+            boiler1GasM3
+        );
+
+    const boiler2GasEnergyKWh =
+        calculateGasEnergyKWh(
+            boiler2GasM3
+        );
+
+    const boiler3GasEnergyKWh =
+        calculateGasEnergyKWh(
+            boiler3GasM3
+        );
+
+    const combiGasEnergyKWh =
+        calculateGasEnergyKWh(
+            combiGasM3
+        );
 
     // Reporting Electrical Profile values in kW
     const elecGenDay =
@@ -1711,34 +1874,53 @@ function parseChristieCSVRow(cols) {
             ? null
             : elecTotal * 2;
 
-    const importReadingsKWh = [
+    const importDayReadingsKWh = [
         parseOptionalNumber(cols[39]), // AN
-        parseOptionalNumber(cols[40]), // AO
         parseOptionalNumber(cols[43]), // AR
-        parseOptionalNumber(cols[44]), // AS
         parseOptionalNumber(cols[47]), // AV
-        parseOptionalNumber(cols[48]), // AW
         parseOptionalNumber(cols[51]), // AZ
-        parseOptionalNumber(cols[52]), // BA
         parseOptionalNumber(cols[55]), // BD
+        parseOptionalNumber(cols[59])  // BH
+    ];
+
+    const importNightReadingsKWh = [
+        parseOptionalNumber(cols[40]), // AO
+        parseOptionalNumber(cols[44]), // AS
+        parseOptionalNumber(cols[48]), // AW
+        parseOptionalNumber(cols[52]), // BA
         parseOptionalNumber(cols[56]), // BE
-        parseOptionalNumber(cols[59]), // BH
         parseOptionalNumber(cols[60])  // BI
     ];
 
-    const hasImportReading =
-        importReadingsKWh.some(value =>
-            Number.isFinite(value)
-        );
+    const sumAvailableValues = values => {
+        const validValues =
+            values.filter(Number.isFinite);
 
-    const importKWh =
-        hasImportReading
-            ? importReadingsKWh.reduce(
+        return validValues.length > 0
+            ? validValues.reduce(
                 (total, value) =>
-                    total + (value ?? 0),
+                    total + value,
                 0
             )
             : null;
+    };
+
+    const importDayKWh =
+        sumAvailableValues(
+            importDayReadingsKWh
+        );
+
+    const importNightKWh =
+        sumAvailableValues(
+            importNightReadingsKWh
+        );
+
+    const importKWh =
+        importDayKWh === null &&
+        importNightKWh === null
+            ? null
+            : (importDayKWh ?? 0) +
+                (importNightKWh ?? 0);
 
     const importKW =
         importKWh === null
@@ -1747,66 +1929,80 @@ function parseChristieCSVRow(cols) {
 
     // Keep export as a positive magnitude.
     // The graph will decide whether to display it below zero.
-    const exportReadingsKWh = [
+    const exportDayReadingsKWh = [
         parseOptionalNumber(cols[41]), // AP
-        parseOptionalNumber(cols[42]), // AQ
         parseOptionalNumber(cols[45]), // AT
-        parseOptionalNumber(cols[46]), // AU
         parseOptionalNumber(cols[49]), // AX
-        parseOptionalNumber(cols[50]), // AY
         parseOptionalNumber(cols[53]), // BB
-        parseOptionalNumber(cols[54]), // BC
         parseOptionalNumber(cols[57]), // BF
+        parseOptionalNumber(cols[61])  // BJ
+    ];
+
+    const exportNightReadingsKWh = [
+        parseOptionalNumber(cols[42]), // AQ
+        parseOptionalNumber(cols[46]), // AU
+        parseOptionalNumber(cols[50]), // AY
+        parseOptionalNumber(cols[54]), // BC
         parseOptionalNumber(cols[58]), // BG
-        parseOptionalNumber(cols[61]), // BJ
         parseOptionalNumber(cols[62])  // BK
     ];
 
-    const hasExportReading =
-        exportReadingsKWh.some(value =>
-            Number.isFinite(value)
+    const exportDayValues =
+        exportDayReadingsKWh.filter(
+            Number.isFinite
         );
 
-    const exportKWh =
-        hasExportReading
-            ? exportReadingsKWh.reduce(
+    const exportNightValues =
+        exportNightReadingsKWh.filter(
+            Number.isFinite
+        );
+
+    const exportDayKWh =
+        exportDayValues.length > 0
+            ? exportDayValues.reduce(
                 (total, value) =>
-                    total + (value ?? 0),
+                    total + value,
                 0
             )
             : null;
+
+    const exportNightKWh =
+        exportNightValues.length > 0
+            ? exportNightValues.reduce(
+                (total, value) =>
+                    total + value,
+                0
+            )
+            : null;
+
+    const exportKWh =
+        exportDayKWh === null &&
+        exportNightKWh === null
+            ? null
+            : (exportDayKWh ?? 0) +
+                (exportNightKWh ?? 0);
 
     const exportKW =
         exportKWh === null
             ? null
             : exportKWh * 2;
 
-    const chpSteamKW =
-        elecTotal === null
-            ? null
-            : Math.max(
-                0,
-                0.0000006 * Math.pow(elecTotal, 3) -
-                0.0015 * Math.pow(elecTotal, 2) +
-                1.3433 * elecTotal -
-                0.0711
-            ) * 2;
+    const chpParasiticDayKWh = parseOptionalNumber(cols[16]);
+    const chpParasiticNightKWh = parseOptionalNumber(cols[17]);
 
-    const chpSteamKWh =
-        chpSteamKW === null
-            ? null
-            : chpSteamKW / 2;
 
     // Boiler steam columns I, J and K are steam mass in kg.
     // Multiply by 2 to convert half-hour kWh to average kW.
     const boiler1SteamKg =
-        parseOptionalNumber(cols[8]);
+        parseOptionalNumber(cols[8]); // I: Boiler 1 Steam Mass (kg)
 
     const boiler2SteamKg =
-        parseOptionalNumber(cols[9]);
+        parseOptionalNumber(cols[9]); // J: Boiler 2 Steam Mass (kg)
 
     const boiler3SteamKg =
-        parseOptionalNumber(cols[10]);
+        parseOptionalNumber(cols[10]); // K: Boiler 3 Steam Mass (kg)
+
+    const combiSteamKg = parseOptionalNumber(cols[11]); // L: Combi Steam Mass (kg)
 
     const boiler1SteamKWh =
         boiler1SteamKg === null
@@ -1826,6 +2022,106 @@ function parseChristieCSVRow(cols) {
             : boiler3SteamKg *
             steamEnthalpyKWhPerKg;
 
+    const combiSteamKWh =
+        combiSteamKg === null
+            ? null
+            : combiSteamKg *
+                steamEnthalpyKWhPerKg;
+
+    // Excel FG:
+    // CHP steam output selected from the approved
+    // steam lookup using half-hour CHP generation.
+    const expectedChpSteamKWh =
+        lookupChpSteamKWh(
+            elecTotal
+        );
+
+    // Excel DG:
+    // Useful fired-side steam at the agreed
+    // combi-boiler efficiency.
+    const firedSideSteamAtEfficiencyKWh =
+        Number.isFinite(
+            combiGasEnergyKWh
+        ) &&
+        Number.isFinite(
+            combiBoilerEfficiency
+        )
+            ? combiGasEnergyKWh *
+                combiBoilerEfficiency
+            : null;
+
+    // Excel DH / DD:
+    // Final CHP Steam kWh.
+    const chpSteamKWh =
+        Number.isFinite(
+            combiGasEnergyKWh
+        ) &&
+        Number.isFinite(
+            combiSteamKWh
+        ) &&
+        Number.isFinite(
+            expectedChpSteamKWh
+        ) &&
+        Number.isFinite(
+            firedSideSteamAtEfficiencyKWh
+        )
+            ? combiGasEnergyKWh === 0
+                ? combiSteamKWh
+                : expectedChpSteamKWh >
+                    combiSteamKWh
+                    ? combiSteamKWh -
+                        firedSideSteamAtEfficiencyKWh
+                    : expectedChpSteamKWh
+            : null;
+
+    // Final fired-side Boiler Steam kWh.
+    const fsCombiSteamKWh =
+        Number.isFinite(
+            combiGasEnergyKWh
+        ) &&
+        Number.isFinite(
+            combiSteamKWh
+        ) &&
+        Number.isFinite(
+            elecTotal
+        ) &&
+        Number.isFinite(
+            chpSteamKWh
+        )
+            ? combiGasEnergyKWh === 0
+                ? 0
+                : elecTotal === 0
+                    ? combiSteamKWh
+                    : combiSteamKWh -
+                        chpSteamKWh
+            : null;
+
+    const chpSteamKW =
+        Number.isFinite(
+            chpSteamKWh
+        )
+            ? chpSteamKWh * 2
+            : null;
+
+    const fsCombiSteamKW =
+        Number.isFinite(
+            fsCombiSteamKWh
+        )
+            ? fsCombiSteamKWh * 2
+            : null;
+
+    const fsCombiSteamKg =
+        Number.isFinite(
+            fsCombiSteamKWh
+        ) &&
+        Number.isFinite(
+            steamEnthalpyKWhPerKg
+        ) &&
+        steamEnthalpyKWhPerKg > 0
+            ? fsCombiSteamKWh /
+                steamEnthalpyKWhPerKg
+            : null;
+
     const boiler1SteamKW =
         boiler1SteamKWh === null
             ? null
@@ -1841,9 +2137,75 @@ function parseChristieCSVRow(cols) {
             ? null
             : boiler3SteamKWh * 2;
 
+    const boilerSteamMassValues = [
+        boiler1SteamKg,
+        boiler2SteamKg,
+        boiler3SteamKg,
+        fsCombiSteamKg
+    ];
+
+    const boilerSteamKg =
+        boilerSteamMassValues.every(
+            Number.isFinite
+        )
+            ? boilerSteamMassValues.reduce(
+                (total, value) =>
+                    total + value,
+                0
+            )
+            : null;
+
+    const boilerSteamEnergyValues = [
+        boiler1SteamKWh,
+        boiler2SteamKWh,
+        boiler3SteamKWh,
+        fsCombiSteamKWh
+    ];
+
+    const boilerSteamKWh =
+        boilerSteamEnergyValues.every(
+            Number.isFinite
+        )
+            ? boilerSteamEnergyValues.reduce(
+                (total, value) =>
+                    total + value,
+                0
+            )
+            : null;
+
+    const boilerSteamKW =
+        Number.isFinite(
+            boilerSteamKWh
+        )
+            ? boilerSteamKWh * 2
+            : null;
+
+    const boilerGasEnergyValues = [
+        boiler1GasEnergyKWh,
+        boiler2GasEnergyKWh,
+        boiler3GasEnergyKWh,
+        combiGasEnergyKWh
+    ];
+
+    const boilerGasEnergyKWh =
+        boilerGasEnergyValues.every(
+            Number.isFinite
+        )
+            ? boilerGasEnergyValues.reduce(
+                (total, value) =>
+                    total + value,
+                0
+            )
+            : null;
+
     // CHP LTHW columns BW and BX contain half-hour energy.
     const chpLthwGeneratedKWh =
         parseOptionalNumber(cols[74]); // BW
+
+    const chpLthwGeneratedKW =
+        chpLthwGeneratedKWh === null
+            ? null
+            : chpLthwGeneratedKWh * 2;
 
     const chpLthwRejectedKWh =
         parseOptionalNumber(cols[75]); // BX
@@ -1867,6 +2229,10 @@ function parseChristieCSVRow(cols) {
         chpLthwRejectedKWh === null
             ? null
             : -2 * chpLthwRejectedKWh;
+
+    // CHP exhaust recovered LTHW, half-hour energy in kWh.
+    const chpExhaustRecoveredLthwKWh =
+        parseOptionalNumber(cols[73]); // BV
 
     // CH CHP run hours.
     // Recorded once per hour despite half-hourly CSV rows,
@@ -1923,8 +2289,7 @@ function parseChristieCSVRow(cols) {
         ashp2HeatKWh === null
             ? null
             : ashp2HeatKWh * 2;
-
-
+            
     // Workbook-equivalent COP calculations:
     // ASHP 1: EG / EH
     // ASHP 2: EJ / EK
@@ -1960,13 +2325,62 @@ function parseChristieCSVRow(cols) {
 
 
     // Existing WSHP output.
-    const wshpHeatKWh =
-        parseOptionalNumber(cols[71]);
+    const wshpHeatKWh = parseOptionalNumber(cols[71]); // BT
+
+    const wshpElecDayKWh = parseOptionalNumber(cols[69]); // BR
+
+    const wshpElecNightKWh = parseOptionalNumber(cols[70]); // BS
 
     const wshpHeatKW =
         wshpHeatKWh === null
             ? null
             : wshpHeatKWh * 2;
+
+    const heatPumpGeneratedHeatValues = [
+        ashp1HeatKWh,
+        ashp2HeatKWh,
+        wshpHeatKWh
+    ];
+
+    const heatPumpGeneratedHeatKWh =
+        heatPumpGeneratedHeatValues.every(Number.isFinite)
+            ? heatPumpGeneratedHeatValues.reduce(
+                (total, value) => total + value,
+                0
+            )
+            : null;
+
+    const heatPumpElectricityDayValues = [
+        ashp1ElecDayKWh,
+        ashp2ElecDayKWh,
+        wshpElecDayKWh
+    ];
+
+    const heatPumpElectricityDayKWh =
+        heatPumpElectricityDayValues.every(
+            Number.isFinite
+        )
+            ? heatPumpElectricityDayValues.reduce(
+                (total, value) => total + value,
+                0
+            )
+            : null;
+
+    const heatPumpElectricityNightValues = [
+        ashp1ElecNightKWh,
+        ashp2ElecNightKWh,
+        wshpElecNightKWh
+    ];
+
+    const heatPumpElectricityNightKWh =
+        heatPumpElectricityNightValues.every(
+            Number.isFinite
+        )
+            ? heatPumpElectricityNightValues.reduce(
+                (total, value) => total + value,
+                0
+            )
+            : null;
 
     // Outside-air temperature is BZ.
     // Missing data remains null rather than becoming a false 0°C.
@@ -2050,6 +2464,42 @@ function parseChristieCSVRow(cols) {
         solarBlock51KWh === null
             ? null
             : solarBlock51KWh * 2;
+
+    const solarGenerationDayValues = [
+        solar1DayKWh,
+        solar2DayKWh,
+        solar3DayKWh,
+        solar4DayKWh
+    ];
+
+    const solarGenerationNightValues = [
+        solar1NightKWh,
+        solar2NightKWh,
+        solar3NightKWh,
+        solar4NightKWh
+    ];
+
+    const solarGenerationDayKWh =
+        solarGenerationDayValues.every(
+            Number.isFinite
+        )
+            ? solarGenerationDayValues.reduce(
+                (total, value) =>
+                    total + value,
+                0
+            )
+            : null;
+
+    const solarGenerationNightKWh =
+        solarGenerationNightValues.every(
+            Number.isFinite
+        )
+            ? solarGenerationNightValues.reduce(
+                (total, value) =>
+                    total + value,
+                0
+            )
+            : null;
 
 
     const solarBlocksKWh = [
@@ -2136,14 +2586,57 @@ function parseChristieCSVRow(cols) {
     const bessStateOfCharge =
         parseOptionalNumber(cols[38]); // AM
 
-
     const operationalMetrics = {
+        // Gas volumes
+        gasVolumeM3: gasM3,
+        chpGasVolumeM3: chpGasM3,
+        boiler1GasVolumeM3: boiler1GasM3,
+        boiler2GasVolumeM3: boiler2GasM3,
+        boiler3GasVolumeM3: boiler3GasM3,
+        combiGasVolumeM3: combiGasM3,
+        // Gas energy
+        chpGasEnergyKWh: chpGasEnergyKWh,
+        boiler1GasEnergyKWh: boiler1GasEnergyKWh,
+        boiler2GasEnergyKWh: boiler2GasEnergyKWh,
+        boiler3GasEnergyKWh: boiler3GasEnergyKWh,
+        combiGasEnergyKWh: combiGasEnergyKWh,
+        // Future forecast
+        forecastChpGasEnergyKWh: null,
+
+        // Actual CHP electricity
+        chpGenerationDayKWh: elecGenDay,
+        chpGenerationNightKWh: elecGenNight,
+
+        // Christie currently has combined export only.
+        exportElectricityDayKWh: exportDayKWh,
+        exportElectricityNightKWh: exportNightKWh,
+
+        chpParasiticDayKWh: chpParasiticDayKWh,
+        chpParasiticNightKWh: chpParasiticNightKWh,
+
+        // Future forecast data
+        forecastChpGenerationDayKWh: null,
+        forecastChpGenerationNightKWh: null,
+        forecastImportElectricityDayKWh: null,
+        forecastImportElectricityNightKWh: null,
+        forecastExportElectricityDayKWh: null,
+        forecastExportElectricityNightKWh: null,
+        forecastChpParasiticDayKWh: null,
+        forecastChpParasiticNightKWh: null,
+        forecastChpLthwGenerated: null,
+        forecastBoilerSteamKWh: null,
+        forecastGasBoilerSteamMassKg: null,
+        forecastBoilerGasEnergyKWh: null,
+        forecastHeatPumpGeneratedHeatKWh: null,
+
         generationKWh: elecTotal,
         generationKW: generationKW,
         importKW: importKW,
         exportKW: exportKW,
         importKWh: importKWh,
         exportKWh: exportKWh,
+        importElectricityDayKWh: importDayKWh,
+        importElectricityNightKWh: importNightKWh,
 
         solarGen: solar,
 
@@ -2170,6 +2663,13 @@ function parseChristieCSVRow(cols) {
         },
         ],
 
+        // Actual combined solar generation
+        solarGenerationDayKWh: solarGenerationDayKWh,
+        solarGenerationNightKWh: solarGenerationNightKWh,
+        // Future forecast values
+        forecastSolarGenerationDayKWh: null,
+        forecastSolarGenerationNightKWh: null,
+
         steamProfile: [
         {
             key: 'chpSteam',
@@ -2178,8 +2678,8 @@ function parseChristieCSVRow(cols) {
         },
         {
             key: 'combiSteam',
-            label: 'Combi Steam',
-            valueKW: combiSteamKW
+            label: 'Combi Fired-Side Steam',
+            valueKW: fsCombiSteamKW
         },
         {
             key: 'boiler1Steam',
@@ -2218,46 +2718,48 @@ function parseChristieCSVRow(cols) {
             cop: null
         }
         ],
+        heatPumpGeneratedHeatKWh,
+        heatPumpElectricityDayKWh,
+        forecastHeatPumpElectricityDayKWh: null,
+        heatPumpElectricityNightKWh,
+        forecastHeatPumpElectricityNightKWh: null,
 
         // Half-hour thermal energy in kWh.
         // Used for totals, optimisation and energy calculations.
         chpSteamKWh: chpSteamKWh,
+        forecastChpSteamKWh: null,
         combiSteamKWh: combiSteamKWh,
-
-        fsCombiSteamKWh: combiSteamKWh,
 
         chpLthwGenerated: chpLthwGeneratedKWh,
         chpLthwUtilised: chpLthwUtilisedKWh,
+        forecastChpLthwUtilised: null,
         chpLthwRejected: chpLthwRejectedKWh,
         chpRunHours,
+        forecastChpRunHours: null,
+        potentialChpRunHours: 0.5, // 30 minutes per half hour
+        chpExhaustRecoveredLthwKWh,
 
         boiler1SteamKWh,
         boiler2SteamKWh,
         boiler3SteamKWh,
-
-        boilerSteamKWh:
-            boiler1SteamKWh +
-            boiler2SteamKWh +
-            boiler3SteamKWh,
+        boilerSteamKWh,
+        gasBoilerSteamMassKg: boilerSteamKg,
+        boilerGasEnergyKWh,
 
         // Standard thermal-profile values in kW.
         chpSteamKW: chpSteamKW,
 
-        boilerSteamKW:
-            boiler1SteamKW +
-            boiler2SteamKW +
-            boiler3SteamKW,
+        boilerSteamKW,
         combiSteamKW: combiSteamKW,
-
         boiler1SteamKW,
         boiler2SteamKW,
         boiler3SteamKW,
+        fsCombiSteamKWh,
+        fsCombiSteamKW,
 
-        chpLthwGeneratedKW:
-            chpLthwGeneratedKWh * 2,
+        chpLthwGeneratedKW,
 
-        chpLthwUtilisedKW:
-            chpLthwUtilisedKW,
+        chpLthwUtilisedKW,
 
         chpLthwToDACKW:
             chpLthwToDACKW,
@@ -2300,7 +2802,7 @@ function parseCheltenhamCSVRow(cols) {
     const steamEnthalpyKWhPerKg =
         cheltenhamConfig
             .calculationFactors
-            .steamEnthalpyKJPerKg /
+            .netSteamEnthalpyKJPerKg /
         CONSTANTS.KJ_PER_KWH;
 
     const gasM3 =
@@ -2320,6 +2822,35 @@ function parseCheltenhamCSVRow(cols) {
             (elecGenNight ?? 0);
 
     const heatKWh = parseFloat(cols[28]);
+
+    const chpGasVolumeM3 = parseOptionalNumber(cols[10]); // K: CHP Gas Volume (m3)
+
+    const boilerGasVolumeM3 = parseOptionalNumber(cols[11]); // L: Boiler Gas Volume (m3)
+
+    const gasCvMJPerM3 =
+        getSiteGasCvMJPerM3(
+            'Cheltenham General Hospital'
+        );
+
+    const boilerGasEnergyKWh =
+        Number.isFinite(
+            boilerGasVolumeM3
+        ) &&
+        Number.isFinite(
+            gasCvMJPerM3
+        )
+            ? boilerGasVolumeM3 *
+                gasCvMJPerM3 /
+                CONSTANTS.MJ_PER_KWH
+            : null;
+
+    const chpGasEnergyKWh =
+        Number.isFinite(chpGasVolumeM3) &&
+        Number.isFinite(gasCvMJPerM3)
+            ? chpGasVolumeM3 *
+                gasCvMJPerM3 /
+                CONSTANTS.MJ_PER_KWH
+            : null;
 
     // Reporting Electrical Profile values in kW
     const generationKW =
@@ -2370,6 +2901,15 @@ function parseCheltenhamCSVRow(cols) {
         exportKWh === null
             ? null
             : exportKWh * 2;
+
+    // CHP parasitic electricity:
+    // cols[15] → P: PECHPda, Day
+    // cols[16] → Q: PECHPna, Night
+    const chpParasiticDayKWh =
+        parseOptionalNumber(cols[15]);
+
+    const chpParasiticNightKWh =
+        parseOptionalNumber(cols[16]);
 
     const chpSteamKg =
         parseOptionalNumber(cols[13]); // N: CHP WHB Steam Mass Flow Total (kg)
@@ -2457,6 +2997,38 @@ function parseCheltenhamCSVRow(cols) {
         ); // U: Main Header Steam Pressure
 
     const operationalMetrics = {
+        // Gas
+        gasVolumeM3: gasM3,
+
+        // Actual CHP electricity
+        chpGenerationDayKWh: elecGenDay,
+        chpGenerationNightKWh: elecGenNight,
+
+        // Actual import electricity
+        importElectricityDayKWh: importDayKWh,
+        importElectricityNightKWh: importNightKWh,
+
+        // Actual export electricity
+        exportElectricityDayKWh: exportDayKWh,
+        exportElectricityNightKWh: exportNightKWh,
+
+        // Actual CHP parasitic electricity
+        chpParasiticDayKWh: chpParasiticDayKWh,
+        chpParasiticNightKWh: chpParasiticNightKWh,
+
+        // Future forecast data
+        forecastChpGenerationDayKWh: null,
+        forecastChpGenerationNightKWh: null,
+        forecastImportElectricityDayKWh: null,
+        forecastImportElectricityNightKWh: null,
+        forecastExportElectricityDayKWh: null,
+        forecastExportElectricityNightKWh: null,
+        forecastChpParasiticDayKWh: null,
+        forecastChpParasiticNightKWh: null,
+        forecastChpLthwGenerated: null, 
+        forecastBoilerSteamKWh: null,
+        forecastGasBoilerSteamMassKg: null,
+        forecastBoilerGasEnergyKWh: null,
 
         steamProfile: [
         {
@@ -2480,21 +3052,33 @@ function parseCheltenhamCSVRow(cols) {
         importKW: importKW,
         exportKW: exportKW,
 
+        // CHP gas
+        chpGasVolumeM3: chpGasVolumeM3,
+        chpGasEnergyKWh: chpGasEnergyKWh,
+        forecastChpGasEnergyKWh: null,
+
         // Thermal half-hour energy in kWh
         chpSteamKWh: chpSteamKWh,
+        forecastChpSteamKWh: null,
         boilerSteamKWh: boilerSteamKWh,
 
         chpLthwGenerated: chpLthwGeneratedKWh,
         chpLthwUtilised: chpLthwUtilisedKWh,
         chpLthwRejected: chpLthwRejectedKWh,
         chpRunHours,
+        forecastChpRunHours: null,
+        potentialChpRunHours: 0.5, // 30 minutes per half hour
 
         // Thermal profile power in kW
         chpSteamKW: chpSteamKW,
         boilerSteamKW: boilerSteamKW,
+        gasBoilerSteamMassKg: boilerSteamKg,
+        boilerGasVolumeM3,
+        boilerGasEnergyKWh,
 
         chpLthwGeneratedKW: chpLthwGeneratedKW,
         chpLthwUtilisedKW: chpLthwUtilisedKW,
+        forecastChpLthwUtilised: null,
         chpLthwToDACKW: chpLthwToDACKW,
 
         // Cheltenham temperature and steam-pressure fields
@@ -2545,16 +3129,6 @@ function parseSiteCSVMultiple(csvTexts, siteName = state.selectedSite, options =
         allRows.push(...dataLines.filter(l => l.trim()));
     });
 
-    if (headers.length === 0 && allRows.length > 0) {
-        // Provide default technical headers if the file had none
-        headers = ['Timestamp', 'Period', 'Time', 'Gas Flow (m3)', 'Elec Gen Day (kWh)', 'Elec Gen Night (kWh)', '...', 'Heat Demand (kWh)'];
-        // Fill remaining columns with indices
-        const colCount = allRows[0].split(',').length;
-        for (let i = headers.length; i < colCount; i++) {
-            headers.push(`Col ${i}`);
-        }
-    }
-
     if (exposeRawData) {
         state.rawCSVHeaders = headers;
         state.rawCSVRows = allRows.map(l => l.split(','));
@@ -2587,6 +3161,7 @@ function parseSiteCSVMultiple(csvTexts, siteName = state.selectedSite, options =
             targetSite.financialMetrics = null;
         }
         targetSite.rawHeaders = headers;
+
         // Filter out existing hourly records for the dates we are about to import to avoid duplicates
         // Filter dates
         const importedDates = new Set(
@@ -2594,13 +3169,15 @@ function parseSiteCSVMultiple(csvTexts, siteName = state.selectedSite, options =
                 .map(line => {
                     const timestamp = line.split(',')[0];
                     const parsed = parseCSVTimestamp(timestamp);
-
                     return parsed ? parsed.isoDate : null;
                 })
                 .filter(Boolean)
         );
-        
-        targetSite.hourly = targetSite.hourly.filter(h => !importedDates.has(h.date));
+
+        targetSite.hourly =
+            targetSite.hourly.filter(
+                h => !importedDates.has(h.date)
+            );
 
         allRows.forEach(line => {
             const cols = line.split(',');
@@ -2695,7 +3272,6 @@ function parseSiteCSVMultiple(csvTexts, siteName = state.selectedSite, options =
                     totalElecKWh === null
                         ? null
                         : totalElecKWh / 1000,
-
                 forecastElec: null,
                 forecastGas: null,
                 expectedGas: null,
@@ -2766,6 +3342,7 @@ function populateSiteSelect() {
 const RANGE_LABELS = {
     '24h': 'Yesterday',
     'month': 'Last 30 Days',
+    'lastmonth': 'Last Calendar Month',
     'year': 'Financial Year to Date',
     'calyear': 'Calendar Year to Date'
 };
@@ -2841,6 +3418,56 @@ function getActiveDateRange() {
             anchor = new Date(monthEnd);
             fromDate = new Date(monthEnd);
             fromDate.setDate(fromDate.getDate() - 29);
+            break;
+        }
+        case 'lastmonth': {
+            const latestDataDate =
+                get30DayEndDate();
+
+            const monthEnd =
+                new Date(
+                    latestDataDate.getFullYear(),
+                    latestDataDate.getMonth() + 1,
+                    0
+                );
+
+            const fromDateCandidate =
+                new Date(
+                    latestDataDate.getFullYear(),
+                    latestDataDate.getMonth(),
+                    1
+                );
+
+            /*
+            * If telemetry reaches the final calendar day,
+            * use that month. Otherwise use the previous
+            * completed calendar month.
+            */
+            if (
+                latestDataDate.getDate() ===
+                monthEnd.getDate()
+            ) {
+                fromDate =
+                    fromDateCandidate;
+
+                anchor =
+                    monthEnd;
+            } else {
+                anchor =
+                    new Date(
+                        latestDataDate.getFullYear(),
+                        latestDataDate.getMonth(),
+                        0
+                    );
+
+                fromDate =
+                    new Date(
+                        anchor.getFullYear(),
+                        anchor.getMonth(),
+                        1
+                    );
+            }
+
             break;
         }
         case 'contract': {
@@ -3032,18 +3659,124 @@ if (state.timeRange === '24h' && !r.custom) {
 
 // adds financial year and calender year button, uses year button
 function setupReportingPeriodButtons() {
-    const fyBtn = document.getElementById('timeBtn-year');
-    if (!fyBtn || document.getElementById('timeBtn-calyear')) return;
-    const fyMonth = new Date(2000, CONSTANTS.FY_START_MONTH - 1, 1).toLocaleString('en-GB', { month: 'long' });
-    fyBtn.title = `Financial year to date (starts 1 ${fyMonth})`;
-    const calBtn = fyBtn.cloneNode(true);
-    calBtn.id = 'timeBtn-calyear';
-    calBtn.textContent = 'Current Calendar Year';
-    calBtn.title = 'Calendar year to date (starts 1 January)';
-    calBtn.removeAttribute('onclick');
-    calBtn.classList.remove('active');
-    calBtn.addEventListener('click', () => setTimeRange('calyear'));
-    fyBtn.insertAdjacentElement('afterend', calBtn);
+    const fyBtn =
+        document.getElementById(
+            'timeBtn-year'
+        );
+
+    if (!fyBtn) {
+        return;
+    }
+
+    const fyMonth =
+        new Date(
+            2000,
+            CONSTANTS.FY_START_MONTH - 1,
+            1
+        ).toLocaleString(
+            'en-GB',
+            {
+                month: 'long'
+            }
+        );
+
+    fyBtn.title =
+        `Financial year to date ` +
+        `(starts 1 ${fyMonth})`;
+
+    /*
+     * Add Last Calendar Month after
+     * the existing Last 30 Days button.
+     */
+    if (
+        !document.getElementById(
+            'timeBtn-lastmonth'
+        )
+    ) {
+        const monthBtn =
+            document.getElementById(
+                'timeBtn-month'
+            );
+
+        if (monthBtn) {
+            const lastMonthBtn =
+                monthBtn.cloneNode(true);
+
+            lastMonthBtn.id =
+                'timeBtn-lastmonth';
+
+            lastMonthBtn.textContent =
+                'Last Calendar Month';
+
+            lastMonthBtn.title =
+                'Previous complete calendar month';
+
+            lastMonthBtn.removeAttribute(
+                'onclick'
+            );
+
+            lastMonthBtn.classList.remove(
+                'active'
+            );
+
+            lastMonthBtn.addEventListener(
+                'click',
+                () =>
+                    setTimeRange(
+                        'lastmonth'
+                    )
+            );
+
+            monthBtn.insertAdjacentElement(
+                'afterend',
+                lastMonthBtn
+            );
+        }
+    }
+
+    /*
+     * Add Calendar Year after the
+     * Financial Year button.
+     */
+    if (
+        !document.getElementById(
+            'timeBtn-calyear'
+        )
+    ) {
+        const calBtn =
+            fyBtn.cloneNode(true);
+
+        calBtn.id =
+            'timeBtn-calyear';
+
+        calBtn.textContent =
+            'Current Calendar Year';
+
+        calBtn.title =
+            'Calendar year to date ' +
+            '(starts 1 January)';
+
+        calBtn.removeAttribute(
+            'onclick'
+        );
+
+        calBtn.classList.remove(
+            'active'
+        );
+
+        calBtn.addEventListener(
+            'click',
+            () =>
+                setTimeRange(
+                    'calyear'
+                )
+        );
+
+        fyBtn.insertAdjacentElement(
+            'afterend',
+            calBtn
+        );
+    }
 }
 
 // =====================================================================
@@ -3051,6 +3784,9 @@ function setupReportingPeriodButtons() {
 // Sites link to contracts by Solutions Job No (due to name mismatches)
 // =====================================================================
 const CONTRACTS_FILE = 'contract_year_info.xlsx';
+
+const STEAM_LOOKUP_FILE = 'steam_lookup_table.xlsx';
+let steamLookupTable;
 
 RANGE_LABELS.contract = 'Contract Year to Date';
 let contractsByJobNo = {};
@@ -3142,6 +3878,184 @@ async function loadContracts() {
     } catch (err) {
         console.error(`Contract years unavailable: failed to read ${CONTRACTS_FILE}.`, err);
     }
+}
+
+function lookupChpSteamKWh(
+    generationKWh
+) {
+    if (
+        !Number.isFinite(
+            generationKWh
+        ) ||
+        !Array.isArray(
+            steamLookupTable
+        ) ||
+        steamLookupTable.length === 0
+    ) {
+        return null;
+    }
+
+    let matchedSteamKWh = null;
+
+    for (
+        const lookupRow of
+        steamLookupTable
+    ) {
+        if (
+            generationKWh <
+            lookupRow.generationKWh
+        ) {
+            break;
+        }
+
+        matchedSteamKWh =
+            lookupRow.steamKWh;
+    }
+
+    return matchedSteamKWh;
+}
+
+async function loadSteamLookupTable() {
+    if (typeof XLSX === 'undefined') {
+        throw new Error(
+            'Steam lookup unavailable: ' +
+            'the XLSX library is not loaded.'
+        );
+    }
+
+    const response =
+        await fetch(STEAM_LOOKUP_FILE);
+
+    if (!response.ok) {
+        throw new Error(
+            `Could not load ${STEAM_LOOKUP_FILE} ` +
+            `(${response.status}).`
+        );
+    }
+
+    const steamLookupFile =
+        XLSX.read(
+            new Uint8Array(
+                await response.arrayBuffer()
+            ),
+            {
+                type: 'array'
+            }
+        );
+
+    const sheetName =
+        steamLookupFile.SheetNames[0];
+
+    const sheet =
+        steamLookupFile.Sheets[sheetName];
+
+    const sheetRows =
+        XLSX.utils.sheet_to_json(
+            sheet,
+            {
+                header: 1,
+                raw: true
+            }
+        );
+
+    steamLookupTable = sheetRows
+        .slice(12, 76)
+        .map(row => ({
+            generationKWh:
+                parseOptionalNumber(row[8]),
+
+            steamKWh:
+                parseOptionalNumber(row[9])
+        }))
+        .filter(row =>
+            Number.isFinite(
+                row.generationKWh
+            ) &&
+            Number.isFinite(
+                row.steamKWh
+            )
+        );
+
+    if (steamLookupTable.length === 0) {
+        throw new Error(
+            'Steam lookup table contains no valid ' +
+            'values in I13:J76.'
+        );
+    }
+
+    console.log(
+        `Loaded ${steamLookupTable.length} steam lookup rows ` +
+        `from ${STEAM_LOOKUP_FILE}.`
+    );
+}
+
+async function loadSiteDataFromModel(site) {
+    const file =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.dataFromModelFile;
+
+    if (!file) {
+        return null;
+    }
+
+    /*
+     * TODO: Retrieve the server file content here once
+     * the route and final file format are confirmed.
+     */
+    const fileContent = null;
+
+    if (fileContent === null) {
+        return null;
+    }
+
+    return parseDataFromModelFile(
+        fileContent
+    );
+}
+
+function lookupReducedDemandModel(
+    modelData,
+    expectedChpGenerationKWh
+) {
+    const lookupRows =
+        modelData?.reducedDemandLookup;
+
+    if (
+        !Array.isArray(lookupRows) ||
+        !Number.isFinite(
+            expectedChpGenerationKWh
+        )
+    ) {
+        return null;
+    }
+
+    /*
+     * Matches Excel approximate VLOOKUP:
+     * select the row with the largest generation
+     * value that does not exceed the lookup value.
+     */
+    let matchingRow = null;
+
+    for (const row of lookupRows) {
+        if (
+            !Number.isFinite(row?.generationKWh) ||
+            row.generationKWh >
+                expectedChpGenerationKWh
+        ) {
+            continue;
+        }
+
+        if (
+            matchingRow === null ||
+            row.generationKWh >
+                matchingRow.generationKWh
+        ) {
+            matchingRow = row;
+        }
+    }
+
+    return matchingRow;
 }
 
 async function loadSiteForecastAndTariffs(
@@ -3405,6 +4319,7317 @@ function getFilteredRows(hourlyData) {
     );
 }
 
+// =====================================================================
+// ACTUAL / FORECAST CALCULATION HELPERS
+// =====================================================================
+
+// Sums valid finite values for one field across the selected-period rows.
+// Returns null when the field has no valid values.
+function sumOperationalMetric(
+    rows,
+    fieldName
+) {
+    const values = rows
+        .map(row =>
+            row.operationalMetrics?.[fieldName]
+        )
+        .filter(value =>
+            Number.isFinite(value)
+        );
+
+    if (values.length === 0) {
+        return null;
+    }
+
+    return values.reduce(
+        (total, value) =>
+            total + value,
+        0
+    );
+}
+
+// These functions return actual, forecast and workbook-style variance.
+// Missing forecast data remains null rather than being treated as zero.
+function calculateActualForecastVariance(
+    actual,
+    forecast,
+    note = null
+) {
+    return {
+        actual,
+        forecast,
+
+        variance:
+            Number.isFinite(actual) &&
+            Number.isFinite(forecast)
+                ? actual - forecast
+                : null,
+        note
+    };
+}
+
+function calculateContractPeriodHours(site) {
+    const siteConfig =
+        getSiteConfig(site.name);
+
+    const contract =
+        siteConfig?.contractJobNo
+            ? contractsByJobNo[
+                siteConfig.contractJobNo
+            ]
+            : null;
+
+    if (!contract?.start) {
+        return null;
+    }
+
+    const anchor = getAnchorDate();
+
+    if (anchor < contract.start) {
+        return null;
+    }
+
+    const contractPeriodStart =
+        new Date(
+            anchor.getFullYear(),
+            contract.start.getMonth(),
+            contract.start.getDate()
+        );
+
+    if (contractPeriodStart > anchor) {
+        contractPeriodStart.setFullYear(
+            contractPeriodStart.getFullYear() - 1
+        );
+    }
+
+    const contractPeriodEnd =
+        new Date(
+            contractPeriodStart.getFullYear() + 1,
+            contractPeriodStart.getMonth(),
+            contractPeriodStart.getDate()
+        );
+
+    if (
+        !Number.isFinite(
+            contractPeriodStart.getTime()
+        ) ||
+        !Number.isFinite(
+            contractPeriodEnd.getTime()
+        ) ||
+        contractPeriodEnd <= contractPeriodStart
+    ) {
+        return null;
+    }
+
+    const startUtc =
+        Date.UTC(
+            contractPeriodStart.getFullYear(),
+            contractPeriodStart.getMonth(),
+            contractPeriodStart.getDate()
+        );
+
+    const endUtc =
+        Date.UTC(
+            contractPeriodEnd.getFullYear(),
+            contractPeriodEnd.getMonth(),
+            contractPeriodEnd.getDate()
+        );
+
+    const contractPeriodHours =
+        (
+            endUtc -
+            startUtc
+        ) / (1000 * 60 * 60);
+
+    return (
+        Number.isFinite(contractPeriodHours) &&
+        contractPeriodHours > 0
+    )
+        ? contractPeriodHours
+        : null;
+}
+
+// Table Section 1: CHP Data
+function calculateChpGenerationDay(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const actual = sumOperationalMetric(
+        rows,
+        'chpGenerationDayKWh'
+    );
+
+    const forecast = sumOperationalMetric(
+        rows,
+        'forecastChpGenerationDayKWh'
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateChpGenerationNight(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const actual = sumOperationalMetric(
+        rows,
+        'chpGenerationNightKWh'
+    );
+
+    const forecast = sumOperationalMetric(
+        rows,
+        'forecastChpGenerationNightKWh'
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateImportElectricityDay(site) {
+    const rows =
+        getFilteredRows(
+            site.hourly || []
+        );
+
+    const actual =
+        sumOperationalMetric(
+            rows,
+            'importElectricityDayKWh'
+        );
+
+    const forecast =
+        sumOperationalMetric(
+            rows,
+            'forecastImportElectricityDayKWh'
+        );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateImportElectricityNight(site) {
+    const rows =
+        getFilteredRows(
+            site.hourly || []
+        );
+
+    const actual =
+        sumOperationalMetric(
+            rows,
+            'importElectricityNightKWh'
+        );
+
+    const forecast =
+        sumOperationalMetric(
+            rows,
+            'forecastImportElectricityNightKWh'
+        );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateExportElectricityDay(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const actual = sumOperationalMetric(
+        rows,
+        'exportElectricityDayKWh'
+    );
+
+    const forecast = sumOperationalMetric(
+        rows,
+        'forecastExportElectricityDayKWh'
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateExportElectricityNight(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const actual = sumOperationalMetric(
+        rows,
+        'exportElectricityNightKWh'
+    );
+
+    const forecast = sumOperationalMetric(
+        rows,
+        'forecastExportElectricityNightKWh'
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateChpParasiticDay(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const actual = sumOperationalMetric(
+        rows,
+        'chpParasiticDayKWh'
+    );
+
+    const forecast = sumOperationalMetric(
+        rows,
+        'forecastChpParasiticDayKWh'
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateChpParasiticNight(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const actual = sumOperationalMetric(
+        rows,
+        'chpParasiticNightKWh'
+    );
+
+    const forecast = sumOperationalMetric(
+        rows,
+        'forecastChpParasiticNightKWh'
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateChpSteam(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const actual = sumOperationalMetric(
+        rows,
+        'chpSteamKWh'
+    );
+
+    const forecast = sumOperationalMetric(
+        rows,
+        'forecastChpSteamKWh'
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateChpLthwUtilised(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const chpLthwUtilised = sumOperationalMetric(
+        rows,
+        'chpLthwUtilised'
+    );
+
+    const exhaustRecoveredLthw = sumOperationalMetric(
+        rows,
+        'chpExhaustRecoveredLthwKWh'
+    );
+
+    const actual = Number.isFinite(chpLthwUtilised)
+        ? chpLthwUtilised + (exhaustRecoveredLthw ?? 0)
+        : null;
+
+    const forecast = sumOperationalMetric(
+        rows,
+        'forecastChpLthwUtilised'
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateChpGasInput(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const actual =
+        sumOperationalMetric(
+            rows,
+            'chpGasEnergyKWh'
+        );
+
+    const forecast =
+        sumOperationalMetric(
+            rows,
+            'forecastChpGasEnergyKWh'
+        );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateChpElectricalEfficiency(
+    site
+) {
+    const rows =
+        getFilteredRows(
+            site.hourly || []
+        );
+
+    const actualGenerationDay =
+        sumOperationalMetric(
+            rows,
+            'chpGenerationDayKWh'
+        );
+
+    const actualGenerationNight =
+        sumOperationalMetric(
+            rows,
+            'chpGenerationNightKWh'
+        );
+
+    const actualGasEnergy =
+        sumOperationalMetric(
+            rows,
+            'chpGasEnergyKWh'
+        );
+
+    const forecastGenerationDay =
+        sumOperationalMetric(
+            rows,
+            'forecastChpGenerationDayKWh'
+        );
+
+    const forecastGenerationNight =
+        sumOperationalMetric(
+            rows,
+            'forecastChpGenerationNightKWh'
+        );
+
+    const forecastGasEnergy =
+        sumOperationalMetric(
+            rows,
+            'forecastChpGasEnergyKWh'
+        );
+
+    const actualGeneration =
+        actualGenerationDay === null &&
+        actualGenerationNight === null
+            ? null
+            : (
+                actualGenerationDay ?? 0
+            ) +
+            (
+                actualGenerationNight ?? 0
+            );
+
+    const forecastGeneration =
+        forecastGenerationDay === null &&
+        forecastGenerationNight === null
+            ? null
+            : (
+                forecastGenerationDay ?? 0
+            ) +
+            (
+                forecastGenerationNight ?? 0
+            );
+
+    const actual =
+        Number.isFinite(
+            actualGeneration
+        ) &&
+        Number.isFinite(
+            actualGasEnergy
+        ) &&
+        actualGasEnergy > 0
+            ? (
+                actualGeneration /
+                actualGasEnergy
+            ) * 100
+            : null;
+
+    const forecast =
+        Number.isFinite(
+            forecastGeneration
+        ) &&
+        Number.isFinite(
+            forecastGasEnergy
+        ) &&
+        forecastGasEnergy > 0
+            ? (
+                forecastGeneration /
+                forecastGasEnergy
+            ) * 100
+            : null;
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateContractYtdChpElectricalEfficiency(
+    site,
+    reportingPeriodEnd
+) {
+    const siteConfig =
+        getSiteConfig(site.name);
+
+    const contractJobNo =
+        siteConfig?.contractJobNo;
+
+    const contract =
+        contractJobNo
+            ? contractsByJobNo[contractJobNo]
+            : null;
+
+    if (
+        !contract?.start ||
+        !reportingPeriodEnd
+    ) {
+        return null;
+    }
+
+    const endDate =
+        reportingPeriodEnd instanceof Date
+            ? reportingPeriodEnd
+            : parseISODateLocal(
+                reportingPeriodEnd
+            );
+
+    if (
+        !Number.isFinite(endDate?.getTime()) ||
+        endDate < contract.start
+    ) {
+        return null;
+    }
+
+    const contractYearStart =
+        new Date(
+            endDate.getFullYear(),
+            contract.start.getMonth(),
+            contract.start.getDate()
+        );
+
+    if (contractYearStart > endDate) {
+        contractYearStart.setFullYear(
+            contractYearStart.getFullYear() - 1
+        );
+    }
+
+    const startKey =
+        toISODateLocal(contractYearStart);
+
+    const endKey =
+        toISODateLocal(endDate);
+
+    const ytdRows =
+        (site.hourly || []).filter(row =>
+            row.date >= startKey &&
+            row.date <= endKey
+        );
+
+    const generationDayKWh =
+        sumOperationalMetric(
+            ytdRows,
+            'chpGenerationDayKWh'
+        );
+
+    const generationNightKWh =
+        sumOperationalMetric(
+            ytdRows,
+            'chpGenerationNightKWh'
+        );
+
+    const chpGasKWh =
+        sumOperationalMetric(
+            ytdRows,
+            'chpGasEnergyKWh'
+        );
+
+    if (
+        !Number.isFinite(generationDayKWh) ||
+        !Number.isFinite(generationNightKWh) ||
+        !Number.isFinite(chpGasKWh) ||
+        chpGasKWh <= 0
+    ) {
+        return null;
+    }
+
+    return (
+        generationDayKWh +
+        generationNightKWh
+    ) / chpGasKWh;
+}
+
+function calculateContractYtdBoilerEfficiency(
+    site,
+    reportingPeriodEnd
+) {
+    const siteConfig =
+        getSiteConfig(site.name);
+
+    const contractJobNo =
+        siteConfig?.contractJobNo;
+
+    const contract =
+        contractJobNo
+            ? contractsByJobNo[contractJobNo]
+            : null;
+
+    if (
+        !contract?.start ||
+        !reportingPeriodEnd
+    ) {
+        return null;
+    }
+
+    const endDate =
+        reportingPeriodEnd instanceof Date
+            ? reportingPeriodEnd
+            : parseISODateLocal(
+                reportingPeriodEnd
+            );
+
+    if (
+        !Number.isFinite(endDate?.getTime()) ||
+        endDate < contract.start
+    ) {
+        return null;
+    }
+
+    const contractYearStart =
+        new Date(
+            endDate.getFullYear(),
+            contract.start.getMonth(),
+            contract.start.getDate()
+        );
+
+    if (contractYearStart > endDate) {
+        contractYearStart.setFullYear(
+            contractYearStart.getFullYear() - 1
+        );
+    }
+
+    const startKey =
+        toISODateLocal(
+            contractYearStart
+        );
+
+    const endKey =
+        toISODateLocal(
+            endDate
+        );
+
+    const ytdRows =
+        (site.hourly || []).filter(row =>
+            row.date >= startKey &&
+            row.date <= endKey
+        );
+
+    const boilerHeatKWh =
+        sumOperationalMetric(
+            ytdRows,
+            'boilerSteamKWh'
+        );
+
+    const boilerGasKWh =
+        sumOperationalMetric(
+            ytdRows,
+            'boilerGasEnergyKWh'
+        );
+
+    if (
+        !Number.isFinite(boilerHeatKWh) ||
+        !Number.isFinite(boilerGasKWh) ||
+        boilerGasKWh <= 0
+    ) {
+        return null;
+    }
+
+    /*
+     * Workbook H78:
+     * contract-YTD heat from steam boilers
+     * divided by contract-YTD gas to steam boilers.
+     *
+     * Returns a decimal, for example 0.77.
+     */
+    return (
+        boilerHeatKWh /
+        boilerGasKWh
+    );
+}
+
+function calculateChpHeatEfficiency(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const actualSteamGenerated =
+        sumOperationalMetric(
+            rows,
+            'chpSteamKWh'
+        );
+
+    const forecastSteamGenerated =
+        sumOperationalMetric(
+            rows,
+            'forecastChpSteamKWh'
+        );
+
+    const chpLthwUtilised =
+        calculateChpLthwUtilised(site);
+
+    const actualGasConsumed =
+        sumOperationalMetric(
+            rows,
+            'chpGasEnergyKWh'
+        );
+
+    const forecastGasConsumed =
+        sumOperationalMetric(
+            rows,
+            'forecastChpGasEnergyKWh'
+        );
+
+    const actual =
+        Number.isFinite(actualSteamGenerated) &&
+        Number.isFinite(chpLthwUtilised.actual) &&
+        Number.isFinite(actualGasConsumed) &&
+        actualGasConsumed > 0
+            ? (
+                (
+                    actualSteamGenerated +
+                    chpLthwUtilised.actual
+                ) /
+                actualGasConsumed
+            ) * 100
+            : null;
+
+    const forecast =
+        Number.isFinite(forecastSteamGenerated) &&
+        Number.isFinite(chpLthwUtilised.forecast) &&
+        Number.isFinite(forecastGasConsumed) &&
+        forecastGasConsumed > 0
+            ? (
+                (
+                    forecastSteamGenerated +
+                    chpLthwUtilised.forecast
+                ) /
+                forecastGasConsumed
+            ) * 100
+            : null;
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateChpLthwUtilisationPercentage(
+    site
+) {
+    const rows =
+        getFilteredRows(
+            site.hourly || []
+        );
+
+    const actualGenerated =
+        sumOperationalMetric(
+            rows,
+            'chpLthwGenerated'
+        );
+
+    const chpLthwUtilised =
+        calculateChpLthwUtilised(site);
+
+    const forecastGenerated =
+        sumOperationalMetric(
+            rows,
+            'forecastChpLthwGenerated'
+        );
+
+    const actual =
+        Number.isFinite(actualGenerated) &&
+        Number.isFinite(chpLthwUtilised.actual) &&
+        actualGenerated > 0
+            ? (
+                chpLthwUtilised.actual /
+                actualGenerated
+            ) * 100
+            : null;
+
+    const forecast =
+        Number.isFinite(forecastGenerated) &&
+        Number.isFinite(chpLthwUtilised.forecast) &&
+        forecastGenerated > 0
+            ? (
+                chpLthwUtilised.forecast /
+                forecastGenerated
+            ) * 100
+            : null;
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateChpRunHours(site) {
+    const rows =
+        getFilteredRows(
+            site.hourly || []
+        );
+
+    const actual =
+        sumOperationalMetric(
+            rows,
+            'chpRunHours'
+        );
+
+    const forecast =
+        sumOperationalMetric(
+            rows,
+            'forecastChpRunHours'
+        );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculatePotentialChpRunHours(
+    site
+) {
+    const rows =
+        getFilteredRows(
+            site.hourly || []
+        );
+
+    return sumOperationalMetric(
+        rows,
+        'potentialChpRunHours'
+    );
+}
+
+function getActualPlannedDowntimeHours(
+    site
+) {
+    /*
+     * Actual VE planned downtime is manually
+     * entered in the legacy workbook.
+     *
+     * A dated reporting or contractual source
+     * is required before this can be calculated
+     * for the selected dashboard period.
+     */
+    return null;
+}
+
+function calculatePlannedDowntime(
+    site
+) {
+    const potentialRunHours =
+        calculatePotentialChpRunHours(
+            site
+        );
+
+    const forecastRunHours =
+        calculateChpRunHours(
+            site
+        ).forecast;
+
+    /*
+     * Actual VE planned downtime is manually
+     * entered in the legacy workbook.
+     *
+     * A replacement reporting or contractual
+     * data source is still required.
+     */
+    const actual =
+        getActualPlannedDowntimeHours(
+            site
+        );
+
+    const forecast =
+        Number.isFinite(
+            potentialRunHours
+        ) &&
+        Number.isFinite(
+            forecastRunHours
+        )
+            ? Math.max(
+                0,
+                potentialRunHours -
+                    forecastRunHours
+            )
+            : null;
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function getActualExcusingCauseDayHours(
+    site
+) {
+    /*
+     * Manually entered in the legacy workbook.
+     * A dated reporting source is required.
+     */
+    return null;
+}
+
+function getActualExcusingCauseNightHours(
+    site
+) {
+    /*
+     * Manually entered in the legacy workbook.
+     * A dated reporting source is required.
+     */
+    return null;
+}
+
+// How many qualifying CHP downtime hours occurred during day and night periods?
+function calculateExcusingCauseDay(
+    site
+) {
+    const actual =
+        getActualExcusingCauseDayHours(
+            site
+        );
+
+    const forecast = 0;
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateExcusingCauseNight(
+    site
+) {
+    const actual =
+        getActualExcusingCauseNightHours(
+            site
+        );
+
+    const forecast = 0;
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateUnplannedDowntime(
+    site
+) {
+    const runHours =
+        calculateChpRunHours(
+            site
+        );
+
+    const plannedDowntime =
+        calculatePlannedDowntime(
+            site
+        );
+
+    const excusingCauseDay =
+        calculateExcusingCauseDay(
+            site
+        );
+
+    const excusingCauseNight =
+        calculateExcusingCauseNight(
+            site
+        );
+
+    const componentVariances = [
+        runHours.variance,
+        plannedDowntime.variance,
+        excusingCauseDay.variance,
+        excusingCauseNight.variance
+    ];
+
+    const hasAllVariances =
+        componentVariances.every(
+            Number.isFinite
+        );
+
+    const actual =
+        hasAllVariances
+            ? Math.max(
+                0,
+                -componentVariances.reduce(
+                    (total, variance) =>
+                        total + variance,
+                    0
+                )
+            )
+            : null;
+
+    // workbook forecast is fixed at zero.
+    const forecast = 0;
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+// Table Section 1b: Solar Data
+function calculateSolarGenerationDay(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const actual = sumOperationalMetric(
+        rows,
+        'solarGenerationDayKWh'
+    );
+
+    const forecast = sumOperationalMetric(
+        rows,
+        'forecastSolarGenerationDayKWh'
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateSolarGenerationNight(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const actual = sumOperationalMetric(
+        rows,
+        'solarGenerationNightKWh'
+    );
+
+    const forecast = sumOperationalMetric(
+        rows,
+        'forecastSolarGenerationNightKWh'
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+// Table Section 1c: Heat Pump Data
+function calculateHeatPumpGeneratedHeat(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const actual = sumOperationalMetric(
+        rows,
+        'heatPumpGeneratedHeatKWh'
+    );
+
+    const forecast = sumOperationalMetric(
+        rows,
+        'forecastHeatPumpGeneratedHeatKWh'
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateHeatPumpElectricityDay(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const actual = sumOperationalMetric(
+        rows,
+        'heatPumpElectricityDayKWh'
+    );
+
+    const forecast = sumOperationalMetric(
+        rows,
+        'forecastHeatPumpElectricityDayKWh'
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateHeatPumpElectricityNight(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const actual = sumOperationalMetric(
+        rows,
+        'heatPumpElectricityNightKWh'
+    );
+
+    const forecast = sumOperationalMetric(
+        rows,
+        'forecastHeatPumpElectricityNightKWh'
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+// Table Section 2: Gas Boiler Data
+function calculateGasBoilerSteamMass(
+    site
+) {
+    const rows =
+        getFilteredRows(
+            site.hourly || []
+        );
+
+    const actual =
+        sumOperationalMetric(
+            rows,
+            'gasBoilerSteamMassKg'
+        );
+
+    const forecast =
+        sumOperationalMetric(
+            rows,
+            'forecastGasBoilerSteamMassKg'
+        );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateGasBoilerHeat(
+    site
+) {
+    const rows =
+        getFilteredRows(
+            site.hourly || []
+        );
+
+    const actual =
+        sumOperationalMetric(
+            rows,
+            'boilerSteamKWh'
+        );
+
+    const forecast =
+        sumOperationalMetric(
+            rows,
+            'forecastBoilerSteamKWh'
+        );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateGasBoilerEnergy(
+    site
+) {
+    const rows =
+        getFilteredRows(
+            site.hourly || []
+        );
+
+    const actual =
+        sumOperationalMetric(
+            rows,
+            'boilerGasEnergyKWh'
+        );
+
+    const forecast =
+        sumOperationalMetric(
+            rows,
+            'forecastBoilerGasEnergyKWh'
+        );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateGasBoilerEfficiency(
+    site
+) {
+    const rows =
+        getFilteredRows(
+            site.hourly || []
+        );
+
+    const actualHeat =
+        sumOperationalMetric(
+            rows,
+            'boilerSteamKWh'
+        );
+
+    const actualGasEnergy =
+        sumOperationalMetric(
+            rows,
+            'boilerGasEnergyKWh'
+        );
+
+    const forecastHeat =
+        sumOperationalMetric(
+            rows,
+            'forecastBoilerSteamKWh'
+        );
+
+    const forecastGasEnergy =
+        sumOperationalMetric(
+            rows,
+            'forecastBoilerGasEnergyKWh'
+        );
+
+    const actual =
+        Number.isFinite(actualHeat) &&
+        Number.isFinite(actualGasEnergy) &&
+        actualGasEnergy > 0
+            ? (
+                actualHeat /
+                actualGasEnergy
+            ) * 100
+            : null;
+
+    const forecast =
+        Number.isFinite(forecastHeat) &&
+        Number.isFinite(forecastGasEnergy) &&
+        forecastGasEnergy > 0
+            ? (
+                forecastHeat /
+                forecastGasEnergy
+            ) * 100
+            : null;
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateQIFromEnergy(
+    electricalOutputKWh,
+    thermalOutputKWh,
+    gasInputKWh,
+    heatEfficiencyMultiplier
+) {
+    if (
+        !Number.isFinite(electricalOutputKWh) ||
+        !Number.isFinite(thermalOutputKWh) ||
+        !Number.isFinite(gasInputKWh) ||
+        gasInputKWh <= 0 ||
+        !Number.isFinite(heatEfficiencyMultiplier)
+    ) {
+        return null;
+    }
+
+    const electricalEfficiency =
+        electricalOutputKWh /
+        gasInputKWh;
+
+    const heatEfficiency =
+        thermalOutputKWh /
+        gasInputKWh;
+
+    return (
+        electricalEfficiency *
+            CONSTANTS.POWER_EFFICIENCY_MULTIPLIER +
+        heatEfficiency *
+            heatEfficiencyMultiplier
+    );
+}
+
+function calculateChpOnlyQI(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const chpLthwUtilised = calculateChpLthwUtilised(site);
+
+    const heatEfficiencyMultiplier =
+        getSiteConfig(site.name)
+            ?.calculationFactors
+            ?.heatEfficiencyMultiplier;
+
+    const calculateQI = (
+        generationDay,
+        generationNight,
+        chpSteam,
+        chpLthwUtilised,
+        chpGas
+    ) => {
+        const values = [
+            generationDay,
+            generationNight,
+            chpSteam,
+            chpLthwUtilised,
+            chpGas,
+            heatEfficiencyMultiplier
+        ];
+
+        if (!values.every(Number.isFinite)) {
+            return null;
+        }
+
+        return calculateQIFromEnergy(
+            generationDay + generationNight,
+            chpSteam + chpLthwUtilised,
+            chpGas,
+            heatEfficiencyMultiplier
+        );
+    };
+
+    const actual = calculateQI(
+        sumOperationalMetric(
+            rows,
+            'chpGenerationDayKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'chpGenerationNightKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'chpSteamKWh'
+        ),
+        chpLthwUtilised.actual,
+        sumOperationalMetric(
+            rows,
+            'chpGasEnergyKWh'
+        )
+    );
+
+    const forecast = calculateQI(
+        sumOperationalMetric(
+            rows,
+            'forecastChpGenerationDayKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'forecastChpGenerationNightKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'forecastChpSteamKWh'
+        ),
+        chpLthwUtilised.forecast,
+        sumOperationalMetric(
+            rows,
+            'forecastChpGasEnergyKWh'
+        )
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateQIIncludingBoilers(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const chpLthwUtilised = calculateChpLthwUtilised(site);
+
+    const heatEfficiencyMultiplier =
+        getSiteConfig(site.name)
+            ?.calculationFactors
+            ?.heatEfficiencyMultiplier;
+
+    const calculateQI = (
+        generationDay,
+        generationNight,
+        chpSteam,
+        chpLthwUtilised,
+        boilerSteam,
+        chpGas,
+        boilerGas
+    ) => {
+        const values = [
+            generationDay,
+            generationNight,
+            chpSteam,
+            chpLthwUtilised,
+            boilerSteam,
+            chpGas,
+            boilerGas,
+            heatEfficiencyMultiplier
+        ];
+
+        if (!values.every(Number.isFinite)) {
+            return null;
+        }
+
+        return calculateQIFromEnergy(
+            generationDay + generationNight,
+            chpSteam +
+                chpLthwUtilised +
+                boilerSteam,
+            chpGas + boilerGas,
+            heatEfficiencyMultiplier
+        );
+    };
+
+    const actual = calculateQI(
+        sumOperationalMetric(
+            rows,
+            'chpGenerationDayKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'chpGenerationNightKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'chpSteamKWh'
+        ),
+        chpLthwUtilised.actual,
+        sumOperationalMetric(
+            rows,
+            'boilerSteamKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'chpGasEnergyKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'boilerGasEnergyKWh'
+        )
+    );
+
+    const forecast = calculateQI(
+        sumOperationalMetric(
+            rows,
+            'forecastChpGenerationDayKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'forecastChpGenerationNightKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'forecastChpSteamKWh'
+        ),
+        chpLthwUtilised.forecast,
+        sumOperationalMetric(
+            rows,
+            'forecastBoilerSteamKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'forecastChpGasEnergyKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'forecastBoilerGasEnergyKWh'
+        )
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateElectricalDemand(site) {
+    const generationDay =
+        calculateChpGenerationDay(site);
+
+    const generationNight =
+        calculateChpGenerationNight(site);
+
+    const exportDay =
+        calculateExportElectricityDay(site);
+
+    const exportNight =
+        calculateExportElectricityNight(site);
+
+    const importDay =
+        calculateImportElectricityDay(site);
+
+    const importNight =
+        calculateImportElectricityNight(site);
+
+    const calculateDemand = (
+        generationDayValue,
+        generationNightValue,
+        exportDayValue,
+        exportNightValue,
+        importDayValue,
+        importNightValue
+    ) => {
+        const values = [
+            generationDayValue,
+            generationNightValue,
+            exportDayValue,
+            exportNightValue,
+            importDayValue,
+            importNightValue
+        ];
+
+        if (!values.every(Number.isFinite)) {
+            return null;
+        }
+
+        return (
+            generationDayValue +
+            generationNightValue -
+            exportDayValue -
+            exportNightValue +
+            importDayValue +
+            importNightValue
+        );
+    };
+
+    const actual = calculateDemand(
+        generationDay.actual,
+        generationNight.actual,
+        exportDay.actual,
+        exportNight.actual,
+        importDay.actual,
+        importNight.actual
+    );
+
+    const forecast = calculateDemand(
+        generationDay.forecast,
+        generationNight.forecast,
+        exportDay.forecast,
+        exportNight.forecast,
+        importDay.forecast,
+        importNight.forecast
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateThermalDemand(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const chpSteamActual =
+        sumOperationalMetric(
+            rows,
+            'chpSteamKWh'
+        );
+
+    const boilerSteamActual =
+        sumOperationalMetric(
+            rows,
+            'boilerSteamKWh'
+        );
+
+    const heatPumpActual =
+        sumOperationalMetric(
+            rows,
+            'heatPumpGeneratedHeatKWh'
+        );
+
+    const heatPumpForecast =
+        sumOperationalMetric(
+            rows,
+            'forecastHeatPumpGeneratedHeatKWh'
+        );
+
+    const chpLthwUtilised = calculateChpLthwUtilised(site);
+
+    const chpSteamForecast =
+        sumOperationalMetric(
+            rows,
+            'forecastChpSteamKWh'
+        );
+
+    const boilerSteamForecast =
+        sumOperationalMetric(
+            rows,
+            'forecastBoilerSteamKWh'
+        );
+
+    const calculateDemand = (
+        chpSteam,
+        chpLthw,
+        boilerSteam,
+        heatPumpHeat
+    ) => {
+        const values = [
+            chpSteam,
+            chpLthw,
+            boilerSteam,
+            heatPumpHeat
+        ];
+
+        if (!values.every(Number.isFinite)) {
+            return null;
+        }
+
+        return (
+            chpSteam +
+            chpLthw +
+            boilerSteam +
+            heatPumpHeat
+        );
+    };
+
+    const actual = calculateDemand(
+        chpSteamActual,
+        chpLthwUtilised.actual,
+        boilerSteamActual,
+        heatPumpActual
+    );
+
+    const forecast = calculateDemand(
+        chpSteamForecast,
+        chpLthwUtilised.forecast,
+        boilerSteamForecast,
+        heatPumpForecast
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+// Table Section 3: Carbon Savings
+function calculateChpElectricalOutputCarbonSaving(site) {
+    const rows = getFilteredRows(site.hourly || []);
+
+    const electricityCarbonFactor =
+        site.metrics?.carbonFactorElec ?? null;
+
+    const calculateSaving = (
+        generationDay,
+        generationNight,
+        exportDay,
+        exportNight,
+        parasiticDay,
+        parasiticNight
+    ) => {
+        const values = [
+            generationDay,
+            generationNight,
+            exportDay,
+            exportNight,
+            parasiticDay,
+            parasiticNight,
+            electricityCarbonFactor
+        ];
+
+        if (!values.every(Number.isFinite)) {
+            return null;
+        }
+
+        const netChpElectricalOutputKWh =
+            generationDay +
+            generationNight -
+            exportDay -
+            exportNight -
+            parasiticDay -
+            parasiticNight;
+
+        return (
+            netChpElectricalOutputKWh *
+            electricityCarbonFactor /
+            1000
+        );
+    };
+
+    const actual = calculateSaving(
+        sumOperationalMetric(rows, 'chpGenerationDayKWh'),
+        sumOperationalMetric(rows, 'chpGenerationNightKWh'),
+        sumOperationalMetric(rows, 'exportElectricityDayKWh'),
+        sumOperationalMetric(rows, 'exportElectricityNightKWh'),
+        sumOperationalMetric(rows, 'chpParasiticDayKWh'),
+        sumOperationalMetric(rows, 'chpParasiticNightKWh')
+    );
+
+    const forecast = calculateSaving(
+        sumOperationalMetric(rows, 'forecastChpGenerationDayKWh'),
+        sumOperationalMetric(rows, 'forecastChpGenerationNightKWh'),
+        sumOperationalMetric(rows, 'forecastExportElectricityDayKWh'),
+        sumOperationalMetric(rows, 'forecastExportElectricityNightKWh'),
+        sumOperationalMetric(rows, 'forecastChpParasiticDayKWh'),
+        sumOperationalMetric(rows, 'forecastChpParasiticNightKWh')
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateChpThermalOutputCarbonSaving(site) {
+    const rows = getFilteredRows(site.hourly || []);
+
+    const chpLthwUtilised = calculateChpLthwUtilised(site);
+
+    const referenceBoilerEfficiency =
+        getSiteConfig(site.name)
+            ?.calculationFactors
+            ?.referenceBoilerEfficiency;
+
+    const gasCarbonFactor =
+        site.metrics?.carbonFactorGas ?? null;
+
+    const calculateSaving = (
+        chpSteam,
+        chpLthwUtilised
+    ) => {
+        if (
+            !Number.isFinite(chpSteam) ||
+            !Number.isFinite(chpLthwUtilised) ||
+            !Number.isFinite(referenceBoilerEfficiency) ||
+            referenceBoilerEfficiency <= 0 ||
+            !Number.isFinite(gasCarbonFactor)
+        ) {
+            return null;
+        }
+
+        return (
+            (chpSteam + chpLthwUtilised) /
+            referenceBoilerEfficiency *
+            gasCarbonFactor /
+            1000
+        );
+    };
+
+    const actual = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'chpSteamKWh'
+        ),
+        chpLthwUtilised.actual
+    );
+
+    const forecast = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'forecastChpSteamKWh'
+        ),
+        chpLthwUtilised.forecast
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateChpGasConsumptionCarbon(site) {
+    const rows = getFilteredRows(site.hourly || []);
+
+    const gasCarbonFactor =
+        site.metrics?.carbonFactorGas ?? null;
+
+    const calculateConsumptionCarbon = (
+        chpGas
+    ) => {
+        if (
+            !Number.isFinite(chpGas) ||
+            !Number.isFinite(gasCarbonFactor)
+        ) {
+            return null;
+        }
+
+        return -(
+            chpGas *
+            gasCarbonFactor /
+            1000
+        );
+    };
+
+    const actual = calculateConsumptionCarbon(
+        sumOperationalMetric(
+            rows,
+            'chpGasEnergyKWh'
+        )
+    );
+
+    const forecast = calculateConsumptionCarbon(
+        sumOperationalMetric(
+            rows,
+            'forecastChpGasEnergyKWh'
+        )
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+// if chp carbon is combined
+function calculateChpCarbonSaving(site) {
+    const electrical =
+        calculateChpElectricalOutputCarbonSaving(site);
+
+    const thermal =
+        calculateChpThermalOutputCarbonSaving(site);
+
+    const gasInput =
+        calculateChpGasConsumptionCarbon(site);
+
+    const calculateTotal = (
+        electricalValue,
+        thermalValue,
+        gasInputValue
+    ) => {
+        const values = [
+            electricalValue,
+            thermalValue,
+            gasInputValue
+        ];
+
+        if (!values.every(Number.isFinite)) {
+            return null;
+        }
+
+        /*
+         * gasInputValue is already negative, matching the
+         * workbook's subtraction of CHP gas carbon.
+         */
+        return (
+            electricalValue +
+            thermalValue +
+            gasInputValue
+        );
+    };
+
+    const actual = calculateTotal(
+        electrical.actual,
+        thermal.actual,
+        gasInput.actual
+    );
+
+    const forecast = calculateTotal(
+        electrical.forecast,
+        thermal.forecast,
+        gasInput.forecast
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateBoilerEfficiencyCarbonSaving(site) {
+    const rows = getFilteredRows(site.hourly || []);
+
+    const referenceBoilerEfficiency =
+        getSiteConfig(site.name)
+            ?.calculationFactors
+            ?.referenceBoilerEfficiency;
+
+    const gasCarbonFactor =
+        site.metrics?.carbonFactorGas ?? null;
+
+    const calculateSaving = (
+        boilerHeatKWh,
+        boilerGasKWh
+    ) => {
+        if (
+            !Number.isFinite(boilerHeatKWh) ||
+            !Number.isFinite(boilerGasKWh) ||
+            !Number.isFinite(referenceBoilerEfficiency) ||
+            referenceBoilerEfficiency <= 0 ||
+            !Number.isFinite(gasCarbonFactor)
+        ) {
+            return null;
+        }
+
+        const gasAtReferenceEfficiency =
+            boilerHeatKWh /
+            referenceBoilerEfficiency;
+
+        return (
+            (
+                gasAtReferenceEfficiency -
+                boilerGasKWh
+            ) *
+            gasCarbonFactor /
+            1000
+        );
+    };
+
+    const actual = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'boilerSteamKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'boilerGasEnergyKWh'
+        )
+    );
+
+    const forecast = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'forecastBoilerSteamKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'forecastBoilerGasEnergyKWh'
+        )
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+// Only if site has a heat pump
+function calculateHeatPumpCarbonSaving(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const siteConfig =
+        getSiteConfig(site.name);
+
+    const referenceBoilerEfficiency =
+        siteConfig
+            ?.calculationFactors
+            ?.referenceBoilerEfficiency;
+
+    const gasCarbonFactor =
+        site.metrics?.carbonFactorGas ?? null;
+
+    const electricityCarbonFactor =
+        site.metrics?.carbonFactorElec ?? null;
+
+    const calculateSaving = (
+        generatedHeatKWh,
+        electricityDayKWh,
+        electricityNightKWh
+    ) => {
+        const values = [
+            generatedHeatKWh,
+            electricityDayKWh,
+            electricityNightKWh,
+            referenceBoilerEfficiency,
+            gasCarbonFactor,
+            electricityCarbonFactor
+        ];
+
+        if (
+            !values.every(Number.isFinite) ||
+            referenceBoilerEfficiency <= 0
+        ) {
+            return null;
+        }
+
+        const avoidedBoilerCarbonTonnes =
+            generatedHeatKWh /
+            referenceBoilerEfficiency *
+            gasCarbonFactor /
+            1000;
+
+        const heatPumpElectricityCarbonTonnes =
+            (
+                electricityDayKWh +
+                electricityNightKWh
+            ) *
+            electricityCarbonFactor /
+            1000;
+
+        return (
+            avoidedBoilerCarbonTonnes -
+            heatPumpElectricityCarbonTonnes
+        );
+    };
+
+    const actual = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'heatPumpGeneratedHeatKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'heatPumpElectricityDayKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'heatPumpElectricityNightKWh'
+        )
+    );
+
+    const forecast = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'forecastHeatPumpGeneratedHeatKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'forecastHeatPumpElectricityDayKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'forecastHeatPumpElectricityNightKWh'
+        )
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateSolarCarbonSaving(site) {
+    const solarDay =
+        calculateSolarGenerationDay(site);
+
+    const solarNight =
+        calculateSolarGenerationNight(site);
+
+    const electricityCarbonFactor =
+        site.metrics?.carbonFactorElec ?? null;
+
+    const calculateSaving = (
+        solarDayKWh,
+        solarNightKWh
+    ) => {
+        if (
+            !Number.isFinite(solarDayKWh) ||
+            !Number.isFinite(solarNightKWh) ||
+            !Number.isFinite(electricityCarbonFactor)
+        ) {
+            return null;
+        }
+
+        return (
+            (solarDayKWh + solarNightKWh) *
+            electricityCarbonFactor /
+            1000
+        );
+    };
+
+    const actual = calculateSaving(
+        solarDay.actual,
+        solarNight.actual
+    );
+
+    const forecast = calculateSaving(
+        solarDay.forecast,
+        solarNight.forecast
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateDemandSideWorksCarbonSaving(site) {
+    const runHours =
+        calculateChpRunHours(site);
+
+    const plannedDowntime =
+        calculatePlannedDowntime(site);
+
+    const annualCarbonSavingTonnes =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.demandSideSavings
+            ?.demandSideWorksAnnualCarbonSavingTonnes;
+
+    const contractPeriodHours =
+        calculateContractPeriodHours(site);
+
+    const forecastRunHours =
+        runHours.forecast;
+
+    const forecastPlannedDowntimeHours =
+        plannedDowntime.forecast;
+
+    const values = [
+        forecastRunHours,
+        forecastPlannedDowntimeHours,
+        annualCarbonSavingTonnes,
+        contractPeriodHours
+    ];
+
+    if (
+        !values.every(Number.isFinite) ||
+        contractPeriodHours <= 0
+    ) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const eligibleHours =
+        forecastRunHours +
+        forecastPlannedDowntimeHours;
+
+    const saving =
+        annualCarbonSavingTonnes *
+        (
+            eligibleHours /
+            contractPeriodHours
+        );
+
+    return calculateActualForecastVariance(
+        saving,
+        saving
+    );
+}
+
+function calculateNetCarbonSaving(site) {
+    const rows =
+        getFilteredRows(
+            site.hourly || []
+        );
+
+    const supportsMetric = fieldName =>
+        rows.some(row =>
+            Number.isFinite(
+                row.operationalMetrics?.[fieldName]
+            )
+        );
+
+    const actualComponents = [];
+    const forecastComponents = [];
+
+    /*
+     * Core CHP carbon.
+     * Include it only where the site supplies the required
+     * CHP electrical, thermal and gas measurements.
+     */
+    const supportsChpCarbon =
+        supportsMetric(
+            'chpGenerationDayKWh'
+        ) &&
+        supportsMetric(
+            'chpGenerationNightKWh'
+        ) &&
+        supportsMetric(
+            'chpSteamKWh'
+        ) &&
+        supportsMetric(
+            'chpLthwUtilised'
+        ) &&
+        supportsMetric(
+            'chpGasEnergyKWh'
+        );
+
+    if (supportsChpCarbon) {
+        const chp =
+            calculateChpCarbonSaving(site);
+
+        actualComponents.push(
+            chp.actual
+        );
+
+        forecastComponents.push(
+            chp.forecast
+        );
+    }
+
+    /*
+     * Boiler-efficiency carbon.
+     */
+    const supportsBoilerEfficiencyCarbon =
+        supportsMetric(
+            'boilerSteamKWh'
+        ) &&
+        supportsMetric(
+            'boilerGasEnergyKWh'
+        );
+
+    if (supportsBoilerEfficiencyCarbon) {
+        const boilerEfficiency =
+            calculateBoilerEfficiencyCarbonSaving(
+                site
+            );
+
+        actualComponents.push(
+            boilerEfficiency.actual
+        );
+
+        forecastComponents.push(
+            boilerEfficiency.forecast
+        );
+    }
+
+    /*
+     * Heat-pump carbon.
+     */
+    const supportsHeatPumpCarbon =
+        supportsMetric(
+            'heatPumpGeneratedHeatKWh'
+        ) &&
+        supportsMetric(
+            'heatPumpElectricityDayKWh'
+        ) &&
+        supportsMetric(
+            'heatPumpElectricityNightKWh'
+        );
+
+    if (supportsHeatPumpCarbon) {
+        const heatPump =
+            calculateHeatPumpCarbonSaving(site);
+
+        actualComponents.push(
+            heatPump.actual
+        );
+
+        forecastComponents.push(
+            heatPump.forecast
+        );
+    }
+
+    /*
+     * Solar carbon.
+     */
+    const supportsSolarCarbon =
+        supportsMetric(
+            'solarGenerationDayKWh'
+        ) &&
+        supportsMetric(
+            'solarGenerationNightKWh'
+        );
+
+    if (supportsSolarCarbon) {
+        const solar =
+            calculateSolarCarbonSaving(site);
+
+        actualComponents.push(
+            solar.actual
+        );
+
+        forecastComponents.push(
+            solar.forecast
+        );
+    }
+
+    /*
+     * Demand-side works carbon is a single reported value.
+     * It is included in the actual total only when the site
+     * has the supporting annual carbon input.
+     */
+    const demandSideWorks =
+        calculateDemandSideWorksCarbonSaving(
+            site
+        );
+
+    const supportsDemandSideWorks =
+        Number.isFinite(
+            getSiteConfig(site.name)
+                ?.supportingData
+                ?.demandSideSavings
+                ?.demandSideWorksAnnualCarbonSavingTonnes
+        );
+
+    if (supportsDemandSideWorks) {
+        actualComponents.push(
+            demandSideWorks.actual
+        );
+
+        forecastComponents.push(
+            demandSideWorks.forecast
+        );
+    }
+
+    const sumCompleteComponents =
+        components => {
+            if (
+                components.length === 0 ||
+                !components.every(
+                    Number.isFinite
+                )
+            ) {
+                return null;
+            }
+
+            return components.reduce(
+                (total, value) =>
+                    total + value,
+                0
+            );
+        };
+
+    const actual =
+        sumCompleteComponents(
+            actualComponents
+        );
+
+    const forecast =
+        sumCompleteComponents(
+            forecastComponents
+        );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+// Table Section 4: DUoS Savings
+function getDuosBand(row, site) {
+    /*
+     * Workbook mappings:
+     *
+     * AI = red DUoS flag
+     * AJ = amber DUoS flag
+     * AK = green DUoS flag
+     *
+     * These classifications must eventually be loaded from the
+     * applicable site-specific DUoS schedule.
+     *
+     * Do not infer or hardcode the weekday time bands here.
+     */
+    if (
+        !row?.date ||
+        !row?.time ||
+        !site
+    ) {
+        return null;
+    }
+
+    const duosSchedule =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.duosSchedule;
+
+    if (!duosSchedule) {
+        return null;
+    }
+
+    /*
+     * TODO:
+     * Match row.date and row.time against the loaded schedule
+     * and return 'red', 'amber' or 'green'.
+     */
+
+    return null;
+}
+
+function isDuosWeekend(row) {
+    if (!row?.date) {
+        return null;
+    }
+
+    const date = parseISODateLocal(
+        row.date
+    );
+
+    if (
+        !date ||
+        !Number.isFinite(
+            date.getTime()
+        )
+    ) {
+        return null;
+    }
+
+    const dayOfWeek = date.getDay();
+
+    return (
+        dayOfWeek === 0 ||
+        dayOfWeek === 6
+    );
+}
+
+// call individually for each DUoS period band colour
+// doesn't work at all yet as need contractual DUoS period band data
+// could probably code it based on what is in the workbook but 
+// potentially not futureproof?
+function calculateDuosKWh(site, band) {
+    const rows = getFilteredRows(site.hourly || []);
+
+    let actual = 0;
+    let forecast = 0;
+    let hasActual = false;
+    let hasForecast = false;
+
+    rows.forEach(row => {
+        const duosBand = getDuosBand(
+            row,
+            site
+        );
+
+        if (duosBand !== band) {
+            return;
+        }
+
+        const actualValues = [
+            row.operationalMetrics?.chpGenerationDayKWh,
+            row.operationalMetrics?.chpGenerationNightKWh,
+            row.operationalMetrics?.exportElectricityDayKWh,
+            row.operationalMetrics?.exportElectricityNightKWh,
+            row.operationalMetrics?.chpParasiticDayKWh,
+            row.operationalMetrics?.chpParasiticNightKWh
+        ];
+
+        if (actualValues.every(Number.isFinite)) {
+            actual +=
+                actualValues[0] +
+                actualValues[1] -
+                actualValues[2] -
+                actualValues[3] -
+                actualValues[4] -
+                actualValues[5];
+
+            hasActual = true;
+        }
+
+        const forecastValues = [
+            row.operationalMetrics?.forecastChpGenerationDayKWh,
+            row.operationalMetrics?.forecastChpGenerationNightKWh,
+            row.operationalMetrics?.forecastExportElectricityDayKWh,
+            row.operationalMetrics?.forecastExportElectricityNightKWh,
+            row.operationalMetrics?.forecastChpParasiticDayKWh,
+            row.operationalMetrics?.forecastChpParasiticNightKWh
+        ];
+
+        if (forecastValues.every(Number.isFinite)) {
+            forecast +=
+                forecastValues[0] +
+                forecastValues[1] -
+                forecastValues[2] -
+                forecastValues[3] -
+                forecastValues[4] -
+                forecastValues[5];
+
+            hasForecast = true;
+        }
+    });
+
+    return calculateActualForecastVariance(
+        hasActual ? actual : null,
+        hasForecast ? forecast : null
+    );
+}
+
+// if site has solar...
+function calculateSolarDuosKWh(site, band) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    let actual = 0;
+    let forecast = 0;
+    let hasActual = false;
+    let hasForecast = false;
+
+    rows.forEach(row => {
+        const duosBand = getDuosBand(
+            row,
+            site
+        );
+
+        if (duosBand !== band) {
+            return;
+        }
+
+        const metrics =
+            row.operationalMetrics;
+
+        const actualDay =
+            metrics?.solarGenerationDayKWh;
+
+        const actualNight =
+            metrics?.solarGenerationNightKWh;
+
+        if (
+            Number.isFinite(actualDay) &&
+            Number.isFinite(actualNight)
+        ) {
+            actual +=
+                actualDay +
+                actualNight;
+
+            hasActual = true;
+        }
+
+        const forecastDay =
+            metrics?.forecastSolarGenerationDayKWh;
+
+        const forecastNight =
+            metrics?.forecastSolarGenerationNightKWh;
+
+        if (
+            Number.isFinite(forecastDay) &&
+            Number.isFinite(forecastNight)
+        ) {
+            forecast +=
+                forecastDay +
+                forecastNight;
+
+            hasForecast = true;
+        }
+    });
+
+    return calculateActualForecastVariance(
+        hasActual ? actual : null,
+        hasForecast ? forecast : null
+    );
+}
+
+// Table Section 5: Guaranteed Savings - Contractual
+function calculateDisplacedElectricityDaySaving(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const contractualTariffs =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.contractualTariffs;
+
+    const includeExportInDisplacedElectricity =
+        contractualTariffs
+            ?.includeExportInDisplacedElectricity === true;
+
+    const dayTariffPencePerKWh =
+        contractualTariffs
+            ?.importElectricityDayPencePerKWh;
+
+    const electricityCclPencePerKWh =
+        contractualTariffs
+            ?.electricityCclPencePerKWh;
+
+    const calculateSaving = (
+        generationDayKWh,
+        parasiticDayKWh,
+        exportDayKWh
+    ) => {
+        const values = [
+            generationDayKWh,
+            parasiticDayKWh,
+            exportDayKWh,
+            dayTariffPencePerKWh,
+            electricityCclPencePerKWh
+        ];
+
+        if (!values.every(Number.isFinite)) {
+            return null;
+        }
+
+        const displacedElectricityDayKWh =
+            generationDayKWh -
+            parasiticDayKWh -
+            (
+                includeExportInDisplacedElectricity
+                    ? exportDayKWh
+                    : 0
+            );
+
+        const contractualRatePencePerKWh =
+            dayTariffPencePerKWh +
+            electricityCclPencePerKWh;
+
+        return (
+            displacedElectricityDayKWh *
+            contractualRatePencePerKWh /
+            100
+        );
+    };
+
+    const actual = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'chpGenerationDayKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'chpParasiticDayKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'exportElectricityDayKWh'
+        )
+    );
+
+    const forecast = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'forecastChpGenerationDayKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'forecastChpParasiticDayKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'forecastExportElectricityDayKWh'
+        )
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateDisplacedElectricityNightSaving(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const contractualTariffs =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.contractualTariffs;
+
+    const includeExportInDisplacedElectricity =
+        contractualTariffs
+            ?.includeExportInDisplacedElectricity === true;
+
+    const nightTariffPencePerKWh =
+        contractualTariffs
+            ?.importElectricityNightPencePerKWh;
+
+    const electricityCclPencePerKWh =
+        contractualTariffs
+            ?.electricityCclPencePerKWh;
+
+    const calculateSaving = (
+        generationNightKWh,
+        parasiticNightKWh,
+        exportNightKWh
+    ) => {
+        const values = [
+            generationNightKWh,
+            parasiticNightKWh,
+            exportNightKWh,
+            nightTariffPencePerKWh,
+            electricityCclPencePerKWh
+        ];
+
+        if (!values.every(Number.isFinite)) {
+            return null;
+        }
+
+        const displacedElectricityNightKWh =
+            generationNightKWh -
+            parasiticNightKWh -
+            (
+                includeExportInDisplacedElectricity
+                    ? exportNightKWh
+                    : 0
+            );
+
+        const contractualRatePencePerKWh =
+            nightTariffPencePerKWh +
+            electricityCclPencePerKWh;
+
+        return (
+            displacedElectricityNightKWh *
+            contractualRatePencePerKWh /
+            100
+        );
+    };
+
+    const actual = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'chpGenerationNightKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'chpParasiticNightKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'exportElectricityNightKWh'
+        )
+    );
+
+    const forecast = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'forecastChpGenerationNightKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'forecastChpParasiticNightKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'forecastExportElectricityNightKWh'
+        )
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateChpSteamGuaranteedSaving(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const siteConfig =
+        getSiteConfig(site.name);
+
+    const contractualTariffs =
+        siteConfig
+            ?.supportingData
+            ?.contractualTariffs;
+
+    const gasTariffPencePerKWh =
+        contractualTariffs
+            ?.gasPencePerKWh;
+
+    const gasCclPencePerKWh =
+        contractualTariffs
+            ?.gasCclPencePerKWh;
+
+    const referenceBoilerEfficiency =
+        siteConfig
+            ?.calculationFactors
+            ?.referenceBoilerEfficiency;
+
+    const calculateSaving = (
+        chpSteamKWh
+    ) => {
+        const values = [
+            chpSteamKWh,
+            gasTariffPencePerKWh,
+            gasCclPencePerKWh,
+            referenceBoilerEfficiency
+        ];
+
+        if (
+            !values.every(Number.isFinite) ||
+            referenceBoilerEfficiency <= 0
+        ) {
+            return null;
+        }
+
+        const equivalentReferenceBoilerGasKWh =
+            chpSteamKWh /
+            referenceBoilerEfficiency;
+
+        const contractualGasRatePencePerKWh =
+            gasTariffPencePerKWh +
+            gasCclPencePerKWh;
+
+        return (
+            equivalentReferenceBoilerGasKWh *
+            contractualGasRatePencePerKWh /
+            100
+        );
+    };
+
+    const actual = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'chpSteamKWh'
+        )
+    );
+
+    const forecast = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'forecastChpSteamKWh'
+        )
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateChpLthwGuaranteedSaving(site) {
+    const siteConfig =
+        getSiteConfig(site.name);
+
+    const contractualTariffs =
+        siteConfig
+            ?.supportingData
+            ?.contractualTariffs;
+
+    const gasTariffPencePerKWh =
+        contractualTariffs
+            ?.gasPencePerKWh;
+
+    const gasCclPencePerKWh =
+        contractualTariffs
+            ?.gasCclPencePerKWh;
+
+    const referenceBoilerEfficiency =
+        siteConfig
+            ?.calculationFactors
+            ?.referenceBoilerEfficiency;
+
+    const chpLthw =
+        calculateChpLthwUtilised(site);
+
+    const calculateSaving = (
+        chpLthwUtilisedKWh
+    ) => {
+        const values = [
+            chpLthwUtilisedKWh,
+            gasTariffPencePerKWh,
+            gasCclPencePerKWh,
+            referenceBoilerEfficiency
+        ];
+
+        if (
+            !values.every(Number.isFinite) ||
+            referenceBoilerEfficiency <= 0
+        ) {
+            return null;
+        }
+
+        const equivalentReferenceBoilerGasKWh =
+            chpLthwUtilisedKWh /
+            referenceBoilerEfficiency;
+
+        const contractualGasRatePencePerKWh =
+            gasTariffPencePerKWh +
+            gasCclPencePerKWh;
+
+        return (
+            equivalentReferenceBoilerGasKWh *
+            contractualGasRatePencePerKWh /
+            100
+        );
+    };
+
+    const actual =
+        calculateSaving(chpLthw.actual);
+
+    const forecast =
+        calculateSaving(chpLthw.forecast);
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateChpGasInputCost(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const gasTariffPencePerKWh =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.contractualTariffs
+            ?.gasPencePerKWh;
+
+    const calculateCost = (
+        chpGasKWh
+    ) => {
+        if (
+            !Number.isFinite(chpGasKWh) ||
+            !Number.isFinite(gasTariffPencePerKWh)
+        ) {
+            return null;
+        }
+
+        return -(
+            chpGasKWh *
+            gasTariffPencePerKWh /
+            100
+        );
+    };
+
+    const actual = calculateCost(
+        sumOperationalMetric(
+            rows,
+            'chpGasEnergyKWh'
+        )
+    );
+
+    const forecast = calculateCost(
+        sumOperationalMetric(
+            rows,
+            'forecastChpGasEnergyKWh'
+        )
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+// Positive contractual adjustment matching the source workbook.
+// Reporting team to confirm why boiler-gas CCL is credited without
+// a corresponding boiler-gas cost in this savings section.
+function calculateBoilerGasCclAdjustment(site) {
+    const rows = getFilteredRows(site.hourly || []);
+
+    const gasCclPencePerKWh =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.contractualTariffs
+            ?.gasCclPencePerKWh;
+
+    const calculateAdjustment = boilerGasKWh => {
+        if (
+            !Number.isFinite(boilerGasKWh) ||
+            !Number.isFinite(gasCclPencePerKWh)
+        ) {
+            return null;
+        }
+
+        return (
+            boilerGasKWh *
+            gasCclPencePerKWh /
+            100
+        );
+    };
+
+    const actual = calculateAdjustment(
+        sumOperationalMetric(rows, 'boilerGasEnergyKWh')
+    );
+
+    const forecast = calculateAdjustment(
+        sumOperationalMetric(rows, 'forecastBoilerGasEnergyKWh')
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateBoilerEfficiencyImprovementSaving(site) {
+    const rows = getFilteredRows(site.hourly || []);
+
+    const boilerEfficiency =
+        calculateGasBoilerEfficiency(site);
+
+    const siteConfig =
+        getSiteConfig(site.name);
+
+    const referenceBoilerEfficiency =
+        siteConfig
+            ?.calculationFactors
+            ?.referenceBoilerEfficiency;
+
+    const gasTariffPencePerKWh =
+        siteConfig
+            ?.supportingData
+            ?.contractualTariffs
+            ?.gasPencePerKWh;
+
+    const calculateSaving = (
+        boilerHeatKWh,
+        boilerEfficiencyPercent
+    ) => {
+        if (
+            !Number.isFinite(boilerHeatKWh) ||
+            !Number.isFinite(boilerEfficiencyPercent) ||
+            boilerEfficiencyPercent <= 0 ||
+            !Number.isFinite(referenceBoilerEfficiency) ||
+            referenceBoilerEfficiency <= 0 ||
+            !Number.isFinite(gasTariffPencePerKWh)
+        ) {
+            return null;
+        }
+
+        const calculatedBoilerEfficiency =
+            boilerEfficiencyPercent / 100;
+
+        const gasAtReferenceEfficiency =
+            boilerHeatKWh /
+            referenceBoilerEfficiency;
+
+        const gasAtCalculatedEfficiency =
+            boilerHeatKWh /
+            calculatedBoilerEfficiency;
+
+        return (
+            (
+                gasAtReferenceEfficiency -
+                gasAtCalculatedEfficiency
+            ) *
+            gasTariffPencePerKWh /
+            100
+        );
+    };
+
+    const actual = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'boilerSteamKWh'
+        ),
+        boilerEfficiency.actual
+    );
+
+    const forecast = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'forecastBoilerSteamKWh'
+        ),
+        boilerEfficiency.forecast
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateSolarPvSaving(site) {
+    const solarDay =
+        calculateSolarGenerationDay(site);
+
+    const solarNight =
+        calculateSolarGenerationNight(site);
+
+    const contractualTariffs =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.contractualTariffs;
+
+    const dayTariffPencePerKWh =
+        contractualTariffs
+            ?.importElectricityDayPencePerKWh;
+
+    const nightTariffPencePerKWh =
+        contractualTariffs
+            ?.importElectricityNightPencePerKWh;
+
+    const electricityCclPencePerKWh =
+        contractualTariffs
+            ?.electricityCclPencePerKWh;
+
+    const calculateSaving = (
+        solarDayKWh,
+        solarNightKWh
+    ) => {
+        const values = [
+            solarDayKWh,
+            solarNightKWh,
+            dayTariffPencePerKWh,
+            nightTariffPencePerKWh,
+            electricityCclPencePerKWh
+        ];
+
+        if (!values.every(Number.isFinite)) {
+            return null;
+        }
+
+        const daySaving =
+            solarDayKWh *
+            (
+                dayTariffPencePerKWh +
+                electricityCclPencePerKWh
+            ) /
+            100;
+
+        const nightSaving =
+            solarNightKWh *
+            (
+                nightTariffPencePerKWh +
+                electricityCclPencePerKWh
+            ) /
+            100;
+
+        return daySaving + nightSaving;
+    };
+
+    const actual = calculateSaving(
+        solarDay.actual,
+        solarNight.actual
+    );
+
+    const forecast = calculateSaving(
+        solarDay.forecast,
+        solarNight.forecast
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateHeatPumpGuaranteeAdjustment(site) {
+    const generatedHeat =
+        calculateHeatPumpGeneratedHeat(site);
+
+    const electricityDay =
+        calculateHeatPumpElectricityDay(site);
+
+    const electricityNight =
+        calculateHeatPumpElectricityNight(site);
+
+    const siteConfig =
+        getSiteConfig(site.name);
+
+    const referenceBoilerEfficiency =
+        siteConfig
+            ?.calculationFactors
+            ?.referenceBoilerEfficiency;
+
+    const contractualTariffs =
+        siteConfig
+            ?.supportingData
+            ?.contractualTariffs;
+
+    const gasTariffPencePerKWh =
+        contractualTariffs
+            ?.gasPencePerKWh;
+
+    const gasCclPencePerKWh =
+        contractualTariffs
+            ?.gasCclPencePerKWh;
+
+    const dayTariffPencePerKWh =
+        contractualTariffs
+            ?.importElectricityDayPencePerKWh;
+
+    const nightTariffPencePerKWh =
+        contractualTariffs
+            ?.importElectricityNightPencePerKWh;
+
+    const electricityCclPencePerKWh =
+        contractualTariffs
+            ?.electricityCclPencePerKWh;
+
+    const psdsHeatKWh =
+        generatedHeat.forecast;
+
+    const actualHeatKWh =
+        generatedHeat.actual;
+
+    const psdsElectricityDayKWh =
+        electricityDay.forecast;
+
+    const actualElectricityDayKWh =
+        electricityDay.actual;
+
+    const psdsElectricityNightKWh =
+        electricityNight.forecast;
+
+    const actualElectricityNightKWh =
+        electricityNight.actual;
+
+    const values = [
+        psdsHeatKWh,
+        actualHeatKWh,
+        psdsElectricityDayKWh,
+        actualElectricityDayKWh,
+        psdsElectricityNightKWh,
+        actualElectricityNightKWh,
+        referenceBoilerEfficiency,
+        gasTariffPencePerKWh,
+        gasCclPencePerKWh,
+        dayTariffPencePerKWh,
+        nightTariffPencePerKWh,
+        electricityCclPencePerKWh
+    ];
+
+    if (
+        !values.every(Number.isFinite) ||
+        psdsHeatKWh <= 0 ||
+        referenceBoilerEfficiency <= 0
+    ) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    /*
+     * Heat Pump Maths E6:
+     * =IF(D6<C6,D6,C6)
+     */
+    const rebaselinedHeatKWh =
+        Math.min(
+            actualHeatKWh,
+            psdsHeatKWh
+        );
+
+    /*
+     * Heat Pump Maths F6:
+     * =IF(D6-C6<0,0,D6-C6)
+     */
+    const heatVarianceKWh =
+        Math.max(
+            actualHeatKWh -
+                psdsHeatKWh,
+            0
+        );
+
+    /*
+     * Heat Pump Maths E7/E8:
+     * =RebaselinedHeat *
+     *  (PSDS electricity / PSDS heat)
+     */
+    const rebaselinedElectricityDayKWh =
+        rebaselinedHeatKWh *
+        (
+            psdsElectricityDayKWh /
+            psdsHeatKWh
+        );
+
+    const rebaselinedElectricityNightKWh =
+        rebaselinedHeatKWh *
+        (
+            psdsElectricityNightKWh /
+            psdsHeatKWh
+        );
+
+    /*
+     * Heat Pump Maths F7/F8:
+     * =Rebaselined electricity - Actual electricity
+     */
+    const electricityDayVarianceKWh =
+        rebaselinedElectricityDayKWh -
+        actualElectricityDayKWh;
+
+    const electricityNightVarianceKWh =
+        rebaselinedElectricityNightKWh -
+        actualElectricityNightKWh;
+
+    const heatFinancialImpact =
+        (
+            heatVarianceKWh /
+            referenceBoilerEfficiency
+        ) *
+        (
+            gasTariffPencePerKWh +
+            gasCclPencePerKWh
+        ) /
+        100;
+
+    const dayElectricityFinancialImpact =
+        electricityDayVarianceKWh *
+        (
+            dayTariffPencePerKWh +
+            electricityCclPencePerKWh
+        ) /
+        100;
+
+    const nightElectricityFinancialImpact =
+        electricityNightVarianceKWh *
+        (
+            nightTariffPencePerKWh +
+            electricityCclPencePerKWh
+        ) /
+        100;
+
+    const financialImpact =
+        heatFinancialImpact +
+        dayElectricityFinancialImpact +
+        nightElectricityFinancialImpact;
+
+    /*
+     * The Performance Report places the already-calculated
+     * Heat Pump Maths financial impact in Actual, uses zero
+     * for Forecast, and therefore reports the same value
+     * as Variance.
+     */
+    return calculateActualForecastVariance(
+        financialImpact,
+        0
+    );
+}
+
+// Net savings - Cheltenham uses this
+function calculateNetCarbonGuaranteedSaving(site) {
+    const netCarbonSaving =
+        calculateNetCarbonSaving(site);
+
+    const supportingData =
+        getSiteConfig(site.name)
+            ?.supportingData;
+
+    const baseValuePerTonne =
+        supportingData
+            ?.contractualTariffs
+            ?.carbonSavingsBaseValuePerTonne;
+
+    const indexation =
+        supportingData
+            ?.indexation;
+
+    const calculateValue = (
+        carbonSavingTonnes
+    ) => {
+        if (
+            !Number.isFinite(carbonSavingTonnes) ||
+            !Number.isFinite(baseValuePerTonne) ||
+            !Number.isFinite(indexation)
+        ) {
+            return null;
+        }
+
+        const indexedValuePerTonne =
+            baseValuePerTonne *
+            (1 + indexation);
+
+        return (
+            carbonSavingTonnes *
+            indexedValuePerTonne
+        );
+    };
+
+    const actual = calculateValue(
+        netCarbonSaving.actual
+    );
+
+    const forecast = calculateValue(
+        netCarbonSaving.forecast
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+// Heat pump carbon saving - Christie and Northwick use this
+function calculateHeatPumpCarbonGuaranteedSaving(site) {
+    const heatPumpCarbon =
+        calculateHeatPumpCarbonSaving(site);
+
+    const supportingData =
+        getSiteConfig(site.name)
+            ?.supportingData;
+
+    const baseValuePerTonne =
+        supportingData
+            ?.contractualTariffs
+            ?.carbonSavingsBaseValuePerTonne;
+
+    const indexation =
+        supportingData
+            ?.indexation;
+
+    const calculateValue = (
+        carbonSavingTonnes
+    ) => {
+        if (
+            !Number.isFinite(carbonSavingTonnes) ||
+            !Number.isFinite(baseValuePerTonne) ||
+            !Number.isFinite(indexation)
+        ) {
+            return null;
+        }
+
+        return (
+            carbonSavingTonnes *
+            baseValuePerTonne *
+            (1 + indexation)
+        );
+    };
+
+    const actual = calculateValue(
+        heatPumpCarbon.actual
+    );
+
+    const forecast = calculateValue(
+        heatPumpCarbon.forecast
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateDuosGuaranteedSaving(site) {
+    const redDuos =
+        calculateDuosKWh(site, 'red');
+
+    const amberDuos =
+        calculateDuosKWh(site, 'amber');
+
+    const greenDuos =
+        calculateDuosKWh(site, 'green');
+
+    const supportingData =
+        getSiteConfig(site.name)
+            ?.supportingData;
+
+    const contractualTariffs =
+        supportingData
+            ?.contractualTariffs;
+
+    const redBaseRate =
+        contractualTariffs
+            ?.duosRedBasePencePerKWh;
+
+    const amberBaseRate =
+        contractualTariffs
+            ?.duosAmberBasePencePerKWh;
+
+    const greenBaseRate =
+        contractualTariffs
+            ?.duosGreenBasePencePerKWh;
+
+    const indexation =
+        supportingData
+            ?.indexation;
+
+    const calculateSaving = (
+        redKWh,
+        amberKWh,
+        greenKWh
+    ) => {
+        const values = [
+            redKWh,
+            amberKWh,
+            greenKWh,
+            redBaseRate,
+            amberBaseRate,
+            greenBaseRate,
+            indexation
+        ];
+
+        if (!values.every(Number.isFinite)) {
+            return null;
+        }
+
+        const indexationMultiplier =
+            1 + indexation;
+
+        const indexedRedRate =
+            redBaseRate *
+            indexationMultiplier;
+
+        const indexedAmberRate =
+            amberBaseRate *
+            indexationMultiplier;
+
+        const indexedGreenRate =
+            greenBaseRate *
+            indexationMultiplier;
+
+        return (
+            redKWh *
+                indexedRedRate +
+            amberKWh *
+                indexedAmberRate +
+            greenKWh *
+                indexedGreenRate
+        ) / 100;
+    };
+
+    const actual = calculateSaving(
+        redDuos.actual,
+        amberDuos.actual,
+        greenDuos.actual
+    );
+
+    const forecast = calculateSaving(
+        redDuos.forecast,
+        amberDuos.forecast,
+        greenDuos.forecast
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+// if site has solar...
+function calculateSolarDuosGuaranteedSaving(site) {
+    const redDuos =
+        calculateSolarDuosKWh(site, 'red');
+
+    const amberDuos =
+        calculateSolarDuosKWh(site, 'amber');
+
+    const greenDuos =
+        calculateSolarDuosKWh(site, 'green');
+
+    const supportingData =
+        getSiteConfig(site.name)
+            ?.supportingData;
+
+    const contractualTariffs =
+        supportingData
+            ?.contractualTariffs;
+
+    const redBaseRate =
+        contractualTariffs
+            ?.duosRedBasePencePerKWh;
+
+    const amberBaseRate =
+        contractualTariffs
+            ?.duosAmberBasePencePerKWh;
+
+    const greenBaseRate =
+        contractualTariffs
+            ?.duosGreenBasePencePerKWh;
+
+    const indexation =
+        supportingData
+            ?.indexation;
+
+    const calculateSaving = (
+        redKWh,
+        amberKWh,
+        greenKWh
+    ) => {
+        const values = [
+            redKWh,
+            amberKWh,
+            greenKWh,
+            redBaseRate,
+            amberBaseRate,
+            greenBaseRate,
+            indexation
+        ];
+
+        if (!values.every(Number.isFinite)) {
+            return null;
+        }
+
+        const indexationMultiplier =
+            1 + indexation;
+
+        const redRate =
+            redBaseRate *
+            indexationMultiplier;
+
+        const amberRate =
+            amberBaseRate *
+            indexationMultiplier;
+
+        const greenRate =
+            greenBaseRate *
+            indexationMultiplier;
+
+        return (
+            redKWh * redRate +
+            amberKWh * amberRate +
+            greenKWh * greenRate
+        ) / 100;
+    };
+
+    const actual = calculateSaving(
+        redDuos.actual,
+        amberDuos.actual,
+        greenDuos.actual
+    );
+
+    const forecast = calculateSaving(
+        redDuos.forecast,
+        amberDuos.forecast,
+        greenDuos.forecast
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateEcmsDuosSaving(site) {
+    const runHours =
+        calculateChpRunHours(site);
+
+    const plannedDowntime =
+        calculatePlannedDowntime(site);
+
+    const siteConfig =
+        getSiteConfig(site.name);
+
+    const demandSideSavings =
+        siteConfig
+            ?.supportingData
+            ?.demandSideSavings;
+
+    const tariffs =
+        siteConfig
+            ?.supportingData
+            ?.contractualTariffs;
+
+    const redKWh =
+        demandSideSavings
+            ?.ecmsAnnualDuosRedKWh;
+
+    const amberKWh =
+        demandSideSavings
+            ?.ecmsAnnualDuosAmberKWh;
+
+    const greenKWh =
+        demandSideSavings
+            ?.ecmsAnnualDuosGreenKWh;
+
+    const redRate =
+        tariffs
+            ?.duosRedBasePencePerKWh;
+
+    const amberRate =
+        tariffs
+            ?.duosAmberBasePencePerKWh;
+
+    const greenRate =
+        tariffs
+            ?.duosGreenBasePencePerKWh;
+
+    const contractPeriodHours =
+        calculateContractPeriodHours(site);
+
+    const forecastRunHours =
+        runHours.forecast;
+
+    const forecastPlannedDowntimeHours =
+        plannedDowntime.forecast;
+
+    const values = [
+        redKWh,
+        amberKWh,
+        greenKWh,
+        redRate,
+        amberRate,
+        greenRate,
+        contractPeriodHours,
+        forecastRunHours,
+        forecastPlannedDowntimeHours
+    ];
+
+    if (
+        !values.every(Number.isFinite) ||
+        contractPeriodHours <= 0
+    ) {
+        return null;
+    }
+
+    const annualEcmsDuosValue =
+        redKWh * redRate / 100 +
+        amberKWh * amberRate / 100 +
+        greenKWh * greenRate / 100;
+
+    const eligibleHours =
+        forecastRunHours +
+        forecastPlannedDowntimeHours;
+
+    return (
+        annualEcmsDuosValue *
+        (
+            eligibleHours /
+            contractPeriodHours
+        )
+    );
+}
+
+function calculateChpDowntimeExcusingCauseSaving(site) {
+    const excusingCauseDay =
+        calculateExcusingCauseDay(site);
+
+    const excusingCauseNight =
+        calculateExcusingCauseNight(site);
+
+    const model =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.excusingCauseModel;
+
+    const calculateSaving = (
+        dayHours,
+        nightHours
+    ) => {
+        if (
+            !Number.isFinite(dayHours) ||
+            !Number.isFinite(nightHours) ||
+            !Number.isFinite(model?.dayValuePoundsPerHour) ||
+            !Number.isFinite(model?.nightValuePoundsPerHour)
+        ) {
+            return null;
+        }
+
+        return (
+            dayHours *
+                model.dayValuePoundsPerHour +
+            nightHours *
+                model.nightValuePoundsPerHour
+        );
+    };
+
+    const actual = calculateSaving(
+        excusingCauseDay.actual,
+        excusingCauseNight.actual
+    );
+
+    /*
+     * Excusing causes are unplanned events, so there is no normal
+     * forecast saving. Use zero only if the reporting convention
+     * explicitly treats forecast excusing causes as zero.
+     */
+    const forecast = 0;
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateRestrictedChpOutputGuaranteeAdjustment(
+    site
+) {
+    const displacedElectricityDay =
+        calculateDisplacedElectricityDaySaving(site);
+
+    const displacedElectricityNight =
+        calculateDisplacedElectricityNightSaving(site);
+
+    const chpSteam =
+        calculateChpSteamGuaranteedSaving(site);
+
+    const chpLthw =
+        calculateChpLthwGuaranteedSaving(site);
+
+    const chpGasInput =
+        calculateChpGasInputCost(site);
+
+    const mainChpDuos =
+        calculateDuosGuaranteedSaving(site);
+
+    const exportCreditRevenuePounds =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.exportCreditRevenuePounds;
+
+    const values = [
+        displacedElectricityDay.variance,
+        displacedElectricityNight.variance,
+        chpSteam.variance,
+        chpLthw.variance,
+        chpGasInput.variance,
+        mainChpDuos.variance,
+        exportCreditRevenuePounds
+    ];
+
+    if (!values.every(Number.isFinite)) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const adjustment =
+        -(
+            displacedElectricityDay.variance +
+            displacedElectricityNight.variance +
+            chpSteam.variance +
+            chpLthw.variance +
+            chpGasInput.variance +
+            mainChpDuos.variance +
+            exportCreditRevenuePounds
+        );
+
+    return calculateActualForecastVariance(
+        adjustment,
+        0
+    );
+}
+
+// Cheltenham uses this to calculate guaranteed savings based on
+// reduced thermal demand - lots of formulas used for this in workbook
+function calculateExpectedChpGenerationForRow(
+    site,
+    {
+        chpRunning,
+        modelledDemandExceedsActual,
+        actualChpGenerationKWh,
+        modelledElectricalDemandKWh,
+        chpParasiticDayKWh,
+        chpParasiticNightKWh
+    }
+) {
+    const maxGenerationKWhPerPeriod =
+        getSiteConfig(site.name)
+            ?.calculationFactors
+            ?.reducedDemandMaxChpGenerationKWhPerPeriod;
+
+    const values = [
+        chpRunning,
+        modelledDemandExceedsActual,
+        actualChpGenerationKWh,
+        modelledElectricalDemandKWh,
+        chpParasiticDayKWh,
+        chpParasiticNightKWh,
+        maxGenerationKWhPerPeriod
+    ];
+
+    if (!values.every(Number.isFinite)) {
+        return null;
+    }
+
+    if (chpRunning < 1) {
+        return actualChpGenerationKWh;
+    }
+
+    if (modelledDemandExceedsActual > 0) {
+        return Math.min(
+            modelledElectricalDemandKWh -
+                chpParasiticDayKWh -
+                chpParasiticNightKWh,
+            maxGenerationKWhPerPeriod
+        );
+    }
+
+    return modelledElectricalDemandKWh;
+}
+
+function calculateDemandSavingsCostForRow(
+    demandModel
+) {
+    if (!demandModel) {
+        return null;
+    }
+
+    const {
+        generatedElectricityDayValue,
+        generatedElectricityNightValue,
+        steamShortfall,
+        lthwShortfall,
+        gasSavings,
+        boilerEfficiencyShortfall,
+        carbonSavingsShortfall,
+        duosShortfall,
+        boilerCclAdjustment
+    } = demandModel;
+
+    const values = [
+        generatedElectricityDayValue,
+        generatedElectricityNightValue,
+        steamShortfall,
+        lthwShortfall,
+        gasSavings,
+        boilerEfficiencyShortfall,
+        carbonSavingsShortfall,
+        duosShortfall,
+        boilerCclAdjustment
+    ];
+
+    if (!values.every(Number.isFinite)) {
+        return null;
+    }
+
+    /*
+     * Matches workbook column DJ:
+     *
+     * CJ + CK + CN + CQ
+     * - CT - DB
+     * + DE + DI + CY
+     */
+    return (
+        generatedElectricityDayValue +
+        generatedElectricityNightValue +
+        steamShortfall +
+        lthwShortfall -
+        gasSavings -
+        boilerEfficiencyShortfall +
+        carbonSavingsShortfall +
+        duosShortfall +
+        boilerCclAdjustment
+    );
+}
+
+function calculateDemandModelMetricsForRow(
+    site,
+    row,
+    modelledElectricalDemandKWh,
+    modelledSteamDemandKWh,
+    modelData,
+    ytdChpElectricalEfficiency,
+    ytdBoilerEfficiency
+) {
+    const metrics =
+        row?.operationalMetrics;
+
+    if (!metrics) {
+        return null;
+    }
+
+    const [hour, minute] =
+        String(row.time || '')
+            .split(':')
+            .map(Number);
+
+    if (
+        !Number.isInteger(hour) ||
+        !Number.isInteger(minute) ||
+        ![0, 30].includes(minute)
+    ) {
+        return null;
+    }
+
+    const xAxisValue =
+        hour === 0 && minute === 0
+            ? 48
+            : hour * 2 + minute / 30;
+
+    const {
+        chpGenerationDayKWh,
+        chpGenerationNightKWh,
+        importElectricityDayKWh,
+        importElectricityNightKWh,
+        chpParasiticDayKWh,
+        chpParasiticNightKWh,
+        chpGasEnergyKWh
+    } = metrics;
+
+    const actualDemandValues = [
+        chpGenerationDayKWh,
+        chpGenerationNightKWh,
+        importElectricityDayKWh,
+        importElectricityNightKWh,
+        chpParasiticDayKWh,
+        chpParasiticNightKWh
+    ];
+
+    if (
+        !actualDemandValues.every(
+            Number.isFinite
+        ) ||
+        !Number.isFinite(
+            modelledElectricalDemandKWh
+        )
+    ) {
+        return null;
+    }
+
+    /*
+     * Workbook CD:
+     * F + G + T + U - Q - R
+     */
+    const actualElectricalDemandKWh =
+        chpGenerationDayKWh +
+        chpGenerationNightKWh +
+        importElectricityDayKWh +
+        importElectricityNightKWh -
+        chpParasiticDayKWh -
+        chpParasiticNightKWh;
+
+    /*
+     * Workbook CG:
+     * IF(CE > CD, 1, 0)
+     */
+    const modelledDemandExceedsActual =
+        modelledElectricalDemandKWh >
+        actualElectricalDemandKWh
+            ? 1
+            : 0;
+
+    /*
+     * Workbook CF:
+     * IF(L > 60, 1, 0)
+     */
+    const chpRunning =
+        Number.isFinite(chpGasEnergyKWh)
+            ? (
+                chpGasEnergyKWh > 60
+                    ? 1
+                    : 0
+            )
+            : null;
+
+    const actualChpGenerationKWh =
+        chpGenerationDayKWh +
+        chpGenerationNightKWh;
+
+    /*
+     * Workbook CI:
+     * What CHP electricity generation should have been.
+     */
+    const expectedChpGenerationKWh =
+        calculateExpectedChpGenerationForRow(
+            site,
+            {
+                chpRunning,
+                modelledDemandExceedsActual,
+                actualChpGenerationKWh,
+                modelledElectricalDemandKWh,
+                chpParasiticDayKWh,
+                chpParasiticNightKWh
+            }
+        );
+
+    if (
+        !Number.isFinite(chpRunning) ||
+        !Number.isFinite(
+            expectedChpGenerationKWh
+        )
+    ) {
+        return null;
+    }
+
+    const actualChpSteamKWh =
+        metrics.chpSteamKWh;
+
+    const actualUtilisedLthwKWh =
+        metrics.chpLthwUtilised;
+
+    if (
+        !Number.isFinite(actualChpSteamKWh) ||
+        !Number.isFinite(actualUtilisedLthwKWh)
+    ) {
+        return null;
+    }
+
+    /*
+     * The workbook uses the Data from Model lookup only
+     * when modelled electrical demand exceeds actual demand.
+     */
+    const modelLookup =
+        modelledDemandExceedsActual > 0
+            ? lookupReducedDemandModel(
+                modelData,
+                expectedChpGenerationKWh
+            )
+            : null;
+
+    /*
+     * Workbook CL:
+     * Modelled CHP steam.
+     */
+    const modelledChpSteamKWh =
+        modelledDemandExceedsActual > 0
+            ? modelLookup?.chpSteamKWh
+            : actualChpSteamKWh;
+
+    /*
+     * Workbook CO:
+     * Modelled utilised CHP LTHW.
+     */
+    const modelledUtilisedLthwKWh =
+        modelledDemandExceedsActual > 0
+            ? modelLookup?.utilisedLthwKWh
+            : actualUtilisedLthwKWh;
+
+    if (
+        !Number.isFinite(modelledChpSteamKWh) ||
+        !Number.isFinite(
+            modelledUtilisedLthwKWh
+        )
+    ) {
+        return null;
+    }
+
+    /*
+     * Workbook CS:
+     * Actual CHP gas.
+     */
+    const actualChpGasKWh =
+        metrics.chpGasEnergyKWh;
+
+    if (
+        !Number.isFinite(actualChpGasKWh) ||
+        !Number.isFinite(
+            ytdChpElectricalEfficiency
+        ) ||
+        ytdChpElectricalEfficiency <= 0
+    ) {
+        return null;
+    }
+
+    /*
+     * Workbook CR:
+     * Expected CHP generation divided by
+     * contract-YTD CHP electrical efficiency.
+     */
+    const modelledChpGasKWh =
+        expectedChpGenerationKWh /
+        ytdChpElectricalEfficiency;
+    
+    const gasTariffPencePerKWh =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.contractualTariffs
+            ?.gasPencePerKWh;
+
+    if (!Number.isFinite(gasTariffPencePerKWh)) {
+        return null;
+    }
+
+    /*
+    * Workbook CT:
+    *
+    * = (CR - CS) * contractual gas tariff / 100
+    *
+    * CR = modelled CHP gas
+    * CS = actual CHP gas
+    */
+    const gasSavings =
+        (
+            modelledChpGasKWh -
+            actualChpGasKWh
+        ) *
+        gasTariffPencePerKWh /
+        100;
+
+    const siteConfig =
+        getSiteConfig(site.name);
+
+    const referenceBoilerEfficiency =
+        siteConfig
+            ?.calculationFactors
+            ?.referenceBoilerEfficiency;
+
+    const gasCclPencePerKWh =
+        siteConfig
+            ?.supportingData
+            ?.contractualTariffs
+            ?.gasCclPencePerKWh;
+
+    if (
+        !Number.isFinite(referenceBoilerEfficiency) ||
+        referenceBoilerEfficiency <= 0 ||
+        !Number.isFinite(gasCclPencePerKWh)
+    ) {
+        return null;
+    }
+
+    const contractualGasRatePencePerKWh =
+        gasTariffPencePerKWh +
+        gasCclPencePerKWh;
+
+    const steamShortfall =
+        (
+            (
+                modelledChpSteamKWh -
+                actualChpSteamKWh
+            ) /
+            referenceBoilerEfficiency
+        ) *
+        contractualGasRatePencePerKWh /
+        100;
+
+    const lthwShortfall =
+        (
+            (
+                modelledUtilisedLthwKWh -
+                actualUtilisedLthwKWh
+            ) /
+            referenceBoilerEfficiency
+        ) *
+        contractualGasRatePencePerKWh /
+        100;
+
+    const contractualTariffs =
+        siteConfig
+            ?.supportingData
+            ?.contractualTariffs;
+
+    const dayElectricityTariffPencePerKWh =
+        contractualTariffs
+            ?.importElectricityDayPencePerKWh;
+
+    const nightElectricityTariffPencePerKWh =
+        contractualTariffs
+            ?.importElectricityNightPencePerKWh;
+
+    const electricityCclPencePerKWh =
+        contractualTariffs
+            ?.electricityCclPencePerKWh;
+
+    if (
+        !Number.isFinite(
+            dayElectricityTariffPencePerKWh
+        ) ||
+        !Number.isFinite(
+            nightElectricityTariffPencePerKWh
+        ) ||
+        !Number.isFinite(
+            electricityCclPencePerKWh
+        )
+    ) {
+        return null;
+    }
+
+    const generationShortfallKWh =
+        expectedChpGenerationKWh -
+        actualChpGenerationKWh;
+
+    /*
+    * Workbook CJ:
+    * Day value where X Axis Value > 14.
+    */
+    const generatedElectricityDayValue =
+        xAxisValue > 14
+            ? (
+                generationShortfallKWh *
+                (
+                    dayElectricityTariffPencePerKWh +
+                    electricityCclPencePerKWh
+                ) /
+                100
+            )
+            : 0;
+
+    /*
+    * Workbook CK:
+    * Night value where X Axis Value < 15.
+    */
+    const generatedElectricityNightValue =
+        xAxisValue < 15
+            ? (
+                generationShortfallKWh *
+                (
+                    nightElectricityTariffPencePerKWh +
+                    electricityCclPencePerKWh
+                ) /
+                100
+            )
+        : 0;
+
+    const actualBoilerSteamKWh =
+        metrics.boilerSteamKWh;
+
+    if (
+        !Number.isFinite(actualBoilerSteamKWh) ||
+        !Number.isFinite(modelledSteamDemandKWh) ||
+        !Number.isFinite(ytdBoilerEfficiency) ||
+        ytdBoilerEfficiency <= 0
+    ) {
+        return null;
+    }
+
+    /*
+    * Workbook CX:
+    * Actual boiler steam.
+    *
+    * This is already calculated by the telemetry parser.
+    */
+    const actualBoilerSteamForModelKWh =
+        actualBoilerSteamKWh;
+
+    /*
+    * Workbook CW:
+    *
+    * Modelled boiler steam =
+    * modelled total steam demand
+    * minus actual CHP steam.
+    *
+    * The workbook deliberately subtracts actual CHP steam,
+    * not modelled CHP steam.
+    */
+    const modelledBoilerSteamKWh = modelledSteamDemandKWh -
+        actualChpSteamKWh;
+
+    /*
+    * Workbook CY:
+    *
+    * Boiler CCL adjustment based on the difference
+    * between modelled and actual boiler steam.
+    *
+    * Convert each steam output to its equivalent
+    * boiler gas using the contract-YTD boiler efficiency,
+    * then apply the contractual gas CCL rate.
+    */
+    const boilerCclAdjustment =
+        (
+            (
+                modelledBoilerSteamKWh /
+                ytdBoilerEfficiency
+            ) -
+            (
+                actualBoilerSteamForModelKWh /
+                ytdBoilerEfficiency
+            )
+        ) *
+        gasCclPencePerKWh /
+        100;
+
+    // Workbook CZ:
+    // Boiler-efficiency shortfall calculated using modelled boiler steam.
+    const modelledBoilerEfficiencyShortfall =
+        (
+            (
+                modelledBoilerSteamKWh /
+                referenceBoilerEfficiency
+            ) -
+            (
+                modelledBoilerSteamKWh /
+                ytdBoilerEfficiency
+            )
+        ) *
+        contractualGasRatePencePerKWh /
+        100;
+
+    // Workbook DA:
+    // Boiler-efficiency shortfall calculated using actual boiler steam.
+    const actualBoilerEfficiencyShortfall =
+        (
+            (
+                actualBoilerSteamForModelKWh /
+                referenceBoilerEfficiency
+            ) -
+            (
+                actualBoilerSteamForModelKWh /
+                ytdBoilerEfficiency
+            )
+        ) *
+        contractualGasRatePencePerKWh /
+        100;
+
+    // Workbook DB:
+    // Difference between the actual and modelled shortfalls.
+    const boilerEfficiencyShortfall =
+        actualBoilerEfficiencyShortfall -
+        modelledBoilerEfficiencyShortfall;
+
+    const electricityCarbonFactor =
+        site.metrics?.carbonFactorElec;
+
+    const gasCarbonFactor =
+        site.metrics?.carbonFactorGas;
+
+    if (
+        !Number.isFinite(electricityCarbonFactor) ||
+        !Number.isFinite(gasCarbonFactor)
+    ) {
+        return null;
+    }
+
+    /*
+    * Workbook DC:
+    * Modelled carbon saving.
+    */
+    const modelledCarbonSaving =
+        (
+            (
+                expectedChpGenerationKWh -
+                chpParasiticDayKWh -
+                chpParasiticNightKWh
+            ) *
+            electricityCarbonFactor /
+            1000
+        ) +
+        (
+            (
+                modelledChpSteamKWh +
+                modelledUtilisedLthwKWh
+            ) /
+            referenceBoilerEfficiency *
+            gasCarbonFactor /
+            1000
+        ) -
+        (
+            modelledChpGasKWh *
+            gasCarbonFactor /
+            1000
+        ) +
+        (
+            (
+                modelledBoilerSteamKWh /
+                referenceBoilerEfficiency -
+                modelledBoilerSteamKWh /
+                ytdBoilerEfficiency
+            ) *
+            gasCarbonFactor /
+            1000
+        );
+
+    /*
+    * Workbook DD:
+    * Actual carbon saving.
+    */
+    const actualCarbonSaving =
+        (
+            (
+                actualChpGenerationKWh -
+                chpParasiticDayKWh -
+                chpParasiticNightKWh
+            ) *
+            electricityCarbonFactor /
+            1000
+        ) +
+        (
+            (
+                actualChpSteamKWh +
+                actualUtilisedLthwKWh
+            ) /
+            referenceBoilerEfficiency *
+            gasCarbonFactor /
+            1000
+        ) -
+        (
+            actualChpGasKWh *
+            gasCarbonFactor /
+            1000
+        ) +
+        (
+            (
+                actualBoilerSteamForModelKWh /
+                referenceBoilerEfficiency -
+                actualBoilerSteamForModelKWh /
+                ytdBoilerEfficiency
+            ) *
+            gasCarbonFactor /
+            1000
+        );
+
+    const carbonSavingsBaseValuePerTonne =
+        siteConfig
+            ?.supportingData
+            ?.contractualTariffs
+            ?.carbonSavingsBaseValuePerTonne;
+
+    const indexation =
+        siteConfig
+            ?.supportingData
+            ?.indexation;
+
+    /*
+    * Workbook DE:
+    * (modelled carbon saving - actual carbon saving)
+    * × carbon value per tonne
+    * × indexation multiplier.
+    */
+    const carbonSavingShortfall =
+        Number.isFinite(carbonSavingsBaseValuePerTonne) &&
+        Number.isFinite(indexation)
+            ? (
+                modelledCarbonSaving -
+                actualCarbonSaving
+            ) *
+            carbonSavingsBaseValuePerTonne *
+            (1 + indexation)
+            : null;
+
+        /*
+        * Workbook AI, AJ and AK:
+        * site-specific red, amber and green DUoS flags.
+        *
+        * Workbook AL:
+        * weekend flag. Red and amber calculations are
+        * suppressed at weekends.
+        */
+        const duosBand =
+            getDuosBand(
+                row,
+                site
+            );
+
+        const duosWeekend =
+            isDuosWeekend(
+                row
+            );
+
+        const redDuosRatePencePerKWh =
+            contractualTariffs
+                ?.duosRedBasePencePerKWh;
+
+        const amberDuosRatePencePerKWh =
+            contractualTariffs
+                ?.duosAmberBasePencePerKWh;
+
+        const greenDuosRatePencePerKWh =
+            contractualTariffs
+                ?.duosGreenBasePencePerKWh;
+
+        let duosShortfall = null;
+
+        if (
+            duosBand !== null &&
+            duosWeekend !== null &&
+            Number.isFinite(indexation)
+        ) {
+            let applicableDuosRatePencePerKWh =
+                null;
+
+            if (
+                duosBand === 'red' &&
+                duosWeekend === false
+            ) {
+                applicableDuosRatePencePerKWh =
+                    redDuosRatePencePerKWh;
+            } else if (
+                duosBand === 'amber' &&
+                duosWeekend === false
+            ) {
+                applicableDuosRatePencePerKWh =
+                    amberDuosRatePencePerKWh;
+            } else if (
+                duosBand === 'green'
+            ) {
+                applicableDuosRatePencePerKWh =
+                    greenDuosRatePencePerKWh;
+            } else if (
+                duosWeekend === true &&
+                (
+                    duosBand === 'red' ||
+                    duosBand === 'amber'
+                )
+            ) {
+                /*
+                * Workbook AL = 1:
+                * red and amber DUoS quantities are zeroed.
+                */
+                applicableDuosRatePencePerKWh = 0;
+            }
+
+            if (
+                Number.isFinite(
+                    applicableDuosRatePencePerKWh
+                )
+            ) {
+                const indexedDuosRatePencePerKWh =
+                    applicableDuosRatePencePerKWh *
+                    (1 + indexation);
+
+                /*
+                * Expected net CHP displacement minus actual net
+                * CHP displacement for this half-hour period.
+                *
+                * CI - J - K - Q - R in workbook terms.
+                */
+                const duosGenerationShortfallKWh =
+                    expectedChpGenerationKWh -
+                    actualChpGenerationKWh -
+                    chpParasiticDayKWh -
+                    chpParasiticNightKWh;
+
+                duosShortfall =
+                    duosGenerationShortfallKWh *
+                    indexedDuosRatePencePerKWh /
+                    100;
+            }
+        }
+
+    return {
+        xAxisValue,
+
+        actualElectricalDemandKWh,
+        modelledElectricalDemandKWh,
+        modelledDemandExceedsActual,
+        chpRunning,
+
+        actualChpGenerationKWh,
+        expectedChpGenerationKWh,
+
+        actualChpSteamKWh,
+        modelledChpSteamKWh,
+
+        actualUtilisedLthwKWh,
+        modelledUtilisedLthwKWh,
+
+        actualChpGasKWh,
+        modelledChpGasKWh,
+
+        generatedElectricityDayValue,
+        generatedElectricityNightValue,
+
+        steamShortfall,
+        lthwShortfall,
+
+        actualBoilerSteamForModelKWh,
+        modelledBoilerSteamKWh,
+
+        boilerCclAdjustment,
+
+        modelledBoilerEfficiencyShortfall,
+        actualBoilerEfficiencyShortfall,
+        boilerEfficiencyShortfall,
+
+        modelledCarbonSaving,
+        actualCarbonSaving,
+
+        carbonSavingShortfall,
+
+        duosBand,
+        duosWeekend,
+        duosShortfall,
+        
+        gasSavings
+    };
+}
+
+function calculateReducedThermalDemandGuaranteeAdjustment(
+    site
+) {
+    const rows =
+        getFilteredRows(
+            site.hourly || []
+        );
+
+    let adjustment = 0;
+    let hasCompleteRows = false;
+
+    for (const row of rows) {
+        const demandSavingsCost =
+            calculateDemandSavingsCostForRow(
+                row.demandModelMetrics
+            );
+
+        if (!Number.isFinite(demandSavingsCost)) {
+            continue;
+        }
+
+        adjustment += demandSavingsCost;
+        hasCompleteRows = true;
+    }
+
+    if (!hasCompleteRows) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    /*
+     * The workbook places the already-calculated
+     * reduced-demand adjustment in Actual and uses
+     * zero for Forecast.
+     */
+    return calculateActualForecastVariance(
+        adjustment,
+        0
+    );
+}
+
+function calculateHighReturnTempLossForRow(row) {
+    const metrics =
+        row?.operationalMetrics;
+
+    if (!metrics) {
+        return null;
+    }
+
+    const {
+        returnTemp1,
+        returnTemp3,
+        chpGenerationDayKWh,
+        chpGenerationNightKWh
+    } = metrics;
+
+    const values = [
+        returnTemp1,
+        returnTemp3,
+        chpGenerationDayKWh,
+        chpGenerationNightKWh
+    ];
+
+    if (!values.every(Number.isFinite)) {
+        return null;
+    }
+
+    /*
+     * Workbook BP:
+     * Only recognise the high-return-temperature loss
+     * while the CHP is generating.
+     *
+     * =IF((F + G) > 0, BO, 0)
+     */
+    const chpGenerationKWh =
+        chpGenerationDayKWh +
+        chpGenerationNightKWh;
+
+    if (chpGenerationKWh <= 0) {
+        return 0;
+    }
+
+    /*
+     * Workbook BQ and BR:
+     * Cap both LTHW return temperatures at 82°C.
+     */
+    const cappedCollegeRoadReturnTempC =
+        Math.min(returnTemp1, 82);
+
+    const cappedDaySurgeryReturnTempC =
+        Math.min(returnTemp3, 82);
+
+    /*
+     * Workbook BO:
+     *
+     * =IF(BQ > 77, ((BQ - 77) / 5) * 400, 0)
+     *  + IF(BR > 77, ((BR - 77) / 5) * 400, 0)
+     */
+    const collegeRoadLossKWh =
+        cappedCollegeRoadReturnTempC > 77
+            ? (
+                (
+                    cappedCollegeRoadReturnTempC -
+                    77
+                ) /
+                5
+            ) * 400
+            : 0;
+
+    const daySurgeryLossKWh =
+        cappedDaySurgeryReturnTempC > 77
+            ? (
+                (
+                    cappedDaySurgeryReturnTempC -
+                    77
+                ) /
+                5
+            ) * 400
+            : 0;
+
+    return (
+        collegeRoadLossKWh +
+        daySurgeryLossKWh
+    );
+}
+
+function calculateHighReturnTempExcusingCauseAdjustment(
+    site
+) {
+    const rows =
+        getFilteredRows(
+            site.hourly || []
+        );
+
+    const siteConfig =
+        getSiteConfig(
+            site.name
+        );
+
+    const referenceBoilerEfficiency =
+        siteConfig
+            ?.calculationFactors
+            ?.referenceBoilerEfficiency;
+
+    const contractualTariffs =
+        siteConfig
+            ?.supportingData
+            ?.contractualTariffs;
+
+    const gasTariffPencePerKWh =
+        contractualTariffs
+            ?.gasPencePerKWh;
+
+    const gasCclPencePerKWh =
+        contractualTariffs
+            ?.gasCclPencePerKWh;
+
+    if (
+        !Number.isFinite(
+            referenceBoilerEfficiency
+        ) ||
+        referenceBoilerEfficiency <= 0 ||
+        !Number.isFinite(
+            gasTariffPencePerKWh
+        ) ||
+        !Number.isFinite(
+            gasCclPencePerKWh
+        )
+    ) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    let highReturnTempLossKWh = 0;
+    let hasCompleteRows = false;
+
+    for (const row of rows) {
+        const rowLossKWh =
+            calculateHighReturnTempLossForRow(
+                row
+            );
+
+        if (!Number.isFinite(rowLossKWh)) {
+            continue;
+        }
+
+        highReturnTempLossKWh +=
+            rowLossKWh;
+
+        hasCompleteRows = true;
+    }
+
+    if (!hasCompleteRows) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    /*
+     * Workbook:
+     *
+     * HRT EC / reference boiler efficiency
+     * × (gas tariff + gas CCL) / 100
+     */
+    const equivalentBoilerGasKWh =
+        highReturnTempLossKWh /
+        referenceBoilerEfficiency;
+
+    const contractualGasRatePencePerKWh =
+        gasTariffPencePerKWh +
+        gasCclPencePerKWh;
+
+    const adjustment =
+        equivalentBoilerGasKWh *
+        contractualGasRatePencePerKWh /
+        100;
+
+    /*
+     * This is an excusing-cause adjustment rather than
+     * a normal actual-versus-forecast comparison.
+     */
+    return calculateActualForecastVariance(
+        adjustment,
+        0
+    );
+}
+
+// this will only work monthly as requires meter reasdings
+// from the boilers (boiler 1 and boiler 3)
+function calculateBoilerEconomiserExcusingCauseAdjustment(
+    site
+) {
+    const siteConfig =
+        getSiteConfig(site.name);
+
+    const contractualTariffs =
+        siteConfig
+            ?.supportingData
+            ?.contractualTariffs;
+
+    const gasTariffPencePerKWh =
+        contractualTariffs
+            ?.gasPencePerKWh;
+
+    /*
+     * Workbook inputs:
+     *
+     * B7 / B8 = previous and current meter readings
+     *            for the first boiler
+     *
+     * H7 / H8 = previous and current meter readings
+     *            for the second boiler
+     *
+     * These are monthly supporting inputs, not values
+     * derived from the half-hourly telemetry CSV.
+     */
+    const meterReadings =
+        siteConfig
+            ?.supportingData
+            ?.boilerEconomiserMeterReadings;
+
+    if (
+        !Number.isFinite(gasTariffPencePerKWh) ||
+        !meterReadings
+    ) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const {
+        boiler1Previous,
+        boiler1Current,
+        boiler3Previous,
+        boiler3Current
+    } = meterReadings;
+
+    const values = [
+        boiler1Previous,
+        boiler1Current,
+        boiler3Previous,
+        boiler3Current
+    ];
+
+    if (!values.every(Number.isFinite)) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const boiler1Consumption =
+        boiler1Current -
+        boiler1Previous;
+
+    const boiler3Consumption =
+        boiler3Current -
+        boiler3Previous;
+
+    /*
+     * Workbook D8 and J8:
+     *
+     * =(consumption - consumption * 0.77 / 0.79)
+     *   * gas tariff excluding CCL / 100
+     */
+    const calculateAdjustment = consumption =>
+        (
+            consumption -
+            (
+                consumption *
+                0.77 /
+                0.79
+            )
+        ) *
+        gasTariffPencePerKWh /
+        100;
+
+    const adjustment =
+        calculateAdjustment(boiler1Consumption) +
+        calculateAdjustment(boiler3Consumption);
+
+    return calculateActualForecastVariance(
+        adjustment,
+        0
+    );
+}
+
+// Table Section 6: Demand Side Savings
+function calculateFixedBaseLightingUpgradeSaving(site) {
+    const runHours =
+        calculateChpRunHours(site);
+    const plannedDowntime =
+        calculatePlannedDowntime(site);
+    const supportingData =
+        getSiteConfig(site.name)
+            ?.supportingData;
+    const demandSideSavings =
+        supportingData
+            ?.demandSideSavings;
+    const actualAnnualBaseValuePounds =
+        demandSideSavings
+            ?.lightingUpgradeActualAnnualBaseValuePounds;
+    const forecastAnnualBaseValuePounds =
+        demandSideSavings
+            ?.lightingUpgradeForecastAnnualBaseValuePounds;
+    const indexation =
+        supportingData
+            ?.indexation;
+    const forecastRunHours =
+        runHours.forecast;
+    const forecastPlannedDowntimeHours =
+        plannedDowntime.forecast;
+    const contractPeriodHours =
+        calculateContractPeriodHours(site);
+
+    const values = [
+        forecastRunHours,
+        forecastPlannedDowntimeHours,
+        actualAnnualBaseValuePounds,
+        forecastAnnualBaseValuePounds,
+        indexation,
+        contractPeriodHours
+    ];
+
+    if (
+        !values.every(Number.isFinite) ||
+        contractPeriodHours <= 0
+    ) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const eligibleHours =
+        forecastRunHours +
+        forecastPlannedDowntimeHours;
+
+    const periodFraction =
+        eligibleHours /
+        contractPeriodHours;
+
+    const indexationMultiplier =
+        1 + indexation;
+
+    const actual =
+        actualAnnualBaseValuePounds *
+        periodFraction *
+        indexationMultiplier;
+
+    const forecast =
+        forecastAnnualBaseValuePounds *
+        periodFraction *
+        indexationMultiplier;
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateEnergyBasedLightingUpgradeSaving(site) {
+    const runHours =
+        calculateChpRunHours(site);
+
+    const plannedDowntime =
+        calculatePlannedDowntime(site);
+
+    const supportingData =
+        getSiteConfig(site.name)
+            ?.supportingData;
+
+    const savingConfig =
+        supportingData
+            ?.demandSideSavings
+            ?.deemedSavings
+            ?.lightingUpgrades;
+
+    if (!savingConfig) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const contractualTariffs =
+        supportingData
+            ?.contractualTariffs;
+
+    const actualDayEnergySavedKWh =
+        savingConfig
+            ?.actualDayEnergySavedKWh;
+
+    const actualNightEnergySavedKWh =
+        savingConfig
+            ?.actualNightEnergySavedKWh;
+
+    const forecastAnnualBaseValuePounds =
+        savingConfig
+            ?.forecastAnnualBaseValuePounds;
+
+    const dayTariffPencePerKWh =
+        contractualTariffs
+            ?.importElectricityDayPencePerKWh;
+
+    const nightTariffPencePerKWh =
+        contractualTariffs
+            ?.importElectricityNightPencePerKWh;
+
+    const electricityCclPencePerKWh =
+        contractualTariffs
+            ?.electricityCclPencePerKWh;
+
+    const forecastRunHours =
+        runHours.forecast;
+
+    const forecastPlannedDowntimeHours =
+        plannedDowntime.forecast;
+
+    const contractPeriodHours =
+        calculateContractPeriodHours(site);
+
+    const indexation =
+        supportingData
+            ?.indexation;
+
+    const commonValues = [
+        forecastRunHours,
+        forecastPlannedDowntimeHours,
+        contractPeriodHours
+    ];
+
+    if (
+        !commonValues.every(Number.isFinite) ||
+        contractPeriodHours <= 0
+    ) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const eligibleHours =
+        forecastRunHours +
+        forecastPlannedDowntimeHours;
+
+    const periodFraction =
+        eligibleHours /
+        contractPeriodHours;
+
+    /*
+     * Workbook actual:
+     *
+     * (
+     *   day energy × (day tariff + electricity CCL)
+     *   +
+     *   night energy × (night tariff + electricity CCL)
+     * )
+     * × forecast-hours profile
+     *
+     * The supplied actual formula does not apply indexation.
+     */
+    const actualValues = [
+        actualDayEnergySavedKWh,
+        actualNightEnergySavedKWh,
+        dayTariffPencePerKWh,
+        nightTariffPencePerKWh,
+        electricityCclPencePerKWh
+    ];
+
+    const actual =
+        actualValues.every(Number.isFinite)
+            ? (
+                (
+                    actualDayEnergySavedKWh *
+                    (
+                        dayTariffPencePerKWh +
+                        electricityCclPencePerKWh
+                    ) /
+                    100
+                ) +
+                (
+                    actualNightEnergySavedKWh *
+                    (
+                        nightTariffPencePerKWh +
+                        electricityCclPencePerKWh
+                    ) /
+                    100
+                )
+            ) *
+            periodFraction
+            : null;
+
+    /*
+     * Workbook forecast:
+     *
+     * £111,833
+     * × forecast-hours profile
+     * × (1 + indexation)
+     */
+    const forecast =
+        Number.isFinite(
+            forecastAnnualBaseValuePounds
+        ) &&
+        Number.isFinite(indexation)
+            ? forecastAnnualBaseValuePounds *
+                periodFraction *
+                (1 + indexation)
+            : null;
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculatePercentageBasedControlsAndBMSSaving(site) {
+    const runHours =
+        calculateChpRunHours(site);
+
+    const plannedDowntime =
+        calculatePlannedDowntime(site);
+
+    const supportingData =
+        getSiteConfig(site.name)
+            ?.supportingData;
+
+    const demandSideSavings =
+        supportingData
+            ?.demandSideSavings;
+
+    const annualBaseValuePounds =
+        demandSideSavings
+            ?.controlsAndBMSAnnualBaseValuePounds;
+
+    const multiplier =
+        demandSideSavings
+            ?.controlsAndBMSMultiplier;
+
+    const indexation =
+        supportingData
+            ?.indexation;
+
+    const forecastRunHours =
+        runHours.forecast;
+
+    const forecastPlannedDowntimeHours =
+        plannedDowntime.forecast;
+
+    const contractPeriodHours =
+        calculateContractPeriodHours(site);
+
+    const values = [
+        forecastRunHours,
+        forecastPlannedDowntimeHours,
+        annualBaseValuePounds,
+        multiplier,
+        indexation,
+        contractPeriodHours
+    ];
+
+    if (
+        !values.every(Number.isFinite) ||
+        contractPeriodHours <= 0
+    ) {
+        return null;
+    }
+
+    const eligibleHours =
+        forecastRunHours +
+        forecastPlannedDowntimeHours;
+
+    return (
+        annualBaseValuePounds *
+        (eligibleHours / contractPeriodHours) *
+        (1 + indexation) *
+        multiplier
+    );
+}
+
+function calculateFixedBaseBmsSystemEfficiencySaving(site) {
+    const runHours =
+        calculateChpRunHours(site);
+
+    const plannedDowntime =
+        calculatePlannedDowntime(site);
+
+    const supportingData =
+        getSiteConfig(site.name)
+            ?.supportingData;
+
+    const savingConfig =
+        supportingData
+            ?.demandSideSavings
+            ?.deemedSavings
+            ?.bmsSystemEfficiencyImprovements;
+
+    if (!savingConfig) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const actualAnnualBaseValuePounds =
+        savingConfig
+            ?.actualAnnualBaseValuePounds;
+
+    const forecastAnnualBaseValuePounds =
+        savingConfig
+            ?.forecastAnnualBaseValuePounds;
+
+    const forecastRunHours =
+        runHours.forecast;
+
+    const forecastPlannedDowntimeHours =
+        plannedDowntime.forecast;
+
+    const contractPeriodHours =
+        calculateContractPeriodHours(site);
+
+    const indexation =
+        supportingData
+            ?.indexation;
+
+    const values = [
+        actualAnnualBaseValuePounds,
+        forecastAnnualBaseValuePounds,
+        forecastRunHours,
+        forecastPlannedDowntimeHours,
+        contractPeriodHours,
+        indexation
+    ];
+
+    if (
+        !values.every(Number.isFinite) ||
+        contractPeriodHours <= 0
+    ) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const eligibleHours =
+        forecastRunHours +
+        forecastPlannedDowntimeHours;
+
+    const actual =
+        actualAnnualBaseValuePounds *
+        (
+            eligibleHours /
+            contractPeriodHours
+        ) *
+        (1 + indexation);
+
+    const forecast =
+        forecastAnnualBaseValuePounds *
+        (
+            eligibleHours /
+            contractPeriodHours
+        ) *
+        (1 + indexation);
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateHeatingDistributionSaving(site) {
+    const runHours =
+        calculateChpRunHours(site);
+
+    const plannedDowntime =
+        calculatePlannedDowntime(site);
+
+    const supportingData =
+        getSiteConfig(site.name)
+            ?.supportingData;
+
+    const savingConfig =
+        supportingData
+            ?.demandSideSavings
+            ?.deemedSavings
+            ?.heatingDistribution;
+
+    if (!savingConfig) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const actualAnnualBaseValuePounds =
+        savingConfig
+            ?.actualAnnualBaseValuePounds;
+
+    const forecastAnnualBaseValuePounds =
+        savingConfig
+            ?.forecastAnnualBaseValuePounds;
+
+    const forecastRunHours =
+        runHours.forecast;
+
+    const forecastPlannedDowntimeHours =
+        plannedDowntime.forecast;
+
+    const contractPeriodHours =
+        calculateContractPeriodHours(site);
+
+    const indexation =
+        supportingData
+            ?.indexation;
+
+    const values = [
+        actualAnnualBaseValuePounds,
+        forecastAnnualBaseValuePounds,
+        forecastRunHours,
+        forecastPlannedDowntimeHours,
+        contractPeriodHours,
+        indexation
+    ];
+
+    if (
+        !values.every(Number.isFinite) ||
+        contractPeriodHours <= 0
+    ) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const eligibleHours =
+        forecastRunHours +
+        forecastPlannedDowntimeHours;
+
+    /*
+     * Both actual and forecast deliberately use the
+     * workbook's forecast run hours and forecast
+     * planned downtime.
+     */
+    const actual =
+        actualAnnualBaseValuePounds *
+        (
+            eligibleHours /
+            contractPeriodHours
+        ) *
+        (1 + indexation);
+
+    const forecast =
+        forecastAnnualBaseValuePounds *
+        (
+            eligibleHours /
+            contractPeriodHours
+        ) *
+        (1 + indexation);
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateAirHandlingUnitEcFansSaving(site) {
+    const runHours =
+        calculateChpRunHours(site);
+
+    const plannedDowntime =
+        calculatePlannedDowntime(site);
+
+    const supportingData =
+        getSiteConfig(site.name)
+            ?.supportingData;
+
+    const savingConfig =
+        supportingData
+            ?.demandSideSavings
+            ?.deemedSavings
+            ?.airHandlingUnitEcFans;
+
+    if (!savingConfig) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const actualAnnualBaseValuePounds =
+        savingConfig
+            ?.actualAnnualBaseValuePounds;
+
+    const forecastAnnualBaseValuePounds =
+        savingConfig
+            ?.forecastAnnualBaseValuePounds;
+
+    const forecastRunHours =
+        runHours.forecast;
+
+    const forecastPlannedDowntimeHours =
+        plannedDowntime.forecast;
+
+    const contractPeriodHours =
+        calculateContractPeriodHours(site);
+
+    const indexation =
+        supportingData
+            ?.indexation;
+
+    const values = [
+        actualAnnualBaseValuePounds,
+        forecastAnnualBaseValuePounds,
+        forecastRunHours,
+        forecastPlannedDowntimeHours,
+        contractPeriodHours,
+        indexation
+    ];
+
+    if (
+        !values.every(Number.isFinite) ||
+        contractPeriodHours <= 0
+    ) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const eligibleHours =
+        forecastRunHours +
+        forecastPlannedDowntimeHours;
+
+    const actual =
+        actualAnnualBaseValuePounds *
+        (
+            eligibleHours /
+            contractPeriodHours
+        ) *
+        (1 + indexation);
+
+    const forecast =
+        forecastAnnualBaseValuePounds *
+        (
+            eligibleHours /
+            contractPeriodHours
+        ) *
+        (1 + indexation);
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateChillerUpgradesSaving(site) {
+    const runHours =
+        calculateChpRunHours(site);
+
+    const plannedDowntime =
+        calculatePlannedDowntime(site);
+
+    const supportingData =
+        getSiteConfig(site.name)
+            ?.supportingData;
+
+    const savingConfig =
+        supportingData
+            ?.demandSideSavings
+            ?.deemedSavings
+            ?.chillerUpgrades;
+
+    if (!savingConfig) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const actualAnnualBaseValuePounds =
+        savingConfig
+            ?.actualAnnualBaseValuePounds;
+
+    const forecastAnnualBaseValuePounds =
+        savingConfig
+            ?.forecastAnnualBaseValuePounds;
+
+    const forecastRunHours =
+        runHours.forecast;
+
+    const forecastPlannedDowntimeHours =
+        plannedDowntime.forecast;
+
+    const contractPeriodHours =
+        calculateContractPeriodHours(site);
+
+    const indexation =
+        supportingData
+            ?.indexation;
+
+    const values = [
+        actualAnnualBaseValuePounds,
+        forecastAnnualBaseValuePounds,
+        forecastRunHours,
+        forecastPlannedDowntimeHours,
+        contractPeriodHours,
+        indexation
+    ];
+
+    if (
+        !values.every(Number.isFinite) ||
+        contractPeriodHours <= 0
+    ) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const eligibleHours =
+        forecastRunHours +
+        forecastPlannedDowntimeHours;
+
+    const actual =
+        actualAnnualBaseValuePounds *
+        (
+            eligibleHours /
+            contractPeriodHours
+        ) *
+        (1 + indexation);
+
+    const forecast =
+        forecastAnnualBaseValuePounds *
+        (
+            eligibleHours /
+            contractPeriodHours
+        ) *
+        (1 + indexation);
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateRedundantEnergyCentreFansSaving(site) {
+    const runHours =
+        calculateChpRunHours(site);
+
+    const plannedDowntime =
+        calculatePlannedDowntime(site);
+
+    const supportingData =
+        getSiteConfig(site.name)
+            ?.supportingData;
+
+    const savingConfig =
+        supportingData
+            ?.demandSideSavings
+            ?.deemedSavings
+            ?.redundantEnergyCentreFans;
+
+    if (!savingConfig) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const forecastAnnualBaseValuePounds =
+        savingConfig
+            ?.forecastAnnualBaseValuePounds;
+
+    const forecastRunHours =
+        runHours.forecast;
+
+    const forecastPlannedDowntimeHours =
+        plannedDowntime.forecast;
+
+    const contractPeriodHours =
+        calculateContractPeriodHours(site);
+
+    const indexation =
+        supportingData
+            ?.indexation;
+
+    const values = [
+        forecastAnnualBaseValuePounds,
+        forecastRunHours,
+        forecastPlannedDowntimeHours,
+        contractPeriodHours,
+        indexation
+    ];
+
+    if (
+        !values.every(Number.isFinite) ||
+        contractPeriodHours <= 0
+    ) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const eligibleHours =
+        forecastRunHours +
+        forecastPlannedDowntimeHours;
+
+    const forecast =
+        forecastAnnualBaseValuePounds *
+        (
+            eligibleHours /
+            contractPeriodHours
+        ) *
+        (1 + indexation);
+
+    /*
+     * The actual is not based on a fixed annual value.
+     * It requires the separate monthly redundant-fan
+     * energy calculation from the workbook.
+     */
+    return calculateActualForecastVariance(
+        null,
+        forecast,
+        // Actual requires opening and closing readings from both redundant fan meters
+    );
+}
+
+function calculateInsulationSaving(site) {
+    const runHours =
+        calculateChpRunHours(site);
+
+    const plannedDowntime =
+        calculatePlannedDowntime(site);
+
+    const supportingData =
+        getSiteConfig(site.name)
+            ?.supportingData;
+
+    const savingConfig =
+        supportingData
+            ?.demandSideSavings
+            ?.deemedSavings
+            ?.insulation;
+
+    if (!savingConfig) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const actualAnnualBaseValuePounds =
+        savingConfig
+            ?.actualAnnualBaseValuePounds;
+
+    const forecastAnnualBaseValuePounds =
+        savingConfig
+            ?.forecastAnnualBaseValuePounds;
+
+    const forecastRunHours =
+        runHours.forecast;
+
+    const forecastPlannedDowntimeHours =
+        plannedDowntime.forecast;
+
+    const contractPeriodHours =
+        calculateContractPeriodHours(site);
+
+    const indexation =
+        supportingData
+            ?.indexation;
+
+    const values = [
+        actualAnnualBaseValuePounds,
+        forecastAnnualBaseValuePounds,
+        forecastRunHours,
+        forecastPlannedDowntimeHours,
+        contractPeriodHours,
+        indexation
+    ];
+
+    if (
+        !values.every(Number.isFinite) ||
+        contractPeriodHours <= 0
+    ) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const eligibleHours =
+        forecastRunHours +
+        forecastPlannedDowntimeHours;
+
+    const actual =
+        actualAnnualBaseValuePounds *
+        (
+            eligibleHours /
+            contractPeriodHours
+        ) *
+        (1 + indexation);
+
+    const forecast =
+        forecastAnnualBaseValuePounds *
+        (
+            eligibleHours /
+            contractPeriodHours
+        ) *
+        (1 + indexation);
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateAvoidedSteamLossesSaving(site) {
+    const runHours =
+        calculateChpRunHours(site);
+
+    const plannedDowntime =
+        calculatePlannedDowntime(site);
+
+    const supportingData =
+        getSiteConfig(site.name)
+            ?.supportingData;
+
+    const savingConfig =
+        supportingData
+            ?.demandSideSavings
+            ?.deemedSavings
+            ?.avoidedSteamLosses;
+
+    if (!savingConfig) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const actualAnnualBaseValuePounds =
+        savingConfig
+            ?.actualAnnualBaseValuePounds;
+
+    const forecastAnnualBaseValuePounds =
+        savingConfig
+            ?.forecastAnnualBaseValuePounds;
+
+    const forecastRunHours =
+        runHours.forecast;
+
+    const forecastPlannedDowntimeHours =
+        plannedDowntime.forecast;
+
+    const contractPeriodHours =
+        calculateContractPeriodHours(site);
+
+    const indexation =
+        supportingData
+            ?.indexation;
+
+    const values = [
+        actualAnnualBaseValuePounds,
+        forecastAnnualBaseValuePounds,
+        forecastRunHours,
+        forecastPlannedDowntimeHours,
+        contractPeriodHours,
+        indexation
+    ];
+
+    if (
+        !values.every(Number.isFinite) ||
+        contractPeriodHours <= 0
+    ) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const eligibleHours =
+        forecastRunHours +
+        forecastPlannedDowntimeHours;
+
+    /*
+     * The workbook forces actual avoided steam
+     * losses to zero.
+     *
+     * Keep zero as a genuine calculated value,
+     * not as missing data.
+     */
+    const actual =
+        actualAnnualBaseValuePounds *
+        (
+            eligibleHours /
+            contractPeriodHours
+        ) *
+        (1 + indexation);
+
+    const forecast =
+        forecastAnnualBaseValuePounds *
+        (
+            eligibleHours /
+            contractPeriodHours
+        ) *
+        (1 + indexation);
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateSteamTrapSaving(site) {
+    const runHours =
+        calculateChpRunHours(site);
+
+    const plannedDowntime =
+        calculatePlannedDowntime(site);
+
+    const supportingData =
+        getSiteConfig(site.name)
+            ?.supportingData;
+
+    const savingConfig =
+        supportingData
+            ?.demandSideSavings
+            ?.deemedSavings
+            ?.steamTrapSavings;
+
+    if (!savingConfig) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const actualAnnualBaseValuePounds =
+        savingConfig
+            ?.actualAnnualBaseValuePounds;
+
+    const forecastAnnualBaseValuePounds =
+        savingConfig
+            ?.forecastAnnualBaseValuePounds;
+
+    const forecastRunHours =
+        runHours.forecast;
+
+    const forecastPlannedDowntimeHours =
+        plannedDowntime.forecast;
+
+    const contractPeriodHours =
+        calculateContractPeriodHours(site);
+
+    const indexation =
+        supportingData
+            ?.indexation;
+
+    const values = [
+        actualAnnualBaseValuePounds,
+        forecastAnnualBaseValuePounds,
+        forecastRunHours,
+        forecastPlannedDowntimeHours,
+        contractPeriodHours,
+        indexation
+    ];
+
+    if (
+        !values.every(Number.isFinite) ||
+        contractPeriodHours <= 0
+    ) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const eligibleHours =
+        forecastRunHours +
+        forecastPlannedDowntimeHours;
+
+    const actual =
+        actualAnnualBaseValuePounds *
+        (
+            eligibleHours /
+            contractPeriodHours
+        ) *
+        (1 + indexation);
+
+    const forecast =
+        forecastAnnualBaseValuePounds *
+        (
+            eligibleHours /
+            contractPeriodHours
+        ) *
+        (1 + indexation);
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateOperationalSaving(site) {
+    const runHours =
+        calculateChpRunHours(site);
+
+    const plannedDowntime =
+        calculatePlannedDowntime(site);
+
+    const supportingData =
+        getSiteConfig(site.name)
+            ?.supportingData;
+
+    const savingConfig =
+        supportingData
+            ?.demandSideSavings
+            ?.deemedSavings
+            ?.operationalSavings;
+
+    if (!savingConfig) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const actualAnnualBaseValuePounds =
+        savingConfig
+            ?.actualAnnualBaseValuePounds;
+
+    const forecastAnnualBaseValuePounds =
+        savingConfig
+            ?.forecastAnnualBaseValuePounds;
+
+    const forecastRunHours =
+        runHours.forecast;
+
+    const forecastPlannedDowntimeHours =
+        plannedDowntime.forecast;
+
+    const contractPeriodHours =
+        calculateContractPeriodHours(site);
+
+    const indexation =
+        supportingData
+            ?.indexation;
+
+    const values = [
+        actualAnnualBaseValuePounds,
+        forecastAnnualBaseValuePounds,
+        forecastRunHours,
+        forecastPlannedDowntimeHours,
+        contractPeriodHours,
+        indexation
+    ];
+
+    if (
+        !values.every(Number.isFinite) ||
+        contractPeriodHours <= 0
+    ) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const eligibleHours =
+        forecastRunHours +
+        forecastPlannedDowntimeHours;
+
+    const actual =
+        actualAnnualBaseValuePounds *
+        (
+            eligibleHours /
+            contractPeriodHours
+        ) *
+        (1 + indexation);
+
+    const forecast =
+        forecastAnnualBaseValuePounds *
+        (
+            eligibleHours /
+            contractPeriodHours
+        ) *
+        (1 + indexation);
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateAvoidedCostsSaving(site) {
+    const runHours =
+        calculateChpRunHours(site);
+
+    const plannedDowntime =
+        calculatePlannedDowntime(site);
+
+    const supportingData =
+        getSiteConfig(site.name)
+            ?.supportingData;
+
+    const annualBaseValuePounds =
+        supportingData
+            ?.demandSideSavings
+            ?.avoidedCostsAnnualBaseValuePounds;
+
+    const indexation =
+        supportingData
+            ?.indexation;
+
+    const forecastRunHours =
+        runHours.forecast;
+
+    const forecastPlannedDowntimeHours =
+        plannedDowntime.forecast;
+
+    const contractPeriodHours = calculateContractPeriodHours(site);
+
+    const values = [
+        forecastRunHours,
+        forecastPlannedDowntimeHours,
+        annualBaseValuePounds,
+        indexation,
+        contractPeriodHours
+    ];
+
+    if (
+        !values.every(Number.isFinite) ||
+        contractPeriodHours <= 0
+    ) {
+        return null;
+    }
+
+    const eligibleHours =
+        forecastRunHours +
+        forecastPlannedDowntimeHours;
+
+    return (
+        annualBaseValuePounds *
+        (eligibleHours / contractPeriodHours) *
+        (1 + indexation)
+    );
+}
+
+function calculateTotalDemandSideSavings(site) {
+    const demandSideSavings =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.demandSideSavings;
+
+    if (!demandSideSavings) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const results = [];
+
+    /*
+     * Fixed-base lighting method.
+     */
+    if (
+        Number.isFinite(
+            demandSideSavings
+                .lightingUpgradeActualAnnualBaseValuePounds
+        ) ||
+        Number.isFinite(
+            demandSideSavings
+                .lightingUpgradeForecastAnnualBaseValuePounds
+        )
+    ) {
+        results.push(
+            calculateFixedBaseLightingUpgradeSaving(
+                site
+            )
+        );
+    }
+
+    /*
+     * Percentage-based controls and BMS method.
+     *
+     * The function returns one value because actual
+     * and forecast use the same workbook formula.
+     */
+    if (
+        Number.isFinite(
+            demandSideSavings
+                .controlsAndBMSAnnualBaseValuePounds
+        )
+    ) {
+        const controlsAndBMS =
+            calculatePercentageBasedControlsAndBMSSaving(
+                site
+            );
+
+        results.push(
+            calculateActualForecastVariance(
+                controlsAndBMS,
+                controlsAndBMS
+            )
+        );
+    }
+
+    /*
+     * Avoided costs also use the same value in
+     * actual and forecast.
+     */
+    if (
+        Number.isFinite(
+            demandSideSavings
+                .avoidedCostsAnnualBaseValuePounds
+        )
+    ) {
+        const avoidedCosts =
+            calculateAvoidedCostsSaving(
+                site
+            );
+
+        results.push(
+            calculateActualForecastVariance(
+                avoidedCosts,
+                avoidedCosts
+            )
+        );
+    }
+
+    const deemedSavings =
+        demandSideSavings
+            ?.deemedSavings;
+
+    if (deemedSavings?.heatingDistribution) {
+        results.push(
+            calculateHeatingDistributionSaving(
+                site
+            )
+        );
+    }
+
+    if (deemedSavings?.airHandlingUnitEcFans) {
+        results.push(
+            calculateAirHandlingUnitEcFansSaving(
+                site
+            )
+        );
+    }
+
+    if (deemedSavings?.chillerUpgrades) {
+        results.push(
+            calculateChillerUpgradesSaving(
+                site
+            )
+        );
+    }
+
+    if (deemedSavings?.redundantEnergyCentreFans) {
+        results.push(
+            calculateRedundantEnergyCentreFansSaving(
+                site
+            )
+        );
+    }
+
+    if (deemedSavings?.lightingUpgrades) {
+        results.push(
+            calculateEnergyBasedLightingUpgradeSaving(
+                site
+            )
+        );
+    }
+
+    if (
+        deemedSavings
+            ?.bmsSystemEfficiencyImprovements
+    ) {
+        results.push(
+            calculateFixedBaseBmsSystemEfficiencySaving(
+                site
+            )
+        );
+    }
+
+    if (deemedSavings?.insulation) {
+        results.push(
+            calculateInsulationSaving(
+                site
+            )
+        );
+    }
+
+    if (deemedSavings?.avoidedSteamLosses) {
+        results.push(
+            calculateAvoidedSteamLossesSaving(
+                site
+            )
+        );
+    }
+
+    if (deemedSavings?.steamTrapSavings) {
+        results.push(
+            calculateSteamTrapSaving(
+                site
+            )
+        );
+    }
+
+    if (deemedSavings?.operationalSavings) {
+        results.push(
+            calculateOperationalSaving(
+                site
+            )
+        );
+    }
+
+    if (results.length === 0) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const actualValues =
+        results.map(
+            result => result?.actual
+        );
+
+    const forecastValues =
+        results.map(
+            result => result?.forecast
+        );
+
+    /*
+     * Do not silently omit a configured saving whose
+     * value is unavailable.
+     *
+     * For example, the redundant-fan actual remains
+     * unavailable until its meter readings are loaded.
+     */
+    const actual =
+        actualValues.every(Number.isFinite)
+            ? actualValues.reduce(
+                (total, value) =>
+                    total + value,
+                0
+            )
+            : null;
+
+    const forecast =
+        forecastValues.every(Number.isFinite)
+            ? forecastValues.reduce(
+                (total, value) =>
+                    total + value,
+                0
+            )
+            : null;
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+
+// SECTION - ACTUAL TARIFF CALCULATIONS
+// Section Table 1: CHP data
+// most of the actual data (before calculating the financials
+// with the actual tariffs) are the same as contractual values
+// so won't calculate them again unless the kwh/volumes are different
+function calculateActualExportElectricityDayKWh(
+    site
+) {
+    const rows =
+        getFilteredRows(
+            site.hourly || []
+        );
+
+    let exportElectricityDayKWh = 0;
+    let hasData = false;
+
+    for (const row of rows) {
+        const value =
+            row
+                ?.operationalMetrics
+                ?.exportElectricityDayKWh;
+
+        if (!Number.isFinite(value)) {
+            continue;
+        }
+
+        exportElectricityDayKWh += value;
+        hasData = true;
+    }
+
+    return hasData
+        ? exportElectricityDayKWh
+        : null;
+}
+
+function calculateActualExportElectricityNightKWh(
+    site
+) {
+    const rows =
+        getFilteredRows(
+            site.hourly || []
+        );
+
+    let exportElectricityNightKWh = 0;
+    let hasData = false;
+
+    for (const row of rows) {
+        const value =
+            row
+                ?.operationalMetrics
+                ?.exportElectricityNightKWh;
+
+        if (!Number.isFinite(value)) {
+            continue;
+        }
+
+        exportElectricityNightKWh += value;
+        hasData = true;
+    }
+
+    return hasData
+        ? exportElectricityNightKWh
+        : null;
+}
+
+// Section Table 2: Actual Tariff Money Values
+function calculateActualDisplacedElectricityDaySaving(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const actualTariffs =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.actualTariffs;
+
+    const dayTariffPencePerKWh =
+        actualTariffs
+            ?.importElectricityDayPencePerKWh;
+
+    const electricityCclPencePerKWh =
+        actualTariffs
+            ?.electricityCclPencePerKWh;
+
+    const calculateSaving = (
+        generationDayKWh,
+        parasiticDayKWh,
+        exportDayKWh
+    ) => {
+        const values = [
+            generationDayKWh,
+            parasiticDayKWh,
+            exportDayKWh,
+            dayTariffPencePerKWh,
+            electricityCclPencePerKWh
+        ];
+
+        if (!values.every(Number.isFinite)) {
+            return null;
+        }
+
+        const displacedElectricityDayKWh =
+            generationDayKWh -
+            parasiticDayKWh -
+            exportDayKWh;
+
+        const actualRatePencePerKWh =
+            dayTariffPencePerKWh +
+            electricityCclPencePerKWh;
+
+        return (
+            displacedElectricityDayKWh *
+            actualRatePencePerKWh /
+            100
+        );
+    };
+
+    const actual = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'chpGenerationDayKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'chpParasiticDayKWh'
+        ),
+        calculateActualExportElectricityDayKWh(
+            site
+        )
+    );
+
+    const forecast = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'forecastChpGenerationDayKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'forecastChpParasiticDayKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'forecastExportElectricityDayKWh'
+        )
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateActualDisplacedElectricityNightSaving(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const actualTariffs =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.actualTariffs;
+
+    const nightTariffPencePerKWh =
+        actualTariffs
+            ?.importElectricityNightPencePerKWh;
+
+    const electricityCclPencePerKWh =
+        actualTariffs
+            ?.electricityCclPencePerKWh;
+
+    const calculateSaving = (
+        generationNightKWh,
+        parasiticNightKWh,
+        exportNightKWh
+    ) => {
+        const values = [
+            generationNightKWh,
+            parasiticNightKWh,
+            exportNightKWh,
+            nightTariffPencePerKWh,
+            electricityCclPencePerKWh
+        ];
+
+        if (!values.every(Number.isFinite)) {
+            return null;
+        }
+
+        const displacedElectricityNightKWh =
+            generationNightKWh -
+            parasiticNightKWh -
+            exportNightKWh;
+
+        const actualRatePencePerKWh =
+            nightTariffPencePerKWh +
+            electricityCclPencePerKWh;
+
+        return (
+            displacedElectricityNightKWh *
+            actualRatePencePerKWh /
+            100
+        );
+    };
+
+    const actual = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'chpGenerationNightKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'chpParasiticNightKWh'
+        ),
+        calculateActualExportElectricityNightKWh(
+            site
+        )
+    );
+
+    const forecast = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'forecastChpGenerationNightKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'forecastChpParasiticNightKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'forecastExportElectricityNightKWh'
+        )
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateActualChpSteamSaving(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const siteConfig =
+        getSiteConfig(site.name);
+
+    const actualTariffs =
+        siteConfig
+            ?.supportingData
+            ?.actualTariffs;
+
+    const gasPencePerKWh =
+        actualTariffs
+            ?.gasPencePerKWh;
+
+    const gasCclPencePerKWh =
+        actualTariffs
+            ?.gasCclPencePerKWh;
+
+    const referenceBoilerEfficiency =
+        siteConfig
+            ?.calculationFactors
+            ?.referenceBoilerEfficiency;
+
+    const calculateSaving = (
+        steamKWh
+    ) => {
+        const values = [
+            steamKWh,
+            gasPencePerKWh,
+            gasCclPencePerKWh,
+            referenceBoilerEfficiency
+        ];
+
+        if (
+            !values.every(Number.isFinite) ||
+            referenceBoilerEfficiency <= 0
+        ) {
+            return null;
+        }
+
+        return (
+            steamKWh /
+            referenceBoilerEfficiency *
+            (
+                gasPencePerKWh +
+                gasCclPencePerKWh
+            ) /
+            100
+        );
+    };
+
+    const actual = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'chpSteamKWh'
+        )
+    );
+
+    const forecast = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'forecastChpSteamKWh'
+        )
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateActualChpLthwSaving(site) {
+    const siteConfig =
+        getSiteConfig(site.name);
+
+    const actualTariffs =
+        siteConfig
+            ?.supportingData
+            ?.actualTariffs;
+
+    const gasPencePerKWh =
+        actualTariffs
+            ?.gasPencePerKWh;
+
+    const gasCclPencePerKWh =
+        actualTariffs
+            ?.gasCclPencePerKWh;
+
+    const referenceBoilerEfficiency =
+        siteConfig
+            ?.calculationFactors
+            ?.referenceBoilerEfficiency;
+
+    const chpLthw =
+        calculateChpLthwUtilised(site);
+
+    const calculateSaving = (
+        chpLthwKWh
+    ) => {
+        const values = [
+            chpLthwKWh,
+            gasPencePerKWh,
+            gasCclPencePerKWh,
+            referenceBoilerEfficiency
+        ];
+
+        if (
+            !values.every(Number.isFinite) ||
+            referenceBoilerEfficiency <= 0
+        ) {
+            return null;
+        }
+
+        return (
+            chpLthwKWh /
+            referenceBoilerEfficiency *
+            (
+                gasPencePerKWh +
+                gasCclPencePerKWh
+            ) /
+            100
+        );
+    };
+
+    const actual =
+        calculateSaving(
+            chpLthw.actual
+        );
+
+    const forecast =
+        calculateSaving(
+            chpLthw.forecast
+        );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateActualChpGasInputSaving(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const actualTariffs =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.actualTariffs;
+
+    const gasPencePerKWh =
+        actualTariffs
+            ?.gasPencePerKWh;
+
+    const calculateSaving = (
+        gasInputKWh
+    ) => {
+        if (
+            !Number.isFinite(gasInputKWh) ||
+            !Number.isFinite(gasPencePerKWh)
+        ) {
+            return null;
+        }
+
+        return -(
+            gasInputKWh *
+            gasPencePerKWh /
+            100
+        );
+    };
+
+    const actual = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'chpGasEnergyKWh'
+        )
+    );
+
+    const forecast = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'forecastChpGasEnergyKWh'
+        )
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateActualCclSaving(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const actualTariffs =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.actualTariffs;
+
+    const gasCclPencePerKWh =
+        actualTariffs
+            ?.gasCclPencePerKWh;
+
+    const calculateSaving = (
+        boilerGasKWh
+    ) => {
+        if (
+            !Number.isFinite(boilerGasKWh) ||
+            !Number.isFinite(gasCclPencePerKWh)
+        ) {
+            return null;
+        }
+
+        return (
+            boilerGasKWh *
+            gasCclPencePerKWh /
+            100
+        );
+    };
+
+    const actual = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'boilerGasEnergyKWh'
+        )
+    );
+
+    const forecast = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'forecastBoilerGasEnergyKWh'
+        )
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateActualBoilerEfficiencySaving(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const siteConfig =
+        getSiteConfig(site.name);
+
+    const actualTariffs =
+        siteConfig
+            ?.supportingData
+            ?.actualTariffs;
+
+    const gasPencePerKWh =
+        actualTariffs
+            ?.gasPencePerKWh;
+
+    const gasCclPencePerKWh =
+        actualTariffs
+            ?.gasCclPencePerKWh;
+
+    const boilerEfficiencyOverride =
+        actualTariffs
+            ?.actualTariffBoilerEfficiency;
+
+    const referenceBoilerEfficiency =
+        siteConfig
+            ?.calculationFactors
+            ?.referenceBoilerEfficiency;
+
+    const calculateSaving = (
+        boilerHeatKWh,
+        boilerGasKWh
+    ) => {
+        const boilerEfficiency =
+            Number.isFinite(
+                boilerEfficiencyOverride
+            )
+                ? boilerEfficiencyOverride
+                : (
+                    Number.isFinite(boilerHeatKWh) &&
+                    Number.isFinite(boilerGasKWh) &&
+                    boilerGasKWh > 0
+                        ? boilerHeatKWh /
+                            boilerGasKWh
+                        : null
+                );
+
+        const values = [
+            boilerHeatKWh,
+            boilerEfficiency,
+            referenceBoilerEfficiency,
+            gasPencePerKWh,
+            gasCclPencePerKWh
+        ];
+
+        if (
+            !values.every(Number.isFinite) ||
+            boilerEfficiency <= 0 ||
+            referenceBoilerEfficiency <= 0
+        ) {
+            return null;
+        }
+
+        const gasSavingKWh =
+            boilerHeatKWh *
+            (
+                1 /
+                    referenceBoilerEfficiency -
+                1 /
+                    boilerEfficiency
+            );
+
+        const actualGasRatePencePerKWh =
+            gasPencePerKWh +
+            gasCclPencePerKWh;
+
+        return (
+            gasSavingKWh *
+            actualGasRatePencePerKWh /
+            100
+        );
+    };
+
+    const actual = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'boilerSteamKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'boilerGasEnergyKWh'
+        )
+    );
+
+    const forecast = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'forecastBoilerSteamKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'forecastBoilerGasEnergyKWh'
+        )
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateActualChpDuosSaving(site) {
+    const redDuos =
+        calculateDuosKWh(
+            site,
+            'red'
+        );
+
+    const amberDuos =
+        calculateDuosKWh(
+            site,
+            'amber'
+        );
+
+    const greenDuos =
+        calculateDuosKWh(
+            site,
+            'green'
+        );
+
+    const actualTariffs =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.actualTariffs;
+
+    const redRate =
+        actualTariffs
+            ?.duosRedPencePerKWh;
+
+    const amberRate =
+        actualTariffs
+            ?.duosAmberPencePerKWh;
+
+    const greenRate =
+        actualTariffs
+            ?.duosGreenPencePerKWh;
+
+    const calculateSaving = (
+        redKWh,
+        amberKWh,
+        greenKWh
+    ) => {
+        const values = [
+            redKWh,
+            amberKWh,
+            greenKWh,
+            redRate,
+            amberRate,
+            greenRate
+        ];
+
+        if (!values.every(Number.isFinite)) {
+            return null;
+        }
+
+        return (
+            redKWh * redRate +
+            amberKWh * amberRate +
+            greenKWh * greenRate
+        ) / 100;
+    };
+
+    const actual = calculateSaving(
+        redDuos.actual,
+        amberDuos.actual,
+        greenDuos.actual
+    );
+
+    const forecast = calculateSaving(
+        redDuos.forecast,
+        amberDuos.forecast,
+        greenDuos.forecast
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateActualSolarPvSaving(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const actualTariffs =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.actualTariffs;
+
+    const dayTariffPencePerKWh =
+        actualTariffs
+            ?.importElectricityDayPencePerKWh;
+
+    const nightTariffPencePerKWh =
+        actualTariffs
+            ?.importElectricityNightPencePerKWh;
+
+    if (
+        !Number.isFinite(dayTariffPencePerKWh) ||
+        !Number.isFinite(nightTariffPencePerKWh)
+    ) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const calculateRowSaving = (
+        row,
+        solarDayField,
+        solarNightField
+    ) => {
+        const solarDayKWh =
+            row.operationalMetrics?.[solarDayField];
+
+        const solarNightKWh =
+            row.operationalMetrics?.[solarNightField];
+
+        if (
+            !Number.isFinite(solarDayKWh) &&
+            !Number.isFinite(solarNightKWh)
+        ) {
+            return null;
+        }
+
+        const totalSolarKWh =
+            (solarDayKWh ?? 0) +
+            (solarNightKWh ?? 0);
+
+        const [hour, minute] =
+            row.time
+                .split(':')
+                .map(Number);
+
+        const settlementPeriod =
+            hour * 2 +
+            (minute >= 30 ? 1 : 0) +
+            1;
+
+        const tariff =
+            settlementPeriod < 15
+                ? nightTariffPencePerKWh
+                : dayTariffPencePerKWh;
+
+        return (
+            totalSolarKWh *
+            tariff /
+            100
+        );
+    };
+
+    const actualValues =
+        rows.map(row =>
+            calculateRowSaving(
+                row,
+                'solarGenerationDayKWh',
+                'solarGenerationNightKWh'
+            )
+        );
+
+    const forecastValues =
+        rows.map(row =>
+            calculateRowSaving(
+                row,
+                'forecastSolarGenerationDayKWh',
+                'forecastSolarGenerationNightKWh'
+            )
+        );
+
+    const sumValues = values => {
+        const validValues =
+            values.filter(Number.isFinite);
+
+        return validValues.length > 0
+            ? validValues.reduce(
+                (total, value) =>
+                    total + value,
+                0
+            )
+            : null;
+    };
+
+    return calculateActualForecastVariance(
+        sumValues(actualValues),
+        sumValues(forecastValues)
+    );
+}
+
+function calculateActualHeatPumpSaving(site) {
+    const generatedHeat =
+        calculateHeatPumpGeneratedHeat(site);
+
+    const electricityDay =
+        calculateHeatPumpElectricityDay(site);
+
+    const electricityNight =
+        calculateHeatPumpElectricityNight(site);
+
+    const siteConfig =
+        getSiteConfig(site.name);
+
+    const referenceBoilerEfficiency =
+        siteConfig
+            ?.calculationFactors
+            ?.referenceBoilerEfficiency;
+
+    const actualTariffs =
+        siteConfig
+            ?.supportingData
+            ?.actualTariffs;
+
+    const gasTariffPencePerKWh =
+        actualTariffs
+            ?.gasPencePerKWh;
+
+    const gasCclPencePerKWh =
+        actualTariffs
+            ?.gasCclPencePerKWh;
+
+    const dayTariffPencePerKWh =
+        actualTariffs
+            ?.importElectricityDayPencePerKWh;
+
+    const nightTariffPencePerKWh =
+        actualTariffs
+            ?.importElectricityNightPencePerKWh;
+
+    const electricityCclPencePerKWh =
+        actualTariffs
+            ?.electricityCclPencePerKWh;
+
+    const psdsHeatKWh =
+        generatedHeat.forecast;
+
+    const actualHeatKWh =
+        generatedHeat.actual;
+
+    const psdsElectricityDayKWh =
+        electricityDay.forecast;
+
+    const actualElectricityDayKWh =
+        electricityDay.actual;
+
+    const psdsElectricityNightKWh =
+        electricityNight.forecast;
+
+    const actualElectricityNightKWh =
+        electricityNight.actual;
+
+    const values = [
+        psdsHeatKWh,
+        actualHeatKWh,
+        psdsElectricityDayKWh,
+        actualElectricityDayKWh,
+        psdsElectricityNightKWh,
+        actualElectricityNightKWh,
+        referenceBoilerEfficiency,
+        gasTariffPencePerKWh,
+        gasCclPencePerKWh,
+        dayTariffPencePerKWh,
+        nightTariffPencePerKWh,
+        electricityCclPencePerKWh
+    ];
+
+    if (
+        !values.every(Number.isFinite) ||
+        psdsHeatKWh <= 0 ||
+        referenceBoilerEfficiency <= 0
+    ) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    // Heat Pump Maths E6
+    const rebaselinedHeatKWh =
+        Math.min(
+            actualHeatKWh,
+            psdsHeatKWh
+        );
+
+    // Heat Pump Maths F6
+    const heatVarianceKWh =
+        Math.max(
+            actualHeatKWh -
+                psdsHeatKWh,
+            0
+        );
+
+    // Heat Pump Maths E7
+    const rebaselinedElectricityDayKWh =
+        rebaselinedHeatKWh *
+        (
+            psdsElectricityDayKWh /
+            psdsHeatKWh
+        );
+
+    // Heat Pump Maths E8
+    const rebaselinedElectricityNightKWh =
+        rebaselinedHeatKWh *
+        (
+            psdsElectricityNightKWh /
+            psdsHeatKWh
+        );
+
+    // Heat Pump Maths F7
+    const electricityDayVarianceKWh =
+        rebaselinedElectricityDayKWh -
+        actualElectricityDayKWh;
+
+    // Heat Pump Maths F8
+    const electricityNightVarianceKWh =
+        rebaselinedElectricityNightKWh -
+        actualElectricityNightKWh;
+
+    const heatFinancialImpact =
+        (
+            heatVarianceKWh /
+            referenceBoilerEfficiency
+        ) *
+        (
+            gasTariffPencePerKWh +
+            gasCclPencePerKWh
+        ) /
+        100;
+
+    const dayElectricityFinancialImpact =
+        electricityDayVarianceKWh *
+        (
+            dayTariffPencePerKWh +
+            electricityCclPencePerKWh
+        ) /
+        100;
+
+    const nightElectricityFinancialImpact =
+        electricityNightVarianceKWh *
+        (
+            nightTariffPencePerKWh +
+            electricityCclPencePerKWh
+        ) /
+        100;
+
+    const financialImpact =
+        heatFinancialImpact +
+        dayElectricityFinancialImpact +
+        nightElectricityFinancialImpact;
+
+    return calculateActualForecastVariance(
+        financialImpact,
+        0
+    );
+}
+
+function calculateActualHeatPumpCarbonSaving(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const siteConfig =
+        getSiteConfig(site.name);
+
+    const referenceBoilerEfficiency =
+        siteConfig
+            ?.calculationFactors
+            ?.referenceBoilerEfficiency;
+
+    const gasCarbonFactor =
+        site.metrics?.carbonFactorGas ?? null;
+
+    const electricityCarbonFactor =
+        site.metrics?.carbonFactorElec ?? null;
+
+    const actualTariffs =
+        siteConfig
+            ?.supportingData
+            ?.actualTariffs;
+
+    const carbonValuePoundsPerTonne =
+        actualTariffs
+            ?.carbonValuePoundsPerTonne;
+
+    const indexation =
+        siteConfig
+            ?.supportingData
+            ?.indexation;
+
+    /*
+     * Christie Actual Performance Report:
+     *
+     * EF = Heat from Heat Pump from Data from Model
+     * EG = Model heat-pump electricity assigned to day
+     * EH = Model heat-pump electricity assigned to night
+     *
+     * Data from Model is not yet loaded into the app.
+     */
+    const modelHeatKWh = null;
+    const modelElectricityDayKWh = null;
+    const modelElectricityNightKWh = null;
+
+    const values = [
+        referenceBoilerEfficiency,
+        gasCarbonFactor,
+        electricityCarbonFactor,
+        carbonValuePoundsPerTonne,
+        indexation,
+        modelHeatKWh,
+        modelElectricityDayKWh,
+        modelElectricityNightKWh
+    ];
+
+    if (
+        !values.every(Number.isFinite) ||
+        referenceBoilerEfficiency <= 0
+    ) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    // Remaining GA calculation goes here once
+    // Data from Model is available.
+}
+
+
+
 function updateDashboard() {
     document
         .querySelectorAll('.time-range-btn')
@@ -3559,9 +11784,6 @@ function updateDashboard() {
     
     renderRawDataTable();
 
-    // single site dynamic explorer charts
-    document.getElementById('explorerSection').style.display = isAll ? 'none' : 'block';
-
     if (window.lucide) lucide.createIcons();
     
     // Render CEF Contract Guarantee & Savings Tracker
@@ -3576,9 +11798,9 @@ function renderCefTracker() {
     if (!container) return;
 
     if (!state.cefData) {
-        const template = document.getElementById('cefLoadingStateTemplate');
+        const template = document.getElementById('cefUnavailableStateTemplate');
         if (!template) {
-            console.error('Missing cefLoadingStateTemplate');
+            console.error('Missing cefUnavailableStateTemplate');
             return;
         }
         container.replaceChildren(template.content.cloneNode(true));
@@ -5367,8 +13589,7 @@ function renderDashboardCharts(db, site) {
                 }
 
                 // sum daily for longer time ranges
-                const HOURS_PER_PERIOD =
-                    24 / CONSTANTS.PERIODS_PER_DAY;
+                const HOURS_PER_PERIOD = CONSTANTS.HOURS_PER_PERIOD;
 
                 if (state.profileAggregation === 'total') {
                     return totalKW * HOURS_PER_PERIOD;
@@ -5480,7 +13701,10 @@ function renderDashboardCharts(db, site) {
             );
 
             const combiSteamArrayKW = labels.map(key =>
-                profileValue(key, 'combiSteamKW')
+                profileValue(
+                    key,
+                    'fsCombiSteamKW'
+                )
             );
 
             const boiler1SteamArrayKW = labels.map(key =>
@@ -6124,7 +14348,7 @@ function renderDashboardCharts(db, site) {
 
             const coveredHours =
                 state.timeRange === '24h'
-                    ? validRows.length / 2
+                    ? validRows.length * CONSTANTS.HOURS_PER_PERIOD
                     : validDates.length * 24;
 
             const notRunningHours =
@@ -7593,7 +15817,7 @@ function renderMetrics(filteredData) {
         aggExpectedElec += stats.expElec;
     });
 
-    document.getElementById('totalEnergyValue').textContent = `${(aggEnergy).toFixed(1)} MWh`;
+    //  document.getElementById('totalEnergyValue').textContent = `${(aggEnergy).toFixed(1)} MWh`;
     document.getElementById('totalCarbonValue').textContent = `${(aggCarbon).toFixed(1)} tCO2e`;
     document.getElementById('totalCostValue').textContent = `£${(aggCost / 1000).toFixed(1)}k`;
     document.getElementById('savingsValue').textContent = `£${(aggPotential / 1000).toFixed(1)}k`;
@@ -7602,12 +15826,12 @@ function renderMetrics(filteredData) {
     document.getElementById('avoidedCostsValue').textContent = `£${(aggSavings / 1000).toFixed(1)}k`;
 
     // Difference calculations (compared to expected/budget)
-    const energyDiffEl = document.getElementById('energyDiff');
-    const expectedEnergy = aggExpectedGas + aggExpectedElec;
-    const energyVar = (
-        (aggEnergy / (expectedEnergy || 1)) - 1
-    ) * 100;
-    energyDiffEl.innerHTML = `<span class="${energyVar > 0 ? 'diff-up' : 'diff-down'}">${energyVar > 0 ? '+' : ''}${energyVar.toFixed(1)}%</span> vs Expected`;
+    //const energyDiffEl = document.getElementById('energyDiff');
+    //const expectedEnergy = aggExpectedGas + aggExpectedElec;
+    //const energyVar = (
+        //(aggEnergy / (expectedEnergy || 1)) - 1
+    //) * 100;
+    //energyDiffEl.innerHTML = `<span class="${energyVar > 0 ? 'diff-up' : 'diff-down'}">${energyVar > 0 ? '+' : ''}${energyVar.toFixed(1)}%</span> vs Expected`;
 }
 
 // Builds the 48 expected half-hour positions for the rolling
@@ -12358,7 +20582,7 @@ function extractData() {
         },
         {
             header:
-                'Combi Steam Output (kW)',
+                'Combi Fired-Side Steam Output (kW)',
             supported:
                 siteSupportsProfileSeries(
                     'steamProfile',
@@ -12648,24 +20872,70 @@ async function loadSiteCSV(siteName = state.selectedSite, options = {}) {
                 jsonUrl = `${window.location.origin}/christie_dashboard_data.json`;
             }
             const res = await fetch(jsonUrl, { signal });
+            const christieSite =
+                state.data.find(
+                    site =>
+                        site.name ===
+                        'The Christie'
+                );
+
             if (res.ok) {
-                const christieJson = await res.json();
-                const christieSite = state.data.find(s => s.name === "The Christie");
+                const christieJson =
+                    await res.json();
+
                 if (christieSite) {
-                    christieSite.dashboardData = christieJson.dashboardData;
-                    christieSite.calorificValues = christieJson.calorificValues;
-                    christieSite.indexationValues = christieJson.indexationValues;
+                    christieSite.dashboardData =
+                        christieJson.dashboardData;
+
+                    christieSite.calorificValues =
+                        christieJson.calorificValues;
+
+                    christieSite.indexationValues =
+                        christieJson.indexationValues;
+                }
+            } else {
+                console.error(
+                    'Christie dashboard data could not be loaded:',
+                    res.status,
+                    res.statusText
+                );
+
+                if (christieSite) {
+                    christieSite.dashboardData = null;
+                    christieSite.financialMetrics = null;
+                    christieSite.calorificValues = null;
+                    christieSite.indexationValues = null;
                 }
             }
-        } catch (e) {
-            if (e.name !== 'AbortError') {
-                console.error("Fetch failed, loading from embedded fallback:", e);
-                const christieSite = state.data.find(s => s.name === "The Christie");
-                if (christieSite && !christieSite.dashboardData) {
-                    const dataObj = JSON.parse(christieFallbackData);
-                    christieSite.dashboardData = dataObj.dashboardData;
-                    christieSite.calorificValues = dataObj.calorificValues;
-                    christieSite.indexationValues = dataObj.indexationValues;
+        } catch (error) {
+            if (
+                error.name !==
+                'AbortError'
+            ) {
+                console.error(
+                    'Christie dashboard data could not be loaded:',
+                    error
+                );
+
+                const christieSite =
+                    state.data.find(
+                        site =>
+                            site.name ===
+                            'The Christie'
+                    );
+
+                if (christieSite) {
+                    christieSite.dashboardData =
+                        null;
+
+                    christieSite.financialMetrics =
+                        null;
+
+                    christieSite.calorificValues =
+                        null;
+
+                    christieSite.indexationValues =
+                        null;
                 }
             }
         }
@@ -13968,8 +22238,10 @@ function saveState() {
             sites: sites,
             data: dataToSave,
             selectedSite: state.selectedSite,
+            viewMode: state.viewMode,
             explorerConfigs: state.explorerConfigs,
             profileAggregation: state.profileAggregation,
+            timeRange: state.timeRange,
             liveModel: state.liveModel,
             actualTariffs: state.actualTariffs
         }));
@@ -13982,6 +22254,7 @@ function saveState() {
                 sites: sites,
                 data: minimalData,
                 selectedSite: state.selectedSite,
+                viewMode: state.viewMode,
                 explorerConfigs: state.explorerConfigs,
                 timeRange: state.timeRange,
                 profileAggregation: state.profileAggregation,
@@ -14038,6 +22311,7 @@ function loadState() {
         }
         
         state.selectedSite = canonicalSiteName(parsed.selectedSite || DEFAULT_SITE);
+        state.viewMode = parsed.viewMode || 'home';
         state.explorerConfigs = parsed.explorerConfigs || [];
         state.timeRange = parsed.timeRange || 'year';
         state.profileAggregation =
@@ -14216,35 +22490,6 @@ function loadState() {
                     }, 500);
                 }
             }
-
-            if (site.name === "The Christie") {
-                if (!site.dashboardData || !site.dashboardData.chartData || !site.dashboardData.hhProfiles) {
-                    try {
-                        const dataObj = JSON.parse(christieFallbackData);
-                        site.dashboardData = dataObj.dashboardData;
-                        site.calorificValues = dataObj.calorificValues;
-                        site.indexationValues = dataObj.indexationValues;
-                        console.log("Migration: Healed Christie dashboardData from christieFallbackData");
-                    } catch (e) {
-                        console.error("Migration: Error healing Christie dashboardData", e);
-                    }
-                }
-                
-                // Force a one-time save if we just migrated
-                if (!site.financialMetrics || !site.dashboardData || !site.dashboardData.chartData) {
-                    site.financialMetrics = site.financialMetrics || {
-                        reportDate: "2026-04-30",
-                        monthlySavingsVariance: site.dashboardData ? site.dashboardData.monthlySavingsVariance : 0,
-                        ytdSavingsVariance: site.dashboardData ? site.dashboardData.ytdSavingsVariance : 0,
-                        chpRunHrsPlan: 720, chpRunHrsActual: 680, chpElecEff: 0.36, chpThermalEff: 0.38, boilerEff: 0.78, chpElecGen: 300000, chpLthwGen: 150000, chpAvailabilityPlan: 0.90, chpAvailabilityActual: 0.88
-                    };
-                    console.log("Migration: Triggering state save for Christie data");
-                    setTimeout(() => {
-                        saveState();
-                        updateDashboard();
-                    }, 500);
-                }
-            }
             // Resilient check: If it is a mock site and does not have dashboardData, sync its default values
             if (site.isMock && defaultSiteData[site.name] && (!site.dashboardData || !site.dashboardData.monthlySavingsVariance)) {
                 const defaults = defaultSiteData[site.name];
@@ -14391,10 +22636,49 @@ function updateExplorerConfig(id, key, value) {
 function populateDataExplorer() {
     const container = document.getElementById('explorerChartsContainer');
     const emptyState = document.getElementById('explorerEmptyState');
+    const explorerSection =
+        document.getElementById(
+            'explorerSection'
+        );
     if (!container) return;
     
     // Resolve active explorer site & update dynamic badges
     const activeSite = state.data.find(s => s.name === state.selectedSite) || state.data.find(s => s.name === DEFAULT_SITE) || state.data[0];
+
+    const hasRawCsvHeaders =
+        Array.isArray(
+            activeSite?.rawHeaders
+        ) &&
+        activeSite.rawHeaders.length > 0;
+
+    if (
+        !activeSite ||
+        isSyntheticSite(activeSite.name) ||
+        !hasRawCsvHeaders
+    ) {
+        Object.values(
+            chartInstances
+        ).forEach(chart => {
+            chart?.destroy();
+        });
+
+        chartInstances = {};
+
+        container.replaceChildren();
+
+        if (emptyState) {
+            emptyState.style.display =
+                'none';
+        }
+
+        if (explorerSection) {
+            explorerSection.style.display =
+                'none';
+        }
+
+        return;
+    }
+
     const activeSiteName = activeSite ? activeSite.name : 'Unknown Site';
     
     const siteNameEl = document.getElementById('explorerSiteName');
@@ -14412,12 +22696,6 @@ function populateDataExplorer() {
         return;
     }
     if (emptyState) emptyState.style.display = 'none';
-
-    // The single-site Dynamic Data Explorer section.
-    const explorerSection =
-        document.getElementById(
-            'explorerSection'
-        );
 
     // Headers for dropdown
     let headers = [];
@@ -14604,15 +22882,12 @@ function renderChartInstance(id) {
         return;
     }
 
-    const colName = config.colName || 'Actual Gas';
+    const colName =
+        config.colName;
 
-    const standardMap = {
-        'Actual Gas': 'actualGas',
-        'Actual Electricity': 'actualElec',
-        'Forecast Gas': 'forecastGas',
-        'Forecast Electricity': 'forecastElec',
-        'Heat Demand': 'heatDemand'
-    };
+    if (!colName) {
+        return;
+    }
 
     const is24h = state.timeRange === '24h';
 
@@ -14667,15 +22942,13 @@ function renderChartInstance(id) {
                     return null;
                 }
 
-                if (h.rawData && h.rawData[colName] !== undefined) {
-                    return h.rawData[colName];
-                }
-
-                const standardField = standardMap[colName];
-
-                return standardField && h[standardField] !== undefined
-                    ? h[standardField]
+                return (
+                    h.rawData &&
+                    h.rawData[colName] !== undefined
+                )
+                    ? h.rawData[colName]
                     : null;
+
             });
 
         } else {
@@ -14703,18 +22976,15 @@ function renderChartInstance(id) {
                 dayRows.forEach(h => {
                     let value = null;
 
-                    if (h.rawData && h.rawData[colName] !== undefined) {
-                        value = Number(h.rawData[colName]);
-                    } else {
-                        const standardField = standardMap[colName];
-
-                        if (
-                            standardField &&
-                            h[standardField] !== undefined &&
-                            h[standardField] !== null
-                        ) {
-                            value = Number(h[standardField]);
-                        }
+                    if (
+                        h.rawData &&
+                        h.rawData[colName] !== undefined &&
+                        h.rawData[colName] !== null
+                    ) {
+                        value =
+                            Number(
+                                h.rawData[colName]
+                            );
                     }
 
                     if (Number.isFinite(value)) {
