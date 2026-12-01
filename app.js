@@ -52,12 +52,12 @@ const CONSTANTS = {
     */
 
     MOCK_DAYS: 120,                 // Days of synthetic telemetry to generate - remove later temporary
-    MOCK_CARBON_GAS: 0.18,        
-    MOCK_CARBON_ELEC: 0.21,             
-    MOCK_PRICE_GAS: 0.04,        
-    MOCK_PRICE_ELEC: 0.18,
+    MOCK_CARBON_GAS: 0.18362,       // 0.18362 christie, 0.18404 cheltenham
+    MOCK_CARBON_ELEC: 0.30482,      // 0.30482 christie, 0.48357 cheltenham  
+    MOCK_PRICE_GAS: 0.3,            
+    MOCK_PRICE_ELEC: 10,
 
-    DEFAULT_GAS_CV: 39.5,           // DEFAULT calorific value
+    DEFAULT_GAS_CV: 40,           // DEFAULT calorific value - Christie currently 40, cheltenham 38.91
     FY_START_MONTH: 7,              // July, Vital Energi's financial year start
     MJ_PER_KWH: 3.6,                // exact conversion
     KJ_PER_KWH: 3600,
@@ -92,7 +92,7 @@ const SITES = {
         supportingData: {
             dataFromModelFile: null,
             forecastTariffFile: null,
-            indexation: null,
+            indexation: 0,
             excusingCauseModel: {
                 dayValuePoundsPerHour: null,
                 nightValuePoundsPerHour: null
@@ -102,38 +102,57 @@ const SITES = {
                 solar: false,
             },
             contractualTariffs: {
-                importElectricityDayPencePerKWh: null,
-                importElectricityNightPencePerKWh: null,
-                electricityCclPencePerKWh: null,
-                gasPencePerKWh: null,
-                gasCclPencePerKWh: null,
+                importElectricityDayPencePerKWh: 10.26,
+                importElectricityNightPencePerKWh: 7.86,
+                electricityCclPencePerKWh: 0.860,
+                gasPencePerKWh: 4.17,
+                gasCclPencePerKWh: 0.299,
                 carbonSavingsBaseValuePerTonne: 16, // not sure what this is
-                includeExportInDisplacedElectricity: false
+                includeExportInDisplacedElectricity: false,
+                duosRedBasePencePerKWh: 7.285,
+                duosAmberBasePencePerKWh: 0.427,
+                duosGreenBasePencePerKWh: 0.01970,
             },
             financialReporting: {
                 contractualCarbonLayout: 'components',
                 deemedSavingsBasis: 'fixed',
                 actualChpDuosMode: 'calculated',
                 actualSolarDuos: false,
-                actualEcmsDuos: false
+                actualEcmsDuos: false,
+                savingsLabel: 'Demand-Side',
+                actualGuaranteedSavings: false
             },
             actualTariffs: {
-                importElectricityDayPencePerKWh: null,
-                importElectricityNightPencePerKWh: null,
-                electricityCclPencePerKWh: null,
-                gasPencePerKWh: null,
-                gasCclPencePerKWh: null,
-                carbonFactorGas: null,
-                carbonFactorElec: null,
-                carbonValuePoundsPerTonne: null,
-                actualTariffBoilerEfficiency: 0.81 // taken from the workbook, cannot find any references to it
+                importElectricityDayPencePerKWh: 10.0084,
+                importElectricityNightPencePerKWh: 8.783,
+                electricityCclPencePerKWh: 0.775,
+                gasPencePerKWh: 1.850,
+                gasCclPencePerKWh: 0.182,
+                carbonFactorGas: 0.18404,
+                carbonFactorElec: 0.48357,
+                carbonValuePoundsPerTonne: 16,
+                actualTariffBoilerEfficiency: 0.81, // taken from the workbook, cannot find any references to it
+                duosRedBasePencePerKWh: 2.544,
+                duosAmberBasePencePerKWh: 1.295,
+                duosGreenBasePencePerKWh: 1.09700
+            },
+            actualSavingsMethods: {
+                displacedElectricity: 'aggregate',
+                displacedElectricityExportDayMetric: 'exportElectricityDayKWh',
+                displacedElectricityExportNightMetric: 'exportElectricityNightKWh',
+                lthw: 'utilised'
             },
             demandSideSavings: {
                 lightingUpgradeActualAnnualBaseValuePounds: 16157,
                 lightingUpgradeForecastAnnualBaseValuePounds: 17067,
-                controlsAndBMSAnnualBaseValuePounds: 47779,
-                controlsAndBMSMultiplier: 0.2,
-                avoidedCostsAnnualBaseValuePounds: 127436
+                
+                avoidedCostsAnnualBaseValuePounds: 127436,
+            
+                bmsSystemEfficiencyImprovements: {
+                    actualAnnualBaseValuePounds: 47779,
+                    forecastAnnualBaseValuePounds: 47779,
+                    multiplier: 0.2
+                },
             },
             proForma: {
                 lightingSavingsDay: 169786.709763738,
@@ -142,7 +161,13 @@ const SITES = {
                 controlsBMSNight:112500.45,
                 controlsBMSHeat: 495891,
                 avoidedCosts: 127436
-            }
+            },
+            guaranteedAdjustments: {
+            restrictedChpOutput: false,
+            reducedThermalDemand: true,
+            highReturnTemperature: true,
+            boilerEconomiser: true
+        },
         },
         source: {
             type: "csv",
@@ -162,7 +187,7 @@ const SITES = {
         },
         metrics: {
             expectedGas: 1826, expectedElec: 673,
-            carbonFactorGas: 0.18, carbonFactorElec: 0.48,
+            carbonFactorGas: 0.18404, carbonFactorElec: 0.48357,
             contractualPriceGas: 0.042, contractualPriceElec: 0.165,
             actualPriceGas: 0.041, actualPriceElec: 0.182, 
             cclElectricityFallback: 0.00775, cclGasFallback: 0.00672, 
@@ -180,7 +205,7 @@ const SITES = {
         supportingData: {
             dataFromModelFile: null,
             forecastTariffFile: null,
-            indexation: null,
+            indexation: 0,
             exportCreditRevenuePounds: null,
             capabilities: {
                 heatPump: true,
@@ -191,30 +216,57 @@ const SITES = {
                 nightValuePoundsPerHour: null
             },
             contractualTariffs: {
-                importElectricityDayPencePerKWh: null,
-                importElectricityNightPencePerKWh: null,
-                electricityCclPencePerKWh: null,
-                gasPencePerKWh: null,
-                gasCclPencePerKWh: null,
+                importElectricityDayPencePerKWh: (10.2*(1+0.04274))*1,
+                importElectricityNightPencePerKWh: (9.01*(1+0.04274))*1,
+                electricityCclPencePerKWh: (0.847*(1+0.04274))*1,
+                gasPencePerKWh: (2.13*(1+0.04274))*1,
+                gasCclPencePerKWh: (0.339*(1+0.04274))*1,
                 carbonSavingsBaseValuePerTonne: 21, // check what this is
                 includeExportInDisplacedElectricity: true,
+                duosRedBasePencePerKWh: 4.425,
+                duosAmberBasePencePerKWh: 1.062,
+                duosGreenBasePencePerKWh: 0.659
             },
             financialReporting: {
                 contractualCarbonLayout: 'combined',
                 deemedSavingsBasis: 'percentage',
                 actualChpDuosMode: 'fixedZero',
                 actualSolarDuos: true,
-                actualEcmsDuos: true
+                actualEcmsDuos: true,
+                savingsLabel: 'Deemed',
+                actualGuaranteedSavings: true
+            },
+            actualYTDTariffs: {
+                importElectricityDayPencePerKWh: 17.50705200,
+                importElectricityNightPencePerKWh: 17.50705200,
+                electricityCclPencePerKWh: 0.779513640127364,
+                gasPencePerKWh: 3.89454305513219,
+                gasCclPencePerKWh: 0.779217977437674,
+                carbonFactorGas: 0.18296,
+                carbonFactorElec: 0.19553,
+                carbonSavingsBaseValuePerTonne: 21, // check what this is
+                duosRedBasePencePerKWh: 0,
+                duosAmberBasePencePerKWh: 0,
+                duosGreenBasePencePerKWh: 0
             },
             actualTariffs: {
-                importElectricityDayPencePerKWh: null,
-                importElectricityNightPencePerKWh: null,
-                electricityCclPencePerKWh: null,
-                gasPencePerKWh: null,
-                gasCclPencePerKWh: null,
-                carbonFactorGas: null,
-                carbonFactorElec: null,
-                carbonSavingsBaseValuePerTonne: null
+                importElectricityDayPencePerKWh: 17.825001237493582,
+                importElectricityNightPencePerKWh: 17.825001237493582,
+                electricityCclPencePerKWh: 0.801,
+                gasPencePerKWh: 4.1514,
+                gasCclPencePerKWh: 0.801,
+                carbonFactorGas: 0.18296,
+                carbonFactorElec: 0.19553,
+                carbonSavingsBaseValuePerTonne: 21, // check what this is
+                duosRedBasePencePerKWh: 0,
+                duosAmberBasePencePerKWh: 0,
+                duosGreenBasePencePerKWh: 0
+            },
+            actualSavingsMethods: {
+                displacedElectricity: 'interval',
+                displacedElectricityExportDayMetric: 'export3DayKWh',
+                displacedElectricityExportNightMetric: 'export3NightKWh',
+                lthw: 'generatedRejectedRecovered'
             },
             demandSideSavings: {
                 demandSideWorksAnnualCarbonSavingTonnes: 1346,
@@ -246,7 +298,8 @@ const SITES = {
                     },
                     bmsSystemEfficiencyImprovements: {
                         actualAnnualBaseValuePounds: 138547,
-                        forecastAnnualBaseValuePounds: 61142
+                        forecastAnnualBaseValuePounds: 61142,
+                        multiplier: 1
                     },
                     insulation: {
                         actualAnnualBaseValuePounds: 35268,
@@ -265,7 +318,13 @@ const SITES = {
                         forecastAnnualBaseValuePounds: 140321
                     }
                 }
-            }
+            },
+            guaranteedAdjustments: {
+            restrictedChpOutput: true,
+            reducedThermalDemand: false,
+            highReturnTemperature: false,
+            boilerEconomiser: false
+        },
         },
         source: {
             type: "csv",
@@ -280,11 +339,12 @@ const SITES = {
             // feedwater at 80 degrees (specific enthalpy of liquid water ~300)
             netSteamEnthalpyKJPerKg: 2415.60,
             heatEfficiencyMultiplier: 113,
-            referenceBoilerEfficiency: 0.79
+            referenceBoilerEfficiency: 0.79,
+            chpRatedElectricalOutputKW: 2681
         },
         metrics: {
             expectedGas: 1900, expectedElec: 750,
-            carbonFactorGas: 0.18, carbonFactorElec: 0.21,
+            carbonFactorGas: 0.18362, carbonFactorElec: 0.30482,
             contractualPriceGas: 0.04 , contractualPriceElec: 0.15,
             actualPriceGas: 0.04, actualPriceElec: 0.15,
             cclElectricityFallback: 0.00775, cclGasFallback: 0.00672,
@@ -533,6 +593,8 @@ let state = {
     viewMode: 'home', // 'site' | 'home' | 'compare'
     comparisonSites: [],
     timeRange: 'year',
+    customDateStart: '',
+    customDateEnd: '',
     profileAggregation: 'total',
     liveModel: false,
     actualTariffs: false,
@@ -820,126 +882,6 @@ function generateMockData() {
         if (isRealDataSite(site)) {
             siteData.isMock = false;
             siteData.metrics = getSiteDefaultMetrics(site);
-        }
-
-        // TEMPORARY LEGACY SUPPORT
-        if (site === "Cheltenham General Hospital") {
-            siteData.calorificValues = { // these shouldn't be hardcoded in, something should be reading them in
-                "2026-03": 38.88, "2026-02": 38.93, "2026-01": 39.11, "2025-12": 38.87, "2025-11": 38.95
-            };
-            siteData.indexationValues = { // these shouldn't be hardcoded in, something should be reading them in
-                "2026": 0.0427, "2025": 0.0341, "2024": 0.0606, "2023": 0.1417, "2022": 0.0601, 
-                "2021": 0.025, "2020": 0.025, "2019": 0.0334, "2018": 0.0396, "2017": 0.025, "2016": 0.025, "2015": 0.0
-            };
-            // TEMPORARY LEGACY SUPPORT
-            siteData.financialMetrics = { // these shouldn't be hardcoded in, something should be reading them in
-                reportDate: "2026-03-31",
-                monthlySavingsVariance: -5623.75,
-                ytdSavingsVariance: -4769.09,
-                chpRunHrsPlan: 672,
-                chpRunHrsActual: 529,
-                chpElecEff: 0.3731,
-                chpThermalEff: 0.3781,
-                boilerEff: 0.746,
-                chpElecGen: 495128,
-                chpLthwGen: 254382,
-                chpAvailabilityPlan: 0.928,
-                chpAvailabilityActual: 0.901
-            };
-            siteData.dashboardData = { // these shouldn't be hardcoded in, something should be reading them in
-                siteName: 'Cheltenham General Hospital',
-                reportDate: "2026-03-31",
-                monthlySavingsVariance: -5623.75,
-                ytdSavingsVariance: -4769.09,
-                chpRunHrsPlan: 672,
-                chpRunHrsActual: 529,
-                chpElecEff: 0.3731,
-                chpThermalEff: 0.3781,
-                boilerEff: 0.746,
-                availabilityPlan: 0.903,
-                availabilityActual: 0.711,
-                chpElecGenerated: 495128,
-                chpLthwGenerated: 254382,
-                chpAvailPlanYTD: 0.928,
-                chpAvailActualYTD: 0.901,
-                elecSiteLoadPlan: 760861,
-                elecSiteLoadActual: 705928,
-                avgHourlyGen: 936.0,
-                chpSteam: 274921,
-                thermalSiteLoadPlan: 1641819,
-                thermalSiteLoadActual: 1245511,
-                chpLthwUtilised: 0.892,
-                savingsBreakdown: [
-                    { label: 'Displaced electricity day', value: -14707.79 },
-                    { label: 'Displaced electricity night', value: -3522.46 },
-                    { label: 'Export electricity day', value: 0 },
-                    { label: 'Export electricity night', value: 0 },
-                    { label: 'CHP steam from WHB', value: -4587.52 },
-                    { label: 'CHP LTHW', value: -7101.51 },
-                    { label: 'CHP gas input', value: 20810.67 },
-                    { label: 'CCL saving', value: -399.82 },
-                    { label: 'Boiler efficiency improvement', value: -1297.29 },
-                    { label: 'Carbon savings', value: -1195.07 },
-                    { label: 'DUoS savings', value: -771.55 },
-                    { label: 'CHP downtime Excusing Cause', value: 2966.05 },
-                    { label: 'Reduced thermal demand Excusing Cause', value: 4308.01 },
-                    { label: 'High return temp Excusing Cause', value: 1.39 },
-                    { label: 'Lighting upgrade savings', value: -126.86 },
-                    { label: 'Controls and BMS savings', value: 0 },
-                    { label: 'TNUoS savings', value: 0 },
-                    { label: 'Avoided costs', value: 0 }
-                ],
-                energyBalance: [
-                    { label: 'CHP parasitic electricity', unit: 'kWh', value: 10233 },
-                    { label: 'HRSG steam', unit: 'kWh', value: 274921 },
-                    { label: 'CHP LTHW generated', unit: 'kWh', value: 254382 },
-                    { label: 'Main gas', unit: 'kWh', value: 2324035 },
-                    { label: 'Exported Electricity', unit: 'kWh', value: 0 },
-                    { label: 'Fired boiler steam', unit: 'kWh', value: 743723 },
-                    { label: 'Utilised CHP LTHW', unit: 'kWh', value: 226868 },
-                    { label: 'CHP Gas', unit: 'kWh', value: 1327046 },
-                    { label: 'CHP Displaced electricity', unit: 'kWh', value: 484895 },
-                    { label: 'Total hospital steam', unit: 'kWh', value: 1018643 },
-                    { label: 'LTHW to DAC', unit: 'kWh', value: 27514 },
-                    { label: 'Boiler gas', unit: 'kWh', value: 996989 },
-                    { label: 'Imported Electricity', unit: 'kWh', value: 210800 },
-                    { label: 'Steam Shortfall', unit: 'kWh', value: -586 }
-                ],
-                chartData: {
-                    labels: ["00:30","01:00","01:30","02:00","02:30","03:00","03:30","04:00","04:30","05:00","05:30","06:00","06:30","07:00","07:30","08:00","08:30","09:00","09:30","10:00","10:30","11:00","11:30","12:00","12:30","13:00","13:30","14:00","14:30","15:00","15:30","16:00","16:30","17:00","17:30","18:00","18:30","19:00","19:30","20:00","20:30","21:00","21:30","22:00","22:30","23:00","23:30","00:00"],
-                    electricalProfile: {
-                        generationKWh: [794,776,774,772,758,740,736,730,735,740,742,750,760,780,820,850,880,900,920,930,940,945,950,950,950,945,940,930,920,910,900,890,880,870,860,850,840,830,820,810,800,795,790,785,780,775,770,765],
-                        importKWh: [0,20,0,0,40,60,80,100,120,140,150,160,170,180,190,200,210,220,230,240,250,255,260,260,260,255,250,240,230,220,210,200,190,180,170,160,150,140,130,120,110,100,90,80,70,60,50,40],
-                        exportKWh: [20,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-                    },
-                    thermalProfile: {
-                        chpLthwKWh: [372,368,364,368,356,350,345,340,342,345,348,350,355,360,370,380,390,400,410,415,420,422,425,425,425,422,420,415,410,405,400,395,390,385,380,375,370,365,360,355,350,345,340,335,330,325,320,315],
-                        chpSteamKWh: [468,470,471,468,466,464,462,460,462,464,466,468,470,475,480,485,490,495,500,505,510,512,515,515,515,512,510,505,500,495,490,485,480,475,470,465,460,455,450,445,440,435,430,425,420,415,410,405],
-                        boilerSteamKWh: [743,876,875,743,880,900,920,940,930,920,910,900,880,860,840,820,800,780,760,740,720,700,680,660,640,620,600,580,560,540,520,500,480,460,440,420,400,380,360,340,320,300,280,260,240,220,200,180]
-                    },
-                    steam: {
-                        chpSteamKWh: [468,470,471,468,466,464,462,460,462,464,466,468,470,475,480,485,490,495,500,505,510,512,515,515,515,512,510,505,500,495,490,485,480,475,470,465,460,455,450,445,440,435,430,425,420,415,410,405]
-                    },
-                    lthw: {
-                        chpLthwGenerated: [186,191,188,189,182,180,178,175,177,180,182,185,188,192,200,205,210,215,220,222,225,226,228,228,228,226,225,222,220,218,215,212,210,208,205,202,200,198,195,192,190,188,185,182,180,178,175,172]
-                    }
-                },
-                tempLabels: {
-                    temp1: 'College Road E1 LTHW return',
-                    temp2: 'College Road E2 DHW return',
-                    temp3: 'Day Surgery LTHW return'
-                },
-                hhProfiles: { 
-                    times: ["00:30","01:00","01:30","02:00","02:30","03:00","03:30","04:00","04:30","05:00","05:30","06:00","06:30","07:00","07:30","08:00","08:30","09:00","09:30","10:00","10:30","11:00","11:30","12:00","12:30","13:00","13:30","14:00","14:30","15:00","15:30","16:00","16:30","17:00","17:30","18:00","18:30","19:00","19:30","20:00","20:30","21:00","21:30","22:00","22:30","23:00","23:30","00:00"], 
-                    steamPressure: [6.67,6.93,6.51,6.8,6.77,6.91,7,7,6.96,6.8,6.86,7.01,6.55,6.81,6.72,6.89,6.89,6.74,6.59,6.8,6.81,6.65,6.85,6.76,6.54,6.85,6.66,6.74,6.81,6.97,6.9,6.79,6.92,6.72,7.13,6.72,7.07,6.79,6.93,7.01,7.1,6.85,6.87,6.91,6.81,6.96,7.02,7.07], 
-                    mcrPct: [61.9,60.5,60.3,60.2,59.1,57.5,60.8,57.4,58.6,59.1,59.1,59.2,61.9,62.5,65.5,74.8,80.0,90.0,43.5,0,0,0,0,70.0,93.6,56.6,66.3,68.6,96.8,99.0,97.9,96.8,93.7,95.1,93.9,90.7,86.2,82.6,78.7,76.4,72.8,67.3,62.0,64.4,62.8,62.5,62.2,62.2], 
-                    importKWh: [0,20,0,0,40,20,20,0,0,20,20,0,0,20,0,0,20,20,0,640,1220,1220,1220,1220,380,60,520,420,360,20,40,20,0,20,0,0,20,0,0,20,0,20,0,0,20,0,0,20], 
-                    exportKWh: [20,0,0,0,0,20,0,0,0,20,0,0,0,20,0,0,20,20,20,20,20,20,20,20,20,40,20,20,20,20,40,20,20,40,20,20,20,20,20,20,20,20,20,20,20,20,20,20], 
-                    temp1: [70.2,70.7,70.7,69.4,70.7,70.7,70.7,67.9,67.8,62.7,58.9,56.4,57.2,67.6,69,67.1,69.8,70.3,70.3,70.1,69.1,70,70.2,69.8,70.7,72,72.4,72.6,72.9,73.7,74.4,74.7,74.6,74.9,74.9,75.2,74.4,74.7,71.9,70.8,72.2,72.4,71.5,71.5,70.8,71.1,71,71.2], 
-                    temp2: [62.7,62.6,62.8,62.6,62.7,62.7,62.7,62.6,62.7,62.6,62.4,62.2,62.4,63.3,63.3,63.1,62.6,61.7,61.4,57.1,54.2,53.2,50.5,61.2,69.7,64.8,61,62.5,61.9,62.7,63,63,62.9,62.4,62.6,62.7,62,61.9,60.5,63,62.5,62.7,62.3,62.8,62.6,62.9,62.9,62.4], 
-                    temp3: [66.4,66.4,66.2,66.2,65.9,65.2,65.5,65.5,65.2,64.7,63.6,63.2,62.8,62.7,63.5,63.9,64,63.7,64.4,62.8,63.1,62.7,63,63.5,66.6,69,71.4,71.3,74.5,75.7,75.7,76.2,76.2,77.1,76.7,77.2,76.9,76.2,75.9,75.1,75.4,76.1,75.7,75.7,74.9,74.5,73.9,73.1] 
-                }
-            };
         }
 
         // generates half hourly data for 120 days now site data established
@@ -1580,6 +1522,48 @@ window.changeCefMonth = function(month) {
 async function init() {
     loadState();
 
+    const dateStart =
+        document.getElementById('dateStart');
+
+    const dateEnd =
+        document.getElementById('dateEnd');
+
+    if (dateStart) {
+        dateStart.value =
+            state.customDateStart || '';
+    }
+
+    if (dateEnd) {
+        dateEnd.value =
+            state.customDateEnd || '';
+    }
+
+    if (dateStart) {
+        dateStart.addEventListener(
+            'input',
+            () => {
+                state.customDateStart =
+                    dateStart.value;
+
+                saveState();
+                updateDashboard();
+            }
+        );
+    }
+
+    if (dateEnd) {
+        dateEnd.addEventListener(
+            'input',
+            () => {
+                state.customDateEnd =
+                    dateEnd.value;
+
+                saveState();
+                updateDashboard();
+            }
+        );
+    }
+
     if (!state.selectedSite) {
         state.selectedSite = 'all';
     }
@@ -2005,6 +1989,14 @@ function parseChristieCSVRow(cols) {
         parseOptionalNumber(cols[62])  // BK
     ];
 
+    // Christie Actual Savings uses Export 3 only,
+    // rather than total exported electricity.
+    const export3DayKWh =
+        parseOptionalNumber(cols[49]); // AX: Export 3 Day
+
+    const export3NightKWh =
+        parseOptionalNumber(cols[50]); // AY: Export 3 Night
+
     const exportDayValues =
         exportDayReadingsKWh.filter(
             Number.isFinite
@@ -2274,11 +2266,8 @@ function parseChristieCSVRow(cols) {
         chpLthwGeneratedKWh === null ||
         chpLthwRejectedKWh === null
             ? null
-            : Math.max(
-                0,
-                chpLthwGeneratedKWh -
-                chpLthwRejectedKWh
-            );
+            : chpLthwGeneratedKWh -
+                chpLthwRejectedKWh;
 
     const chpLthwUtilisedKW =
         chpLthwUtilisedKWh === null
@@ -2667,9 +2656,13 @@ function parseChristieCSVRow(cols) {
         chpGenerationDayKWh: elecGenDay,
         chpGenerationNightKWh: elecGenNight,
 
-        // Christie currently has combined export only.
+        // Combined export used by existing calculations.
         exportElectricityDayKWh: exportDayKWh,
         exportElectricityNightKWh: exportNightKWh,
+
+        // Export 3 retained separately for the Christie Actual Savings workbook logic.
+        export3DayKWh: export3DayKWh,
+        export3NightKWh: export3NightKWh,
 
         chpParasiticDayKWh: chpParasiticDayKWh,
         chpParasiticNightKWh: chpParasiticNightKWh,
@@ -2974,6 +2967,20 @@ function parseCheltenhamCSVRow(cols) {
     const chpSteamKg =
         parseOptionalNumber(cols[13]); // N: CHP WHB Steam Mass Flow Total (kg)
 
+    const firedBoilerSteamKg =
+        parseOptionalNumber(cols[17]); // R: Steam from fired boilers (kg)
+
+    const totalSteamToHospitalKg =
+        parseOptionalNumber(cols[12]); // M: Total Steam to Hospital (kg)
+
+    // workbook uses M - N rather than R
+    // although M - N should be R?
+    const boilerSteamKg =
+        Number.isFinite(totalSteamToHospitalKg) &&
+        Number.isFinite(chpSteamKg)
+            ? totalSteamToHospitalKg - chpSteamKg
+            : null;
+
     // O: HCHPWa, CHP LTHW utilised by the hospital
     const chpLthwUtilisedKWh =
         parseOptionalNumber(cols[14]);
@@ -3010,9 +3017,6 @@ function parseCheltenhamCSVRow(cols) {
     // Recorded once per hour despite half-hourly CSV rows.
     const chpRunHours =
         parseOptionalNumber(cols[21]); // V
-
-    const boilerSteamKg =
-        parseOptionalNumber(cols[17]); // R: Steam from fired boilers (kg)
 
     const chpSteamKWh =
         chpSteamKg === null
@@ -4203,6 +4207,169 @@ function getSelectedContractYear() {
     };
 }
 
+function getContractYearForDate(
+    site,
+    dateValue
+) {
+    const siteName =
+        typeof site === 'string'
+            ? site
+            : site?.name;
+
+    if (!siteName) {
+        return null;
+    }
+
+    const siteConfig =
+        getSiteConfig(siteName);
+
+    const contract =
+        siteConfig?.contractJobNo
+            ? contractsByJobNo[
+                siteConfig.contractJobNo
+            ]
+            : null;
+
+    const date =
+        typeof dateValue === 'string'
+            ? parseISODateLocal(dateValue)
+            : new Date(dateValue);
+
+    if (
+        !contract?.start ||
+        !Number.isFinite(date?.getTime()) ||
+        date < contract.start
+    ) {
+        return null;
+    }
+
+    const start = new Date(
+        date.getFullYear(),
+        contract.start.getMonth(),
+        contract.start.getDate()
+    );
+
+    if (start > date) {
+        start.setFullYear(
+            start.getFullYear() - 1
+        );
+    }
+
+    const end = new Date(
+        start.getFullYear() + 1,
+        start.getMonth(),
+        start.getDate() - 1
+    );
+
+    return {
+        contract,
+        start,
+        end,
+        number:
+            start.getFullYear() -
+            contract.start.getFullYear() +
+            1
+    };
+}
+
+function getContractualTariffForDate(
+    site,
+    dateValue
+) {
+    const siteName =
+        typeof site === 'string'
+            ? site
+            : site?.name;
+
+    if (!siteName) {
+        return null;
+    }
+
+    const contractYear =
+        getContractYearForDate(
+            site,
+            dateValue
+        );
+
+    if (!contractYear) {
+        return null;
+    }
+
+    const siteConfig =
+        getSiteConfig(siteName);
+
+    const siteData =
+        typeof site === 'string'
+            ? state.data.find(
+                item =>
+                    item.name === siteName
+            )
+            : site;
+
+    /*
+     * PRIMARY SOURCE - future contractual data.
+     *
+     * The exact loaded structure will be decided
+     * when the contractual source file is available.
+     *
+     * It needs to provide:
+     * - fixed contractual base tariffs
+     * - indexation by contract year
+     */
+
+    const loadedBaseTariffs =
+        siteData
+            ?.contractualData
+            ?.baseTariffs;
+
+    const loadedIndexation =
+        siteData
+            ?.contractualData
+            ?.indexationByContractYear
+            ?.[contractYear.number];
+
+    /*
+     * TEMPORARY FALLBACK FOR TESTING ONLY.
+     *
+     * Remove these fallbacks once the external
+     * contractual data source is connected.
+     */
+
+    const fallbackBaseTariffs =
+        siteConfig
+            ?.supportingData
+            ?.contractualTariffs;
+
+    const fallbackIndexation =
+        siteConfig
+            ?.supportingData
+            ?.indexation;
+
+    const baseTariffs =
+        loadedBaseTariffs ??
+        fallbackBaseTariffs;
+
+    const indexation =
+        Number.isFinite(loadedIndexation)
+            ? loadedIndexation
+            : fallbackIndexation;
+
+    if (
+        !baseTariffs ||
+        !Number.isFinite(indexation)
+    ) {
+        return null;
+    }
+
+    return {
+        contractYear:
+            contractYear.number,
+
+        baseTariffs,
+
+        indexation
+    };
+}
 
 function setupContractYearButton() {
     const calBtn = document.getElementById('timeBtn-calyear');
@@ -4272,6 +4439,185 @@ function getLatestAvailableTelemetryDate(sitesToCheck) {
 // to obtain 30 populated days.
 function get30DayEndDate() {
     return getLastCompletedDate();
+}
+
+function getTariffPeriodKey(dateValue) {
+    const date =
+        typeof dateValue === 'string'
+            ? parseISODateLocal(dateValue)
+            : new Date(dateValue);
+
+    if (
+        !(date instanceof Date) ||
+        Number.isNaN(date.getTime())
+    ) {
+        return null;
+    }
+
+    return [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, '0')
+    ].join('-');
+}
+
+function getActualSavingsMetricName(
+    site,
+    methodName,
+    fallbackMetricName
+) {
+    return (
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.actualSavingsMethods
+            ?.[methodName] ??
+        fallbackMetricName
+    );
+}
+
+function getActualYtdTariffs(site) {
+    return getSiteConfig(site.name)
+        ?.supportingData
+        ?.actualYTDTariffs ?? null;
+}
+
+function getActualTariffForDate(site, dateValue) {
+    const periodKey =
+        getTariffPeriodKey(dateValue);
+
+    if (!periodKey) {
+        return null;
+    }
+
+    /*
+    * Temporary tariff configuration currently represents
+    * April 2026 only.
+    *
+    * Future tariff history will replace this check with
+    * a site + periodKey lookup.
+    * 
+    * Look into an SQL interface??
+    */
+    if (periodKey !== '2026-04') {
+        return null;
+    }
+
+    return getSiteConfig(site.name)
+        ?.supportingData
+        ?.actualTariffs ?? null;
+}
+
+function getActualTariffRows(site) {
+    return getFilteredRows(
+        site.hourly || []
+    ).filter(row =>
+        Boolean(
+            getActualTariffForDate(
+                site,
+                row.date
+            )
+        )
+    );
+}
+
+function getActualTariffPeriodStatus(site) {
+    const range =
+        getActiveDateRange();
+
+    const startDate =
+        parseISODateLocal(range.from);
+
+    const endDate =
+        parseISODateLocal(range.to);
+
+    if (
+        !startDate ||
+        !endDate ||
+        Number.isNaN(startDate.getTime()) ||
+        Number.isNaN(endDate.getTime())
+    ) {
+        return {
+            availablePeriods: [],
+            missingPeriods: []
+        };
+    }
+
+    const currentMonth = new Date(
+        startDate.getFullYear(),
+        startDate.getMonth(),
+        1
+    );
+
+    const finalMonth = new Date(
+        endDate.getFullYear(),
+        endDate.getMonth(),
+        1
+    );
+
+    const availablePeriods = [];
+    const missingPeriods = [];
+
+    while (currentMonth <= finalMonth) {
+        const representativeDate =
+            toISODateLocal(currentMonth);
+
+        const periodKey =
+            getTariffPeriodKey(
+                representativeDate
+            );
+
+        const tariff =
+            getActualTariffForDate(
+                site,
+                representativeDate
+            );
+
+        if (tariff) {
+            availablePeriods.push(
+                periodKey
+            );
+        } else {
+            missingPeriods.push(
+                periodKey
+            );
+        }
+
+        currentMonth.setMonth(
+            currentMonth.getMonth() + 1
+        );
+    }
+
+    return {
+        availablePeriods,
+        missingPeriods
+    };
+}
+
+function formatTariffPeriodKey(periodKey) {
+    const [year, month] =
+        String(periodKey)
+            .split('-')
+            .map(Number);
+
+    if (
+        !Number.isInteger(year) ||
+        !Number.isInteger(month) ||
+        month < 1 ||
+        month > 12
+    ) {
+        return periodKey;
+    }
+
+    return new Date(
+        year,
+        month - 1,
+        1
+    ).toLocaleDateString(
+        'en-GB',
+        {
+            month: 'long',
+            year: 'numeric'
+        }
+    );
 }
 
 // Telemetry for the sites in the current view (one site, or every site in
@@ -4558,6 +4904,65 @@ function calculateSelectedPeriodFraction(site) {
     return selectedHours / contractPeriodHours;
 }
 
+function calculateActualTariffPeriodFraction(site) {
+    const contractPeriodHours =
+        calculateContractPeriodHours(site);
+
+    if (
+        !Number.isFinite(contractPeriodHours) ||
+        contractPeriodHours <= 0
+    ) {
+        return null;
+    }
+
+    const range =
+        getActiveDateRange();
+
+    const startDate =
+        parseISODateLocal(range.from);
+
+    const endDate =
+        parseISODateLocal(range.to);
+
+    if (
+        !Number.isFinite(startDate?.getTime()) ||
+        !Number.isFinite(endDate?.getTime()) ||
+        endDate < startDate
+    ) {
+        return null;
+    }
+
+    let coveredDays = 0;
+
+    const currentDate =
+        new Date(startDate);
+
+    while (currentDate <= endDate) {
+        const dateValue =
+            toISODateLocal(currentDate);
+
+        if (
+            getActualTariffForDate(
+                site,
+                dateValue
+            )
+        ) {
+            coveredDays += 1;
+        }
+
+        currentDate.setDate(
+            currentDate.getDate() + 1
+        );
+    }
+
+    const coveredHours =
+        coveredDays * 24;
+
+    return (
+        coveredHours /
+        contractPeriodHours
+    );
+}
 
 // Table Section 1: CHP Data
 function calculateChpGenerationDay(site) {
@@ -4660,10 +5065,7 @@ function calculateExportElectricityDay(site) {
         'exportElectricityDayKWh'
     );
 
-    const forecast = sumOperationalMetric(
-        rows,
-        'forecastExportElectricityDayKWh'
-    );
+    const forecast = 0
 
     return calculateActualForecastVariance(
         actual,
@@ -4681,10 +5083,7 @@ function calculateExportElectricityNight(site) {
         'exportElectricityNightKWh'
     );
 
-    const forecast = sumOperationalMetric(
-        rows,
-        'forecastExportElectricityNightKWh'
-    );
+    const forecast = 0
 
     return calculateActualForecastVariance(
         actual,
@@ -4859,6 +5258,70 @@ function calculateChpGasAtForecastElectricalEfficiency(site) {
     (
         electricalEfficiency.forecast /
         100
+    );
+}
+
+function calculateChpOutputPercentage(site) {
+    const ratedOutputKW =
+        getSiteConfig(site.name)
+            ?.calculationFactors
+            ?.chpRatedElectricalOutputKW;
+
+    if (
+        !Number.isFinite(ratedOutputKW) ||
+        ratedOutputKW <= 0
+    ) {
+        return null;
+    }
+
+    const generationDay =
+        calculateChpGenerationDay(site);
+
+    const generationNight =
+        calculateChpGenerationNight(site);
+
+    const runHours =
+        calculateChpRunHours(site);
+
+    const actualGeneration =
+        Number.isFinite(generationDay?.actual) &&
+        Number.isFinite(generationNight?.actual)
+            ? generationDay.actual +
+                generationNight.actual
+            : null;
+
+    const forecastGeneration =
+        Number.isFinite(generationDay?.forecast) &&
+        Number.isFinite(generationNight?.forecast)
+            ? generationDay.forecast +
+                generationNight.forecast
+            : null;
+
+    const actual =
+        Number.isFinite(actualGeneration) &&
+        Number.isFinite(runHours?.actual) &&
+        runHours.actual > 0
+            ? (
+                actualGeneration /
+                runHours.actual /
+                ratedOutputKW
+            ) * 100
+            : null;
+
+    const forecast =
+        Number.isFinite(forecastGeneration) &&
+        Number.isFinite(runHours?.forecast) &&
+        runHours.forecast > 0
+            ? (
+                forecastGeneration /
+                runHours.forecast /
+                ratedOutputKW
+            ) * 100
+            : null;
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
     );
 }
 
@@ -5563,10 +6026,16 @@ function calculateSolarGenerationNight(site) {
 }
 
 // Table Section 1c: Heat Pump Data
-function calculateHeatPumpGeneratedHeat(site) {
-    const rows = getFilteredRows(
-        site.hourly || []
-    );
+function calculateHeatPumpGeneratedHeat(
+    site,
+    rowsOverride = null
+) {
+    const rows =
+        rowsOverride ??
+        getFilteredRows(
+            site.hourly || []
+        );
+
 
     const actual = sumOperationalMetric(
         rows,
@@ -5584,10 +6053,15 @@ function calculateHeatPumpGeneratedHeat(site) {
     );
 }
 
-function calculateHeatPumpElectricityDay(site) {
-    const rows = getFilteredRows(
-        site.hourly || []
-    );
+function calculateHeatPumpElectricityDay(
+    site,
+    rowsOverride = null
+) {
+    const rows =
+        rowsOverride ??
+        getFilteredRows(
+            site.hourly || []
+        );
 
     const actual = sumOperationalMetric(
         rows,
@@ -5605,10 +6079,15 @@ function calculateHeatPumpElectricityDay(site) {
     );
 }
 
-function calculateHeatPumpElectricityNight(site) {
-    const rows = getFilteredRows(
-        site.hourly || []
-    );
+function calculateHeatPumpElectricityNight(
+    site,
+    rowsOverride = null
+) {
+    const rows =
+        rowsOverride ??
+        getFilteredRows(
+            site.hourly || []
+        );
 
     const actual = sumOperationalMetric(
         rows,
@@ -5760,6 +6239,41 @@ function calculateGasBoilerEfficiency(
     return calculateActualForecastVariance(
         actual,
         forecast
+    );
+}
+
+function calculateIndividualBoilerEfficiency(
+    site,
+    heatMetric,
+    gasMetric
+) {
+    const rows =
+        getFilteredRows(
+            site.hourly || []
+        );
+
+    const heat =
+        sumOperationalMetric(
+            rows,
+            heatMetric
+        );
+
+    const gas =
+        sumOperationalMetric(
+            rows,
+            gasMetric
+        );
+
+    const actual =
+        Number.isFinite(heat) &&
+        Number.isFinite(gas) &&
+        gas > 0
+            ? (heat / gas) * 100
+            : null;
+
+    return calculateActualForecastVariance(
+        actual,
+        null
     );
 }
 
@@ -6002,6 +6516,12 @@ function calculateElectricalDemand(site) {
     const exportNight =
         calculateExportElectricityNight(site);
 
+    const solarDay =
+        calculateSolarGenerationDay(site);
+
+    const solarNight =
+        calculateSolarGenerationNight(site);
+
     const importDay =
         calculateImportElectricityDay(site);
 
@@ -6013,9 +6533,17 @@ function calculateElectricalDemand(site) {
         generationNightValue,
         exportDayValue,
         exportNightValue,
+        solarDayValue,
+        solarNightValue,
         importDayValue,
         importNightValue
     ) => {
+        const solarDayValueSafe =
+            Number.isFinite(solarDayValue) ? solarDayValue : 0;
+
+        const solarNightValueSafe =
+            Number.isFinite(solarNightValue) ? solarNightValue : 0;
+
         const values = [
             generationDayValue,
             generationNightValue,
@@ -6034,6 +6562,8 @@ function calculateElectricalDemand(site) {
             generationNightValue -
             exportDayValue -
             exportNightValue +
+            solarDayValueSafe +
+            solarNightValueSafe +
             importDayValue +
             importNightValue
         );
@@ -6044,6 +6574,8 @@ function calculateElectricalDemand(site) {
         generationNight.actual,
         exportDay.actual,
         exportNight.actual,
+        solarDay.actual,
+        solarNight.actual,
         importDay.actual,
         importNight.actual
     );
@@ -6053,6 +6585,8 @@ function calculateElectricalDemand(site) {
         generationNight.forecast,
         exportDay.forecast,
         exportNight.forecast,
+        solarDay.forecast,
+        solarNight.forecast,
         importDay.forecast,
         importNight.forecast
     );
@@ -6158,6 +6692,12 @@ function calculateChpElectricalOutputCarbonSaving(site) {
     const electricityCarbonFactor =
         site.metrics?.carbonFactorElec ?? null;
 
+    const includeExport =
+        getSiteConfig(site.name)
+        ?.supportingData
+        ?.contractualTariffs
+        ?.includeExportInDisplacedElectricity;
+
     const calculateSaving = (
         generationDay,
         generationNight,
@@ -6183,8 +6723,8 @@ function calculateChpElectricalOutputCarbonSaving(site) {
         const netChpElectricalOutputKWh =
             generationDay +
             generationNight -
-            exportDay -
-            exportNight -
+            (includeExport ? exportDay : 0) -
+            (includeExport ? exportNight: 0) -
             parasiticDay -
             parasiticNight;
 
@@ -6412,6 +6952,17 @@ function calculateBoilerEfficiencyCarbonSaving(site) {
             1000
         );
     };
+
+    console.log('BOILER CARBON INPUT CHECK', {
+    boilerHeatKWh: sumOperationalMetric(
+        rows,
+        'boilerSteamKWh'
+    ),
+    boilerGasKWh: sumOperationalMetric(
+        rows,
+        'boilerGasEnergyKWh'
+    )
+});
 
     const actual = calculateSaving(
         sumOperationalMetric(
@@ -7036,34 +7587,41 @@ function calculateDisplacedElectricityDaySaving(site) {
         site.hourly || []
     );
 
-    const contractualTariffs =
+    const includeExportInDisplacedElectricity =
         getSiteConfig(site.name)
             ?.supportingData
-            ?.contractualTariffs;
-
-    const includeExportInDisplacedElectricity =
-        contractualTariffs
+            ?.contractualTariffs
             ?.includeExportInDisplacedElectricity === true;
-
-    const dayTariffPencePerKWh =
-        contractualTariffs
-            ?.importElectricityDayPencePerKWh;
-
-    const electricityCclPencePerKWh =
-        contractualTariffs
-            ?.electricityCclPencePerKWh;
 
     const calculateSaving = (
         generationDayKWh,
         parasiticDayKWh,
-        exportDayKWh
+        exportDayKWh,
+        contractualData
     ) => {
+        const baseTariffs =
+            contractualData
+                ?.baseTariffs;
+
+        const indexation =
+            contractualData
+                ?.indexation;
+
+        const dayTariffPencePerKWh =
+            baseTariffs
+                ?.importElectricityDayPencePerKWh;
+
+        const electricityCclPencePerKWh =
+            baseTariffs
+                ?.electricityCclPencePerKWh;
+
         const values = [
             generationDayKWh,
             parasiticDayKWh,
             exportDayKWh,
             dayTariffPencePerKWh,
-            electricityCclPencePerKWh
+            electricityCclPencePerKWh,
+            indexation
         ];
 
         if (!values.every(Number.isFinite)) {
@@ -7079,9 +7637,19 @@ function calculateDisplacedElectricityDaySaving(site) {
                     : 0
             );
 
+        // Workbook tariff cells are:
+        // base contractual value × (1 + contract-year indexation).
+        const indexedDayTariffPencePerKWh =
+            dayTariffPencePerKWh *
+            (1 + indexation);
+
+        const indexedElectricityCclPencePerKWh =
+            electricityCclPencePerKWh *
+            (1 + indexation);
+
         const contractualRatePencePerKWh =
-            dayTariffPencePerKWh +
-            electricityCclPencePerKWh;
+            indexedDayTariffPencePerKWh +
+            indexedElectricityCclPencePerKWh;
 
         return (
             displacedElectricityDayKWh *
@@ -7090,35 +7658,64 @@ function calculateDisplacedElectricityDaySaving(site) {
         );
     };
 
-    const actual = calculateSaving(
-        sumOperationalMetric(
-            rows,
-            'chpGenerationDayKWh'
-        ),
-        sumOperationalMetric(
-            rows,
-            'chpParasiticDayKWh'
-        ),
-        sumOperationalMetric(
-            rows,
-            'exportElectricityDayKWh'
-        )
-    );
+    const actualSavings = rows
+        .map(row => {
+            const contractualData =
+                getContractualTariffForDate(
+                    site,
+                    row.date
+                );
 
-    const forecast = calculateSaving(
-        sumOperationalMetric(
-            rows,
-            'forecastChpGenerationDayKWh'
-        ),
-        sumOperationalMetric(
-            rows,
-            'forecastChpParasiticDayKWh'
-        ),
-        sumOperationalMetric(
-            rows,
-            'forecastExportElectricityDayKWh'
-        )
-    );
+            return calculateSaving(
+                row.operationalMetrics
+                    ?.chpGenerationDayKWh,
+                row.operationalMetrics
+                    ?.chpParasiticDayKWh,
+                includeExportInDisplacedElectricity
+                    ? row.operationalMetrics
+                        ?.export3DayKWh
+                    : 0,
+                contractualData
+            );
+        })
+        .filter(Number.isFinite);
+
+    const forecastSavings = rows
+        .map(row => {
+            const contractualData =
+                getContractualTariffForDate(
+                    site,
+                    row.date
+                );
+
+            return calculateSaving(
+                row.operationalMetrics
+                    ?.forecastChpGenerationDayKWh,
+                row.operationalMetrics
+                    ?.forecastChpParasiticDayKWh,
+                0,
+                contractualData
+            );
+        })
+        .filter(Number.isFinite);
+
+    const actual =
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
+
+    const forecast =
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -7131,34 +7728,41 @@ function calculateDisplacedElectricityNightSaving(site) {
         site.hourly || []
     );
 
-    const contractualTariffs =
+    const includeExportInDisplacedElectricity =
         getSiteConfig(site.name)
             ?.supportingData
-            ?.contractualTariffs;
-
-    const includeExportInDisplacedElectricity =
-        contractualTariffs
+            ?.contractualTariffs
             ?.includeExportInDisplacedElectricity === true;
-
-    const nightTariffPencePerKWh =
-        contractualTariffs
-            ?.importElectricityNightPencePerKWh;
-
-    const electricityCclPencePerKWh =
-        contractualTariffs
-            ?.electricityCclPencePerKWh;
 
     const calculateSaving = (
         generationNightKWh,
         parasiticNightKWh,
-        exportNightKWh
+        exportNightKWh,
+        contractualData
     ) => {
+        const baseTariffs =
+            contractualData
+                ?.baseTariffs;
+
+        const indexation =
+            contractualData
+                ?.indexation;
+
+        const nightTariffPencePerKWh =
+            baseTariffs
+                ?.importElectricityNightPencePerKWh;
+
+        const electricityCclPencePerKWh =
+            baseTariffs
+                ?.electricityCclPencePerKWh;
+
         const values = [
             generationNightKWh,
             parasiticNightKWh,
             exportNightKWh,
             nightTariffPencePerKWh,
-            electricityCclPencePerKWh
+            electricityCclPencePerKWh,
+            indexation
         ];
 
         if (!values.every(Number.isFinite)) {
@@ -7174,9 +7778,17 @@ function calculateDisplacedElectricityNightSaving(site) {
                     : 0
             );
 
+        const indexedNightTariffPencePerKWh =
+            nightTariffPencePerKWh *
+            (1 + indexation);
+
+        const indexedElectricityCclPencePerKWh =
+            electricityCclPencePerKWh *
+            (1 + indexation);
+
         const contractualRatePencePerKWh =
-            nightTariffPencePerKWh +
-            electricityCclPencePerKWh;
+            indexedNightTariffPencePerKWh +
+            indexedElectricityCclPencePerKWh;
 
         return (
             displacedElectricityNightKWh *
@@ -7185,35 +7797,64 @@ function calculateDisplacedElectricityNightSaving(site) {
         );
     };
 
-    const actual = calculateSaving(
-        sumOperationalMetric(
-            rows,
-            'chpGenerationNightKWh'
-        ),
-        sumOperationalMetric(
-            rows,
-            'chpParasiticNightKWh'
-        ),
-        sumOperationalMetric(
-            rows,
-            'exportElectricityNightKWh'
-        )
-    );
+    const actualSavings = rows
+        .map(row => {
+            const contractualData =
+                getContractualTariffForDate(
+                    site,
+                    row.date
+                );
 
-    const forecast = calculateSaving(
-        sumOperationalMetric(
-            rows,
-            'forecastChpGenerationNightKWh'
-        ),
-        sumOperationalMetric(
-            rows,
-            'forecastChpParasiticNightKWh'
-        ),
-        sumOperationalMetric(
-            rows,
-            'forecastExportElectricityNightKWh'
-        )
-    );
+            return calculateSaving(
+                row.operationalMetrics
+                    ?.chpGenerationNightKWh,
+                row.operationalMetrics
+                    ?.chpParasiticNightKWh,
+                includeExportInDisplacedElectricity
+                    ? row.operationalMetrics
+                        ?.export3NightKWh
+                    : 0,
+                contractualData
+            );
+        })
+        .filter(Number.isFinite);
+
+    const forecastSavings = rows
+        .map(row => {
+            const contractualData =
+                getContractualTariffForDate(
+                    site,
+                    row.date
+                );
+
+            return calculateSaving(
+                row.operationalMetrics
+                    ?.forecastChpGenerationNightKWh,
+                row.operationalMetrics
+                    ?.forecastChpParasiticNightKWh,
+                0,
+                contractualData
+            );
+        })
+        .filter(Number.isFinite);
+
+    const actual =
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
+
+    const forecast =
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -7226,34 +7867,36 @@ function calculateChpSteamGuaranteedSaving(site) {
         site.hourly || []
     );
 
-    const siteConfig =
-        getSiteConfig(site.name);
-
-    const contractualTariffs =
-        siteConfig
-            ?.supportingData
-            ?.contractualTariffs;
-
-    const gasTariffPencePerKWh =
-        contractualTariffs
-            ?.gasPencePerKWh;
-
-    const gasCclPencePerKWh =
-        contractualTariffs
-            ?.gasCclPencePerKWh;
-
     const referenceBoilerEfficiency =
-        siteConfig
+        getSiteConfig(site.name)
             ?.calculationFactors
             ?.referenceBoilerEfficiency;
 
     const calculateSaving = (
-        chpSteamKWh
+        chpSteamKWh,
+        contractualData
     ) => {
+        const baseTariffs =
+            contractualData
+                ?.baseTariffs;
+
+        const indexation =
+            contractualData
+                ?.indexation;
+
+        const gasTariffPencePerKWh =
+            baseTariffs
+                ?.gasPencePerKWh;
+
+        const gasCclPencePerKWh =
+            baseTariffs
+                ?.gasCclPencePerKWh;
+
         const values = [
             chpSteamKWh,
             gasTariffPencePerKWh,
             gasCclPencePerKWh,
+            indexation,
             referenceBoilerEfficiency
         ];
 
@@ -7268,9 +7911,17 @@ function calculateChpSteamGuaranteedSaving(site) {
             chpSteamKWh /
             referenceBoilerEfficiency;
 
+        const indexedGasTariffPencePerKWh =
+            gasTariffPencePerKWh *
+            (1 + indexation);
+
+        const indexedGasCclPencePerKWh =
+            gasCclPencePerKWh *
+            (1 + indexation);
+
         const contractualGasRatePencePerKWh =
-            gasTariffPencePerKWh +
-            gasCclPencePerKWh;
+            indexedGasTariffPencePerKWh +
+            indexedGasCclPencePerKWh;
 
         return (
             equivalentReferenceBoilerGasKWh *
@@ -7279,19 +7930,55 @@ function calculateChpSteamGuaranteedSaving(site) {
         );
     };
 
-    const actual = calculateSaving(
-        sumOperationalMetric(
-            rows,
-            'chpSteamKWh'
-        )
-    );
+    const actualSavings = rows
+        .map(row => {
+            const contractualData =
+                getContractualTariffForDate(
+                    site,
+                    row.date
+                );
 
-    const forecast = calculateSaving(
-        sumOperationalMetric(
-            rows,
-            'forecastChpSteamKWh'
-        )
-    );
+            return calculateSaving(
+                row.operationalMetrics
+                    ?.chpSteamKWh,
+                contractualData
+            );
+        })
+        .filter(Number.isFinite);
+
+    const forecastSavings = rows
+        .map(row => {
+            const contractualData =
+                getContractualTariffForDate(
+                    site,
+                    row.date
+                );
+
+            return calculateSaving(
+                row.operationalMetrics
+                    ?.forecastChpSteamKWh,
+                contractualData
+            );
+        })
+        .filter(Number.isFinite);
+
+    const actual =
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
+
+    const forecast =
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -7300,37 +7987,40 @@ function calculateChpSteamGuaranteedSaving(site) {
 }
 
 function calculateChpLthwGuaranteedSaving(site) {
-    const siteConfig =
-        getSiteConfig(site.name);
-
-    const contractualTariffs =
-        siteConfig
-            ?.supportingData
-            ?.contractualTariffs;
-
-    const gasTariffPencePerKWh =
-        contractualTariffs
-            ?.gasPencePerKWh;
-
-    const gasCclPencePerKWh =
-        contractualTariffs
-            ?.gasCclPencePerKWh;
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
 
     const referenceBoilerEfficiency =
-        siteConfig
+        getSiteConfig(site.name)
             ?.calculationFactors
             ?.referenceBoilerEfficiency;
 
-    const chpLthw =
-        calculateChpLthwUtilised(site);
-
     const calculateSaving = (
-        chpLthwUtilisedKWh
+        chpLthwUtilisedKWh,
+        contractualData
     ) => {
+        const baseTariffs =
+            contractualData
+                ?.baseTariffs;
+
+        const indexation =
+            contractualData
+                ?.indexation;
+
+        const gasTariffPencePerKWh =
+            baseTariffs
+                ?.gasPencePerKWh;
+
+        const gasCclPencePerKWh =
+            baseTariffs
+                ?.gasCclPencePerKWh;
+
         const values = [
             chpLthwUtilisedKWh,
             gasTariffPencePerKWh,
             gasCclPencePerKWh,
+            indexation,
             referenceBoilerEfficiency
         ];
 
@@ -7345,9 +8035,17 @@ function calculateChpLthwGuaranteedSaving(site) {
             chpLthwUtilisedKWh /
             referenceBoilerEfficiency;
 
+        const indexedGasTariffPencePerKWh =
+            gasTariffPencePerKWh *
+            (1 + indexation);
+
+        const indexedGasCclPencePerKWh =
+            gasCclPencePerKWh *
+            (1 + indexation);
+
         const contractualGasRatePencePerKWh =
-            gasTariffPencePerKWh +
-            gasCclPencePerKWh;
+            indexedGasTariffPencePerKWh +
+            indexedGasCclPencePerKWh;
 
         return (
             equivalentReferenceBoilerGasKWh *
@@ -7356,11 +8054,78 @@ function calculateChpLthwGuaranteedSaving(site) {
         );
     };
 
+    const actualSavings = rows
+        .map(row => {
+            const contractualData =
+                getContractualTariffForDate(
+                    site,
+                    row.date
+                );
+
+            const chpLthwUtilisedKWh =
+                row.operationalMetrics
+                    ?.chpLthwUtilised;
+
+            const exhaustRecoveredLthwKWh =
+                row.operationalMetrics
+                    ?.chpExhaustRecoveredLthwKWh;
+
+            const actualLthwKWh =
+                Number.isFinite(
+                    chpLthwUtilisedKWh
+                )
+                    ? (
+                        chpLthwUtilisedKWh +
+                        (
+                            Number.isFinite(
+                                exhaustRecoveredLthwKWh
+                            )
+                                ? exhaustRecoveredLthwKWh
+                                : 0
+                        )
+                    )
+                    : null;
+
+            return calculateSaving(
+                actualLthwKWh,
+                contractualData
+            );
+        })
+        .filter(Number.isFinite);
+
+    const forecastSavings = rows
+        .map(row => {
+            const contractualData =
+                getContractualTariffForDate(
+                    site,
+                    row.date
+                );
+
+            return calculateSaving(
+                row.operationalMetrics
+                    ?.forecastChpLthwUtilised,
+                contractualData
+            );
+        })
+        .filter(Number.isFinite);
+
     const actual =
-        calculateSaving(chpLthw.actual);
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     const forecast =
-        calculateSaving(chpLthw.forecast);
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -7373,42 +8138,92 @@ function calculateChpGasInputCost(site) {
         site.hourly || []
     );
 
-    const gasTariffPencePerKWh =
-        getSiteConfig(site.name)
-            ?.supportingData
-            ?.contractualTariffs
-            ?.gasPencePerKWh;
-
     const calculateCost = (
-        chpGasKWh
+        chpGasKWh,
+        contractualData
     ) => {
-        if (
-            !Number.isFinite(chpGasKWh) ||
-            !Number.isFinite(gasTariffPencePerKWh)
-        ) {
+        const baseTariffs =
+            contractualData
+                ?.baseTariffs;
+
+        const indexation =
+            contractualData
+                ?.indexation;
+
+        const gasTariffPencePerKWh =
+            baseTariffs
+                ?.gasPencePerKWh;
+
+        const values = [
+            chpGasKWh,
+            gasTariffPencePerKWh,
+            indexation
+        ];
+
+        if (!values.every(Number.isFinite)) {
             return null;
         }
 
+        const indexedGasTariffPencePerKWh =
+            gasTariffPencePerKWh *
+            (1 + indexation);
+
         return -(
             chpGasKWh *
-            gasTariffPencePerKWh /
+            indexedGasTariffPencePerKWh /
             100
         );
     };
 
-    const actual = calculateCost(
-        sumOperationalMetric(
-            rows,
-            'chpGasEnergyKWh'
-        )
-    );
+    const actualCosts = rows
+        .map(row => {
+            const contractualData =
+                getContractualTariffForDate(
+                    site,
+                    row.date
+                );
 
-    const forecast = calculateCost(
-        sumOperationalMetric(
-            rows,
-            'forecastChpGasEnergyKWh'
-        )
-    );
+            return calculateCost(
+                row.operationalMetrics
+                    ?.chpGasEnergyKWh,
+                contractualData
+            );
+        })
+        .filter(Number.isFinite);
+
+    const forecastCosts = rows
+        .map(row => {
+            const contractualData =
+                getContractualTariffForDate(
+                    site,
+                    row.date
+                );
+
+            return calculateCost(
+                row.operationalMetrics
+                    ?.forecastChpGasEnergyKWh,
+                contractualData
+            );
+        })
+        .filter(Number.isFinite);
+
+    const actual =
+        actualCosts.length > 0
+            ? actualCosts.reduce(
+                (total, cost) =>
+                    total + cost,
+                0
+            )
+            : null;
+
+    const forecast =
+        forecastCosts.length > 0
+            ? forecastCosts.reduce(
+                (total, cost) =>
+                    total + cost,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -7417,39 +8232,98 @@ function calculateChpGasInputCost(site) {
 }
 
 // Positive contractual adjustment matching the source workbook.
-// Reporting team to confirm why boiler-gas CCL is credited without
-// a corresponding boiler-gas cost in this savings section.
+// Reporting team to confirm why boiler-gas CCL is credited 
 function calculateBoilerGasCclAdjustment(site) {
-    const rows = getFilteredRows(site.hourly || []);
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
 
-    const gasCclPencePerKWh =
-        getSiteConfig(site.name)
-            ?.supportingData
-            ?.contractualTariffs
-            ?.gasCclPencePerKWh;
+    const calculateAdjustment = (
+        boilerGasKWh,
+        contractualData
+    ) => {
+        const baseTariffs =
+            contractualData
+                ?.baseTariffs;
 
-    const calculateAdjustment = boilerGasKWh => {
-        if (
-            !Number.isFinite(boilerGasKWh) ||
-            !Number.isFinite(gasCclPencePerKWh)
-        ) {
+        const indexation =
+            contractualData
+                ?.indexation;
+
+        const gasCclPencePerKWh =
+            baseTariffs
+                ?.gasCclPencePerKWh;
+
+        const values = [
+            boilerGasKWh,
+            gasCclPencePerKWh,
+            indexation
+        ];
+
+        if (!values.every(Number.isFinite)) {
             return null;
         }
 
+        const indexedGasCclPencePerKWh =
+            gasCclPencePerKWh *
+            (1 + indexation);
+
         return (
             boilerGasKWh *
-            gasCclPencePerKWh /
+            indexedGasCclPencePerKWh /
             100
         );
     };
 
-    const actual = calculateAdjustment(
-        sumOperationalMetric(rows, 'boilerGasEnergyKWh')
-    );
+    const actualSavings = rows
+        .map(row => {
+            const contractualData =
+                getContractualTariffForDate(
+                    site,
+                    row.date
+                );
 
-    const forecast = calculateAdjustment(
-        sumOperationalMetric(rows, 'forecastBoilerGasEnergyKWh')
-    );
+            return calculateAdjustment(
+                row.operationalMetrics
+                    ?.boilerGasEnergyKWh,
+                contractualData
+            );
+        })
+        .filter(Number.isFinite);
+
+    const forecastSavings = rows
+        .map(row => {
+            const contractualData =
+                getContractualTariffForDate(
+                    site,
+                    row.date
+                );
+
+            return calculateAdjustment(
+                row.operationalMetrics
+                    ?.forecastBoilerGasEnergyKWh,
+                contractualData
+            );
+        })
+        .filter(Number.isFinite);
+
+    const actual =
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
+
+    const forecast =
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -7458,76 +8332,224 @@ function calculateBoilerGasCclAdjustment(site) {
 }
 
 function calculateBoilerEfficiencyImprovementSaving(site) {
-    const rows = getFilteredRows(site.hourly || []);
-
-    const boilerEfficiency =
-        calculateGasBoilerEfficiency(site);
-
-    const siteConfig =
-        getSiteConfig(site.name);
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
 
     const referenceBoilerEfficiency =
-        siteConfig
+        getSiteConfig(site.name)
             ?.calculationFactors
             ?.referenceBoilerEfficiency;
 
-    const gasTariffPencePerKWh =
-        siteConfig
-            ?.supportingData
-            ?.contractualTariffs
-            ?.gasPencePerKWh;
+    if (
+        !Number.isFinite(
+            referenceBoilerEfficiency
+        ) ||
+        referenceBoilerEfficiency <= 0
+    ) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    /*
+     * Boiler Efficiency is an aggregate calculation.
+     *
+     * Rows are therefore grouped by contract year so:
+     *
+     * Contract Year 1 heat/gas
+     * → Contract Year 1 efficiency
+     * → Contract Year 1 tariff/indexation
+     *
+     * Contract Year 2 heat/gas
+     * → Contract Year 2 efficiency
+     * → Contract Year 2 tariff/indexation
+     *
+     * The resulting £ savings are then summed.
+     */
+    const rowsByContractYear =
+        new Map();
+
+    rows.forEach(row => {
+        const contractualData =
+            getContractualTariffForDate(
+                site,
+                row.date
+            );
+
+        if (!contractualData) {
+            return;
+        }
+
+        const contractYear =
+            contractualData.contractYear;
+
+        if (
+            !rowsByContractYear.has(
+                contractYear
+            )
+        ) {
+            rowsByContractYear.set(
+                contractYear,
+                {
+                    rows: [],
+                    contractualData
+                }
+            );
+        }
+
+        rowsByContractYear
+            .get(contractYear)
+            .rows
+            .push(row);
+    });
 
     const calculateSaving = (
         boilerHeatKWh,
-        boilerEfficiencyPercent
+        boilerGasKWh,
+        contractualData
     ) => {
+        const baseTariffs =
+            contractualData
+                ?.baseTariffs;
+
+        const indexation =
+            contractualData
+                ?.indexation;
+
+        const gasTariffPencePerKWh =
+            baseTariffs
+                ?.gasPencePerKWh;
+
+        const gasCclPencePerKWh =
+            baseTariffs
+                ?.gasCclPencePerKWh;
+
+        const values = [
+            boilerHeatKWh,
+            boilerGasKWh,
+            gasTariffPencePerKWh,
+            gasCclPencePerKWh,
+            indexation
+        ];
+
         if (
-            !Number.isFinite(boilerHeatKWh) ||
-            !Number.isFinite(boilerEfficiencyPercent) ||
-            boilerEfficiencyPercent <= 0 ||
-            !Number.isFinite(referenceBoilerEfficiency) ||
-            referenceBoilerEfficiency <= 0 ||
-            !Number.isFinite(gasTariffPencePerKWh)
+            !values.every(Number.isFinite) ||
+            boilerGasKWh <= 0
         ) {
             return null;
         }
 
-        const calculatedBoilerEfficiency =
-            boilerEfficiencyPercent / 100;
-
-        const gasAtReferenceEfficiency =
+        const boilerEfficiency =
             boilerHeatKWh /
-            referenceBoilerEfficiency;
+            boilerGasKWh;
 
-        const gasAtCalculatedEfficiency =
-            boilerHeatKWh /
-            calculatedBoilerEfficiency;
+        if (
+            !Number.isFinite(
+                boilerEfficiency
+            ) ||
+            boilerEfficiency <= 0
+        ) {
+            return null;
+        }
+
+        const indexedGasRatePencePerKWh =
+            (
+                gasTariffPencePerKWh +
+                gasCclPencePerKWh
+            ) *
+            (1 + indexation);
+
+        const gasSavingKWh =
+            boilerHeatKWh *
+            (
+                1 /
+                    referenceBoilerEfficiency -
+                1 /
+                    boilerEfficiency
+            );
 
         return (
-            (
-                gasAtReferenceEfficiency -
-                gasAtCalculatedEfficiency
-            ) *
-            gasTariffPencePerKWh /
+            gasSavingKWh *
+            indexedGasRatePencePerKWh /
             100
         );
     };
 
-    const actual = calculateSaving(
-        sumOperationalMetric(
-            rows,
-            'boilerSteamKWh'
-        ),
-        boilerEfficiency.actual
+    const actualSavings = [];
+    const forecastSavings = [];
+
+    rowsByContractYear.forEach(
+        ({
+            rows: contractYearRows,
+            contractualData
+        }) => {
+            const actualSaving =
+                calculateSaving(
+                    sumOperationalMetric(
+                        contractYearRows,
+                        'boilerSteamKWh'
+                    ),
+                    sumOperationalMetric(
+                        contractYearRows,
+                        'boilerGasEnergyKWh'
+                    ),
+                    contractualData
+                );
+
+            if (
+                Number.isFinite(
+                    actualSaving
+                )
+            ) {
+                actualSavings.push(
+                    actualSaving
+                );
+            }
+
+            const forecastSaving =
+                calculateSaving(
+                    sumOperationalMetric(
+                        contractYearRows,
+                        'forecastBoilerSteamKWh'
+                    ),
+                    sumOperationalMetric(
+                        contractYearRows,
+                        'forecastBoilerGasEnergyKWh'
+                    ),
+                    contractualData
+                );
+
+            if (
+                Number.isFinite(
+                    forecastSaving
+                )
+            ) {
+                forecastSavings.push(
+                    forecastSaving
+                );
+            }
+        }
     );
 
-    const forecast = calculateSaving(
-        sumOperationalMetric(
-            rows,
-            'forecastBoilerSteamKWh'
-        ),
-        boilerEfficiency.forecast
-    );
+    const actual =
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
+
+    const forecast =
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -7536,73 +8558,135 @@ function calculateBoilerEfficiencyImprovementSaving(site) {
 }
 
 function calculateSolarPvSaving(site) {
-    const solarDay =
-        calculateSolarGenerationDay(site);
-
-    const solarNight =
-        calculateSolarGenerationNight(site);
-
-    const contractualTariffs =
-        getSiteConfig(site.name)
-            ?.supportingData
-            ?.contractualTariffs;
-
-    const dayTariffPencePerKWh =
-        contractualTariffs
-            ?.importElectricityDayPencePerKWh;
-
-    const nightTariffPencePerKWh =
-        contractualTariffs
-            ?.importElectricityNightPencePerKWh;
-
-    const electricityCclPencePerKWh =
-        contractualTariffs
-            ?.electricityCclPencePerKWh;
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
 
     const calculateSaving = (
         solarDayKWh,
-        solarNightKWh
+        solarNightKWh,
+        contractualData
     ) => {
+        const baseTariffs =
+            contractualData
+                ?.baseTariffs;
+
+        const indexation =
+            contractualData
+                ?.indexation;
+
+        const dayTariffPencePerKWh =
+            baseTariffs
+                ?.importElectricityDayPencePerKWh;
+
+        const nightTariffPencePerKWh =
+            baseTariffs
+                ?.importElectricityNightPencePerKWh;
+
+        const electricityCclPencePerKWh =
+            baseTariffs
+                ?.electricityCclPencePerKWh;
+
         const values = [
             solarDayKWh,
             solarNightKWh,
             dayTariffPencePerKWh,
             nightTariffPencePerKWh,
-            electricityCclPencePerKWh
+            electricityCclPencePerKWh,
+            indexation
         ];
 
         if (!values.every(Number.isFinite)) {
             return null;
         }
 
+        const indexedDayTariffPencePerKWh =
+            dayTariffPencePerKWh *
+            (1 + indexation);
+
+        const indexedNightTariffPencePerKWh =
+            nightTariffPencePerKWh *
+            (1 + indexation);
+
+        const indexedElectricityCclPencePerKWh =
+            electricityCclPencePerKWh *
+            (1 + indexation);
+
         const daySaving =
             solarDayKWh *
             (
-                dayTariffPencePerKWh +
-                electricityCclPencePerKWh
+                indexedDayTariffPencePerKWh +
+                indexedElectricityCclPencePerKWh
             ) /
             100;
 
         const nightSaving =
             solarNightKWh *
             (
-                nightTariffPencePerKWh +
-                electricityCclPencePerKWh
+                indexedNightTariffPencePerKWh +
+                indexedElectricityCclPencePerKWh
             ) /
             100;
 
-        return daySaving + nightSaving;
+        return (
+            daySaving +
+            nightSaving
+        );
     };
 
-    const actual = calculateSaving(
-        solarDay.actual,
-        solarNight.actual
-    );
+    const actualSavings = rows
+        .map(row => {
+            const contractualData =
+                getContractualTariffForDate(
+                    site,
+                    row.date
+                );
 
-    const forecast = calculateSaving(
-        solarDay.forecast,
-        solarNight.forecast
-    );
+            return calculateSaving(
+                row.operationalMetrics
+                    ?.solarGenerationDayKWh,
+                row.operationalMetrics
+                    ?.solarGenerationNightKWh,
+                contractualData
+            );
+        })
+        .filter(Number.isFinite);
+
+    const forecastSavings = rows
+        .map(row => {
+            const contractualData =
+                getContractualTariffForDate(
+                    site,
+                    row.date
+                );
+
+            return calculateSaving(
+                row.operationalMetrics
+                    ?.forecastSolarGenerationDayKWh,
+                row.operationalMetrics
+                    ?.forecastSolarGenerationNightKWh,
+                contractualData
+            );
+        })
+        .filter(Number.isFinite);
+
+    const actual =
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
+
+    const forecast =
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -7611,84 +8695,19 @@ function calculateSolarPvSaving(site) {
 }
 
 function calculateHeatPumpGuaranteeAdjustment(site) {
-    const generatedHeat =
-        calculateHeatPumpGeneratedHeat(site);
-
-    const electricityDay =
-        calculateHeatPumpElectricityDay(site);
-
-    const electricityNight =
-        calculateHeatPumpElectricityNight(site);
-
-    const siteConfig =
-        getSiteConfig(site.name);
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
 
     const referenceBoilerEfficiency =
-        siteConfig
+        getSiteConfig(site.name)
             ?.calculationFactors
             ?.referenceBoilerEfficiency;
 
-    const contractualTariffs =
-        siteConfig
-            ?.supportingData
-            ?.contractualTariffs;
-
-    const gasTariffPencePerKWh =
-        contractualTariffs
-            ?.gasPencePerKWh;
-
-    const gasCclPencePerKWh =
-        contractualTariffs
-            ?.gasCclPencePerKWh;
-
-    const dayTariffPencePerKWh =
-        contractualTariffs
-            ?.importElectricityDayPencePerKWh;
-
-    const nightTariffPencePerKWh =
-        contractualTariffs
-            ?.importElectricityNightPencePerKWh;
-
-    const electricityCclPencePerKWh =
-        contractualTariffs
-            ?.electricityCclPencePerKWh;
-
-    const psdsHeatKWh =
-        generatedHeat.forecast;
-
-    const actualHeatKWh =
-        generatedHeat.actual;
-
-    const psdsElectricityDayKWh =
-        electricityDay.forecast;
-
-    const actualElectricityDayKWh =
-        electricityDay.actual;
-
-    const psdsElectricityNightKWh =
-        electricityNight.forecast;
-
-    const actualElectricityNightKWh =
-        electricityNight.actual;
-
-    const values = [
-        psdsHeatKWh,
-        actualHeatKWh,
-        psdsElectricityDayKWh,
-        actualElectricityDayKWh,
-        psdsElectricityNightKWh,
-        actualElectricityNightKWh,
-        referenceBoilerEfficiency,
-        gasTariffPencePerKWh,
-        gasCclPencePerKWh,
-        dayTariffPencePerKWh,
-        nightTariffPencePerKWh,
-        electricityCclPencePerKWh
-    ];
-
     if (
-        !values.every(Number.isFinite) ||
-        psdsHeatKWh <= 0 ||
+        !Number.isFinite(
+            referenceBoilerEfficiency
+        ) ||
         referenceBoilerEfficiency <= 0
     ) {
         return calculateActualForecastVariance(
@@ -7698,127 +8717,334 @@ function calculateHeatPumpGuaranteeAdjustment(site) {
     }
 
     /*
-     * Heat Pump Maths E6:
-     * =IF(D6<C6,D6,C6)
+     * Heat Pump Maths is an aggregate calculation.
+     *
+     * Each contract-year portion is calculated
+     * independently using that contract year's
+     * tariff values and indexation.
      */
-    const rebaselinedHeatKWh =
-        Math.min(
+    const rowsByContractYear =
+        new Map();
+
+    rows.forEach(row => {
+        const contractualData =
+            getContractualTariffForDate(
+                site,
+                row.date
+            );
+
+        if (!contractualData) {
+            return;
+        }
+
+        const contractYear =
+            contractualData.contractYear;
+
+        if (
+            !rowsByContractYear.has(
+                contractYear
+            )
+        ) {
+            rowsByContractYear.set(
+                contractYear,
+                {
+                    rows: [],
+                    contractualData
+                }
+            );
+        }
+
+        rowsByContractYear
+            .get(contractYear)
+            .rows
+            .push(row);
+    });
+
+    const calculateFinancialImpact = (
+        contractYearRows,
+        contractualData
+    ) => {
+        const generatedHeat =
+            calculateHeatPumpGeneratedHeat(
+                site,
+                contractYearRows
+            );
+
+        const electricityDay =
+            calculateHeatPumpElectricityDay(
+                site,
+                contractYearRows
+            );
+
+        const electricityNight =
+            calculateHeatPumpElectricityNight(
+                site,
+                contractYearRows
+            );
+
+        const psdsHeatKWh =
+            generatedHeat.forecast;
+
+        const actualHeatKWh =
+            generatedHeat.actual;
+
+        const psdsElectricityDayKWh =
+            electricityDay.forecast;
+
+        const actualElectricityDayKWh =
+            electricityDay.actual;
+
+        const psdsElectricityNightKWh =
+            electricityNight.forecast;
+
+        const actualElectricityNightKWh =
+            electricityNight.actual;
+
+        const baseTariffs =
+            contractualData
+                ?.baseTariffs;
+
+        const indexation =
+            contractualData
+                ?.indexation;
+
+        const gasTariffPencePerKWh =
+            baseTariffs
+                ?.gasPencePerKWh;
+
+        const gasCclPencePerKWh =
+            baseTariffs
+                ?.gasCclPencePerKWh;
+
+        const dayTariffPencePerKWh =
+            baseTariffs
+                ?.importElectricityDayPencePerKWh;
+
+        const nightTariffPencePerKWh =
+            baseTariffs
+                ?.importElectricityNightPencePerKWh;
+
+        const electricityCclPencePerKWh =
+            baseTariffs
+                ?.electricityCclPencePerKWh;
+
+        const values = [
+            psdsHeatKWh,
             actualHeatKWh,
-            psdsHeatKWh
+            psdsElectricityDayKWh,
+            actualElectricityDayKWh,
+            psdsElectricityNightKWh,
+            actualElectricityNightKWh,
+            gasTariffPencePerKWh,
+            gasCclPencePerKWh,
+            dayTariffPencePerKWh,
+            nightTariffPencePerKWh,
+            electricityCclPencePerKWh,
+            indexation
+        ];
+
+        if (
+            !values.every(Number.isFinite) ||
+            psdsHeatKWh <= 0
+        ) {
+            return null;
+        }
+
+        const indexedGasTariffPencePerKWh =
+            gasTariffPencePerKWh *
+            (1 + indexation);
+
+        const indexedGasCclPencePerKWh =
+            gasCclPencePerKWh *
+            (1 + indexation);
+
+        const indexedDayTariffPencePerKWh =
+            dayTariffPencePerKWh *
+            (1 + indexation);
+
+        const indexedNightTariffPencePerKWh =
+            nightTariffPencePerKWh *
+            (1 + indexation);
+
+        const indexedElectricityCclPencePerKWh =
+            electricityCclPencePerKWh *
+            (1 + indexation);
+
+        // Heat Pump Maths E6
+        const rebaselinedHeatKWh =
+            Math.min(
+                actualHeatKWh,
+                psdsHeatKWh
+            );
+
+        // Heat Pump Maths F6
+        const heatVarianceKWh =
+            Math.max(
+                actualHeatKWh -
+                    psdsHeatKWh,
+                0
+            );
+
+        // Heat Pump Maths E7
+        const rebaselinedElectricityDayKWh =
+            rebaselinedHeatKWh *
+            (
+                psdsElectricityDayKWh /
+                psdsHeatKWh
+            );
+
+        // Heat Pump Maths E8
+        const rebaselinedElectricityNightKWh =
+            rebaselinedHeatKWh *
+            (
+                psdsElectricityNightKWh /
+                psdsHeatKWh
+            );
+
+        // Heat Pump Maths F7
+        const electricityDayVarianceKWh =
+            rebaselinedElectricityDayKWh -
+            actualElectricityDayKWh;
+
+        // Heat Pump Maths F8
+        const electricityNightVarianceKWh =
+            rebaselinedElectricityNightKWh -
+            actualElectricityNightKWh;
+
+        const heatFinancialImpact =
+            (
+                heatVarianceKWh /
+                referenceBoilerEfficiency
+            ) *
+            (
+                indexedGasTariffPencePerKWh +
+                indexedGasCclPencePerKWh
+            ) /
+            100;
+
+        const dayElectricityFinancialImpact =
+            electricityDayVarianceKWh *
+            (
+                indexedDayTariffPencePerKWh +
+                indexedElectricityCclPencePerKWh
+            ) /
+            100;
+
+        const nightElectricityFinancialImpact =
+            electricityNightVarianceKWh *
+            (
+                indexedNightTariffPencePerKWh +
+                indexedElectricityCclPencePerKWh
+            ) /
+            100;
+
+        return (
+            heatFinancialImpact +
+            dayElectricityFinancialImpact +
+            nightElectricityFinancialImpact
         );
+    };
 
-    /*
-     * Heat Pump Maths F6:
-     * =IF(D6-C6<0,0,D6-C6)
-     */
-    const heatVarianceKWh =
-        Math.max(
-            actualHeatKWh -
-                psdsHeatKWh,
-            0
-        );
+    const actualSavings = [];
 
-    /*
-     * Heat Pump Maths E7/E8:
-     * =RebaselinedHeat *
-     *  (PSDS electricity / PSDS heat)
-     */
-    const rebaselinedElectricityDayKWh =
-        rebaselinedHeatKWh *
-        (
-            psdsElectricityDayKWh /
-            psdsHeatKWh
-        );
+    rowsByContractYear.forEach(
+        ({
+            rows: contractYearRows,
+            contractualData
+        }) => {
+            const saving =
+                calculateFinancialImpact(
+                    contractYearRows,
+                    contractualData
+                );
 
-    const rebaselinedElectricityNightKWh =
-        rebaselinedHeatKWh *
-        (
-            psdsElectricityNightKWh /
-            psdsHeatKWh
-        );
+            if (Number.isFinite(saving)) {
+                actualSavings.push(saving);
+            }
+        }
+    );
 
-    /*
-     * Heat Pump Maths F7/F8:
-     * =Rebaselined electricity - Actual electricity
-     */
-    const electricityDayVarianceKWh =
-        rebaselinedElectricityDayKWh -
-        actualElectricityDayKWh;
+    const actual =
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
-    const electricityNightVarianceKWh =
-        rebaselinedElectricityNightKWh -
-        actualElectricityNightKWh;
+    // Workbook Forecast = £0.
+    const forecast = 0;
 
-    const heatFinancialImpact =
-        (
-            heatVarianceKWh /
-            referenceBoilerEfficiency
-        ) *
-        (
-            gasTariffPencePerKWh +
-            gasCclPencePerKWh
-        ) /
-        100;
-
-    const dayElectricityFinancialImpact =
-        electricityDayVarianceKWh *
-        (
-            dayTariffPencePerKWh +
-            electricityCclPencePerKWh
-        ) /
-        100;
-
-    const nightElectricityFinancialImpact =
-        electricityNightVarianceKWh *
-        (
-            nightTariffPencePerKWh +
-            electricityCclPencePerKWh
-        ) /
-        100;
-
-    const financialImpact =
-        heatFinancialImpact +
-        dayElectricityFinancialImpact +
-        nightElectricityFinancialImpact;
-
-    /*
-     * The Performance Report places the already-calculated
-     * Heat Pump Maths financial impact in Actual, uses zero
-     * for Forecast, and therefore reports the same value
-     * as Variance.
-     */
     return calculateActualForecastVariance(
-        financialImpact,
-        0
+        actual,
+        forecast
     );
 }
 
 // Net savings - Cheltenham uses this
 function calculateNetCarbonGuaranteedSaving(site) {
-    const netCarbonSaving =
-        calculateNetCarbonSaving(site);
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
 
-    const supportingData =
-        getSiteConfig(site.name)
-            ?.supportingData;
+    const rowsByContractYear =
+        new Map();
 
-    const baseValuePerTonne =
-        supportingData
-            ?.contractualTariffs
-            ?.carbonSavingsBaseValuePerTonne;
+    rows.forEach(row => {
+        const contractualData =
+            getContractualTariffForDate(
+                site,
+                row.date
+            );
 
-    const indexation =
-        supportingData
-            ?.indexation;
+        if (!contractualData) {
+            return;
+        }
+
+        const contractYear =
+            contractualData.contractYear;
+
+        if (
+            !rowsByContractYear.has(
+                contractYear
+            )
+        ) {
+            rowsByContractYear.set(
+                contractYear,
+                {
+                    rows: [],
+                    contractualData
+                }
+            );
+        }
+
+        rowsByContractYear
+            .get(contractYear)
+            .rows
+            .push(row);
+    });
 
     const calculateValue = (
-        carbonSavingTonnes
+        carbonSavingTonnes,
+        contractualData
     ) => {
-        if (
-            !Number.isFinite(carbonSavingTonnes) ||
-            !Number.isFinite(baseValuePerTonne) ||
-            !Number.isFinite(indexation)
-        ) {
+        const baseValuePerTonne =
+            contractualData
+                ?.baseTariffs
+                ?.carbonSavingsBaseValuePerTonne;
+
+        const indexation =
+            contractualData
+                ?.indexation;
+
+        const values = [
+            carbonSavingTonnes,
+            baseValuePerTonne,
+            indexation
+        ];
+
+        if (!values.every(Number.isFinite)) {
             return null;
         }
 
@@ -7832,13 +9058,79 @@ function calculateNetCarbonGuaranteedSaving(site) {
         );
     };
 
-    const actual = calculateValue(
-        netCarbonSaving.actual
+    const actualSavings = [];
+    const forecastSavings = [];
+
+    rowsByContractYear.forEach(
+        ({
+            rows: contractYearRows,
+            contractualData
+        }) => {
+            /*
+             * Re-use the existing Net Carbon calculation,
+             * but give it only this contract year's rows.
+             */
+            const contractYearSite = {
+                ...site,
+                hourly: contractYearRows
+            };
+
+            const netCarbonSaving =
+                calculateNetCarbonSaving(
+                    contractYearSite
+                );
+
+            const actualSaving =
+                calculateValue(
+                    netCarbonSaving.actual,
+                    contractualData
+                );
+
+            if (
+                Number.isFinite(
+                    actualSaving
+                )
+            ) {
+                actualSavings.push(
+                    actualSaving
+                );
+            }
+
+            const forecastSaving =
+                calculateValue(
+                    netCarbonSaving.forecast,
+                    contractualData
+                );
+
+            if (
+                Number.isFinite(
+                    forecastSaving
+                )
+            ) {
+                forecastSavings.push(
+                    forecastSaving
+                );
+            }
+        }
     );
 
-    const forecast = calculateValue(
-        netCarbonSaving.forecast
-    );
+    const actual =
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
+
+    const forecast =
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -7848,44 +9140,221 @@ function calculateNetCarbonGuaranteedSaving(site) {
 
 // Heat pump carbon saving - Christie and Northwick use this
 function calculateHeatPumpCarbonGuaranteedSaving(site) {
-    const heatPumpCarbon =
-        calculateHeatPumpCarbonSaving(site);
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
 
-    const supportingData =
-        getSiteConfig(site.name)
-            ?.supportingData;
+    const siteConfig =
+        getSiteConfig(site.name);
 
-    const baseValuePerTonne =
-        supportingData
-            ?.contractualTariffs
-            ?.carbonSavingsBaseValuePerTonne;
+    const referenceBoilerEfficiency =
+        siteConfig
+            ?.calculationFactors
+            ?.referenceBoilerEfficiency;
 
-    const indexation =
-        supportingData
-            ?.indexation;
+    const gasCarbonFactor =
+        site.metrics
+            ?.carbonFactorGas ?? null;
+
+    const electricityCarbonFactor =
+        site.metrics
+            ?.carbonFactorElec ?? null;
+
+    if (
+        !Number.isFinite(
+            referenceBoilerEfficiency
+        ) ||
+        referenceBoilerEfficiency <= 0 ||
+        !Number.isFinite(
+            gasCarbonFactor
+        ) ||
+        !Number.isFinite(
+            electricityCarbonFactor
+        )
+    ) {
+        return calculateActualForecastVariance(
+            null,
+            0
+        );
+    }
+
+    /*
+     * Heat Pump Carbon is aggregate.
+     *
+     * Each contract year's Heat Pump carbon is therefore
+     * calculated separately and valued using that
+     * contract year's indexation.
+     */
+    const rowsByContractYear =
+        new Map();
+
+    rows.forEach(row => {
+        const contractualData =
+            getContractualTariffForDate(
+                site,
+                row.date
+            );
+
+        if (!contractualData) {
+            return;
+        }
+
+        const contractYear =
+            contractualData.contractYear;
+
+        if (
+            !rowsByContractYear.has(
+                contractYear
+            )
+        ) {
+            rowsByContractYear.set(
+                contractYear,
+                {
+                    rows: [],
+                    contractualData
+                }
+            );
+        }
+
+        rowsByContractYear
+            .get(contractYear)
+            .rows
+            .push(row);
+    });
 
     const calculateValue = (
-        carbonSavingTonnes
+        contractYearRows,
+        contractualData
     ) => {
-        if (
-            !Number.isFinite(carbonSavingTonnes) ||
-            !Number.isFinite(baseValuePerTonne) ||
-            !Number.isFinite(indexation)
-        ) {
+        const actualHeatKWh =
+            sumOperationalMetric(
+                contractYearRows,
+                'heatPumpGeneratedHeatKWh'
+            );
+
+        const forecastHeatKWh =
+            sumOperationalMetric(
+                contractYearRows,
+                'forecastHeatPumpGeneratedHeatKWh'
+            );
+
+        const actualElectricityDayKWh =
+            sumOperationalMetric(
+                contractYearRows,
+                'heatPumpElectricityDayKWh'
+            );
+
+        const forecastElectricityDayKWh =
+            sumOperationalMetric(
+                contractYearRows,
+                'forecastHeatPumpElectricityDayKWh'
+            );
+
+        const actualElectricityNightKWh =
+            sumOperationalMetric(
+                contractYearRows,
+                'heatPumpElectricityNightKWh'
+            );
+
+        const forecastElectricityNightKWh =
+            sumOperationalMetric(
+                contractYearRows,
+                'forecastHeatPumpElectricityNightKWh'
+            );
+
+        const baseValuePerTonne =
+            contractualData
+                ?.baseTariffs
+                ?.carbonSavingsBaseValuePerTonne;
+
+        const indexation =
+            contractualData
+                ?.indexation;
+
+        const values = [
+            actualHeatKWh,
+            forecastHeatKWh,
+            actualElectricityDayKWh,
+            forecastElectricityDayKWh,
+            actualElectricityNightKWh,
+            forecastElectricityNightKWh,
+            baseValuePerTonne,
+            indexation
+        ];
+
+        if (!values.every(Number.isFinite)) {
             return null;
         }
 
+        const heatDifferenceKWh =
+            actualHeatKWh -
+            forecastHeatKWh;
+
+        const electricityDifferenceKWh =
+            (
+                actualElectricityDayKWh +
+                actualElectricityNightKWh
+            ) -
+            (
+                forecastElectricityDayKWh +
+                forecastElectricityNightKWh
+            );
+
+        const carbonSavingTonnes =
+            (
+                (
+                    heatDifferenceKWh /
+                    referenceBoilerEfficiency
+                ) *
+                gasCarbonFactor -
+                (
+                    electricityDifferenceKWh *
+                    electricityCarbonFactor
+                )
+            ) /
+            1000;
+
+        const indexedValuePerTonne =
+            baseValuePerTonne *
+            (1 + indexation);
+
         return (
             carbonSavingTonnes *
-            baseValuePerTonne *
-            (1 + indexation)
+            indexedValuePerTonne
         );
     };
 
-    const actual = calculateValue(
-        heatPumpCarbon.actual
+    const actualSavings = [];
+
+    rowsByContractYear.forEach(
+        ({
+            rows: contractYearRows,
+            contractualData
+        }) => {
+            const saving =
+                calculateValue(
+                    contractYearRows,
+                    contractualData
+                );
+
+            if (Number.isFinite(saving)) {
+                actualSavings.push(
+                    saving
+                );
+            }
+        }
     );
 
+    const actual =
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
+
+    // Workbook Forecast = £0.
     const forecast = 0;
 
     return calculateActualForecastVariance(
@@ -7895,94 +9364,191 @@ function calculateHeatPumpCarbonGuaranteedSaving(site) {
 }
 
 function calculateDuosGuaranteedSaving(site) {
-    const redDuos =
-        calculateDuosKWh(site, 'red');
-
-    const amberDuos =
-        calculateDuosKWh(site, 'amber');
-
-    const greenDuos =
-        calculateDuosKWh(site, 'green');
-
-    const supportingData =
-        getSiteConfig(site.name)
-            ?.supportingData;
-
-    const contractualTariffs =
-        supportingData
-            ?.contractualTariffs;
-
-    const redBaseRate =
-        contractualTariffs
-            ?.duosRedBasePencePerKWh;
-
-    const amberBaseRate =
-        contractualTariffs
-            ?.duosAmberBasePencePerKWh;
-
-    const greenBaseRate =
-        contractualTariffs
-            ?.duosGreenBasePencePerKWh;
-
-    const indexation =
-        supportingData
-            ?.indexation;
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
 
     const calculateSaving = (
-        redKWh,
-        amberKWh,
-        greenKWh
+        row,
+        actualOrForecast
     ) => {
+        const duosBand =
+            getDuosBand(
+                row,
+                site
+            );
+
+        if (!duosBand) {
+            return null;
+        }
+
+        const contractualData =
+            getContractualTariffForDate(
+                site,
+                row.date
+            );
+
+        const baseTariffs =
+            contractualData
+                ?.baseTariffs;
+
+        const indexation =
+            contractualData
+                ?.indexation;
+
+        const rateByBand = {
+            red:
+                baseTariffs
+                    ?.duosRedBasePencePerKWh,
+
+            amber:
+                baseTariffs
+                    ?.duosAmberBasePencePerKWh,
+
+            green:
+                baseTariffs
+                    ?.duosGreenBasePencePerKWh
+        };
+
+        const baseRatePencePerKWh =
+            rateByBand[duosBand];
+
+        if (
+            !Number.isFinite(
+                baseRatePencePerKWh
+            ) ||
+            !Number.isFinite(indexation)
+        ) {
+            return null;
+        }
+
+        const metrics =
+            row.operationalMetrics;
+
+        let generationDayKWh;
+        let generationNightKWh;
+        let exportDayKWh;
+        let exportNightKWh;
+        let parasiticDayKWh;
+        let parasiticNightKWh;
+
+        if (actualOrForecast === 'actual') {
+            generationDayKWh =
+                metrics
+                    ?.chpGenerationDayKWh;
+
+            generationNightKWh =
+                metrics
+                    ?.chpGenerationNightKWh;
+
+            exportDayKWh =
+                metrics
+                    ?.exportElectricityDayKWh;
+
+            exportNightKWh =
+                metrics
+                    ?.exportElectricityNightKWh;
+
+            parasiticDayKWh =
+                metrics
+                    ?.chpParasiticDayKWh;
+
+            parasiticNightKWh =
+                metrics
+                    ?.chpParasiticNightKWh;
+        } else {
+            generationDayKWh =
+                metrics
+                    ?.forecastChpGenerationDayKWh;
+
+            generationNightKWh =
+                metrics
+                    ?.forecastChpGenerationNightKWh;
+
+            exportDayKWh =
+                metrics
+                    ?.forecastExportElectricityDayKWh;
+
+            exportNightKWh =
+                metrics
+                    ?.forecastExportElectricityNightKWh;
+
+            parasiticDayKWh =
+                metrics
+                    ?.forecastChpParasiticDayKWh;
+
+            parasiticNightKWh =
+                metrics
+                    ?.forecastChpParasiticNightKWh;
+        }
+
         const values = [
-            redKWh,
-            amberKWh,
-            greenKWh,
-            redBaseRate,
-            amberBaseRate,
-            greenBaseRate,
-            indexation
+            generationDayKWh,
+            generationNightKWh,
+            exportDayKWh,
+            exportNightKWh,
+            parasiticDayKWh,
+            parasiticNightKWh
         ];
 
         if (!values.every(Number.isFinite)) {
             return null;
         }
 
-        const indexationMultiplier =
-            1 + indexation;
+        const duosKWh =
+            generationDayKWh +
+            generationNightKWh -
+            exportDayKWh -
+            exportNightKWh -
+            parasiticDayKWh -
+            parasiticNightKWh;
 
-        const indexedRedRate =
-            redBaseRate *
-            indexationMultiplier;
-
-        const indexedAmberRate =
-            amberBaseRate *
-            indexationMultiplier;
-
-        const indexedGreenRate =
-            greenBaseRate *
-            indexationMultiplier;
+        const indexedRatePencePerKWh =
+            baseRatePencePerKWh *
+            (1 + indexation);
 
         return (
-            redKWh *
-                indexedRedRate +
-            amberKWh *
-                indexedAmberRate +
-            greenKWh *
-                indexedGreenRate
-        ) / 100;
+            duosKWh *
+            indexedRatePencePerKWh /
+            100
+        );
     };
 
-    const actual = calculateSaving(
-        redDuos.actual,
-        amberDuos.actual,
-        greenDuos.actual
-    );
+    const actualSavings = rows
+        .map(row =>
+            calculateSaving(
+                row,
+                'actual'
+            )
+        )
+        .filter(Number.isFinite);
 
-    const forecast = calculateSaving(
-        redDuos.forecast,
-        amberDuos.forecast,
-        greenDuos.forecast
-    );
+    const forecastSavings = rows
+        .map(row =>
+            calculateSaving(
+                row,
+                'forecast'
+            )
+        )
+        .filter(Number.isFinite);
+
+    const actual =
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
+
+    const forecast =
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -7992,91 +9558,147 @@ function calculateDuosGuaranteedSaving(site) {
 
 // if site has solar...
 function calculateSolarDuosGuaranteedSaving(site) {
-    const redDuos =
-        calculateSolarDuosKWh(site, 'red');
-
-    const amberDuos =
-        calculateSolarDuosKWh(site, 'amber');
-
-    const greenDuos =
-        calculateSolarDuosKWh(site, 'green');
-
-    const supportingData =
-        getSiteConfig(site.name)
-            ?.supportingData;
-
-    const contractualTariffs =
-        supportingData
-            ?.contractualTariffs;
-
-    const redBaseRate =
-        contractualTariffs
-            ?.duosRedBasePencePerKWh;
-
-    const amberBaseRate =
-        contractualTariffs
-            ?.duosAmberBasePencePerKWh;
-
-    const greenBaseRate =
-        contractualTariffs
-            ?.duosGreenBasePencePerKWh;
-
-    const indexation =
-        supportingData
-            ?.indexation;
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
 
     const calculateSaving = (
-        redKWh,
-        amberKWh,
-        greenKWh
+        row,
+        actualOrForecast
     ) => {
+        const duosBand =
+            getDuosBand(
+                row,
+                site
+            );
+
+        if (!duosBand) {
+            return null;
+        }
+
+        const contractualData =
+            getContractualTariffForDate(
+                site,
+                row.date
+            );
+
+        const baseTariffs =
+            contractualData
+                ?.baseTariffs;
+
+        const indexation =
+            contractualData
+                ?.indexation;
+
+        const rateByBand = {
+            red:
+                baseTariffs
+                    ?.duosRedBasePencePerKWh,
+
+            amber:
+                baseTariffs
+                    ?.duosAmberBasePencePerKWh,
+
+            green:
+                baseTariffs
+                    ?.duosGreenBasePencePerKWh
+        };
+
+        const baseRatePencePerKWh =
+            rateByBand[duosBand];
+
+        if (
+            !Number.isFinite(
+                baseRatePencePerKWh
+            ) ||
+            !Number.isFinite(indexation)
+        ) {
+            return null;
+        }
+
+        const metrics =
+            row.operationalMetrics;
+
+        let solarDayKWh;
+        let solarNightKWh;
+
+        if (actualOrForecast === 'actual') {
+            solarDayKWh =
+                metrics
+                    ?.solarGenerationDayKWh;
+
+            solarNightKWh =
+                metrics
+                    ?.solarGenerationNightKWh;
+        } else {
+            solarDayKWh =
+                metrics
+                    ?.forecastSolarGenerationDayKWh;
+
+            solarNightKWh =
+                metrics
+                    ?.forecastSolarGenerationNightKWh;
+        }
+
         const values = [
-            redKWh,
-            amberKWh,
-            greenKWh,
-            redBaseRate,
-            amberBaseRate,
-            greenBaseRate,
-            indexation
+            solarDayKWh,
+            solarNightKWh
         ];
 
         if (!values.every(Number.isFinite)) {
             return null;
         }
 
-        const indexationMultiplier =
-            1 + indexation;
+        const solarKWh =
+            solarDayKWh +
+            solarNightKWh;
 
-        const redRate =
-            redBaseRate *
-            indexationMultiplier;
-
-        const amberRate =
-            amberBaseRate *
-            indexationMultiplier;
-
-        const greenRate =
-            greenBaseRate *
-            indexationMultiplier;
+        const indexedRatePencePerKWh =
+            baseRatePencePerKWh *
+            (1 + indexation);
 
         return (
-            redKWh * redRate +
-            amberKWh * amberRate +
-            greenKWh * greenRate
-        ) / 100;
+            solarKWh *
+            indexedRatePencePerKWh /
+            100
+        );
     };
 
-    const actual = calculateSaving(
-        redDuos.actual,
-        amberDuos.actual,
-        greenDuos.actual
-    );
+    const actualSavings = rows
+        .map(row =>
+            calculateSaving(
+                row,
+                'actual'
+            )
+        )
+        .filter(Number.isFinite);
 
-    const forecast = calculateSaving(
-        redDuos.forecast,
-        amberDuos.forecast,
-        greenDuos.forecast
-    );
+    const forecastSavings = rows
+        .map(row =>
+            calculateSaving(
+                row,
+                'forecast'
+            )
+        )
+        .filter(Number.isFinite);
+
+    const actual =
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
+
+    const forecast =
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -8085,24 +9707,14 @@ function calculateSolarDuosGuaranteedSaving(site) {
 }
 
 function calculateEcmsDuosSaving(site) {
-    const runHours =
-        calculateChpRunHours(site);
-
-    const plannedDowntime =
-        calculatePlannedDowntime(site);
-
-    const siteConfig =
-        getSiteConfig(site.name);
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
 
     const demandSideSavings =
-        siteConfig
+        getSiteConfig(site.name)
             ?.supportingData
             ?.demandSideSavings;
-
-    const tariffs =
-        siteConfig
-            ?.supportingData
-            ?.contractualTariffs;
 
     const redKWh =
         demandSideSavings
@@ -8116,173 +9728,227 @@ function calculateEcmsDuosSaving(site) {
         demandSideSavings
             ?.ecmsAnnualDuosGreenKWh;
 
-    const redRate =
-        tariffs
-            ?.duosRedBasePencePerKWh;
-
-    const amberRate =
-        tariffs
-            ?.duosAmberBasePencePerKWh;
-
-    const greenRate =
-        tariffs
-            ?.duosGreenBasePencePerKWh;
-
-    const contractPeriodHours =
-        calculateContractPeriodHours(site);
-
-    const forecastRunHours =
-        runHours.forecast;
-
-    const forecastPlannedDowntimeHours =
-        plannedDowntime.forecast;
-
-    const values = [
+    const annualValues = [
         redKWh,
         amberKWh,
-        greenKWh,
-        redRate,
-        amberRate,
-        greenRate,
-        contractPeriodHours,
-        forecastRunHours,
-        forecastPlannedDowntimeHours
+        greenKWh
     ];
 
-    if (
-        !values.every(Number.isFinite) ||
-        contractPeriodHours <= 0
-    ) {
+    if (!annualValues.every(Number.isFinite)) {
         return null;
     }
 
-    const annualEcmsDuosValue =
-        redKWh * redRate / 100 +
-        amberKWh * amberRate / 100 +
-        greenKWh * greenRate / 100;
+    const rowsByContractYear =
+        new Map();
 
-    const eligibleHours =
-        forecastRunHours +
-        forecastPlannedDowntimeHours;
+    rows.forEach(row => {
+        const contractYear =
+            getContractYearForDate(
+                site,
+                row.date
+            );
 
-    return (
-        annualEcmsDuosValue *
-        (
-            eligibleHours /
-            contractPeriodHours
-        )
-    );
-}
+        const contractualData =
+            getContractualTariffForDate(
+                site,
+                row.date
+            );
 
-function calculateChpDowntimeExcusingCauseSaving(site) {
-    const excusingCauseDay =
-        calculateExcusingCauseDay(site);
-
-    const excusingCauseNight =
-        calculateExcusingCauseNight(site);
-
-    const model =
-        getSiteConfig(site.name)
-            ?.supportingData
-            ?.excusingCauseModel;
-
-    const calculateSaving = (
-        dayHours,
-        nightHours
-    ) => {
         if (
-            !Number.isFinite(dayHours) ||
-            !Number.isFinite(nightHours) ||
-            !Number.isFinite(model?.dayValuePoundsPerHour) ||
-            !Number.isFinite(model?.nightValuePoundsPerHour)
+            !contractYear ||
+            !contractualData
         ) {
-            return null;
+            return;
         }
 
-        return (
-            dayHours *
-                model.dayValuePoundsPerHour +
-            nightHours *
-                model.nightValuePoundsPerHour
-        );
-    };
+        if (
+            !rowsByContractYear.has(
+                contractYear.number
+            )
+        ) {
+            rowsByContractYear.set(
+                contractYear.number,
+                {
+                    rows: [],
+                    contractualData,
+                    contractYear
+                }
+            );
+        }
 
-    const actual = calculateSaving(
-        excusingCauseDay.actual,
-        excusingCauseNight.actual
+        rowsByContractYear
+            .get(contractYear.number)
+            .rows
+            .push(row);
+    });
+
+    const savings = [];
+
+    rowsByContractYear.forEach(
+        ({
+            rows: contractYearRows,
+            contractualData,
+            contractYear
+        }) => {
+            const baseTariffs =
+                contractualData
+                    ?.baseTariffs;
+
+            const indexation =
+                contractualData
+                    ?.indexation;
+
+            const redRate =
+                baseTariffs
+                    ?.duosRedBasePencePerKWh;
+
+            const amberRate =
+                baseTariffs
+                    ?.duosAmberBasePencePerKWh;
+
+            const greenRate =
+                baseTariffs
+                    ?.duosGreenBasePencePerKWh;
+
+            const values = [
+                redRate,
+                amberRate,
+                greenRate,
+                indexation
+            ];
+
+            if (!values.every(Number.isFinite)) {
+                return;
+            }
+
+            const indexedRedRate =
+                redRate *
+                (1 + indexation);
+
+            const indexedAmberRate =
+                amberRate *
+                (1 + indexation);
+
+            const indexedGreenRate =
+                greenRate *
+                (1 + indexation);
+
+            const annualEcmsDuosValue =
+                redKWh *
+                    indexedRedRate /
+                    100 +
+                amberKWh *
+                    indexedAmberRate /
+                    100 +
+                greenKWh *
+                    indexedGreenRate /
+                    100;
+
+            const forecastRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'forecastChpRunHours'
+                );
+
+            const potentialRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'potentialChpRunHours'
+                );
+
+            if (
+                !Number.isFinite(
+                    forecastRunHours
+                ) ||
+                !Number.isFinite(
+                    potentialRunHours
+                )
+            ) {
+                return;
+            }
+
+            /*
+             * Workbook:
+             *
+             * forecast planned downtime
+             * =
+             * potential run hours
+             * -
+             * forecast run hours
+             */
+            const forecastPlannedDowntimeHours =
+                Math.max(
+                    0,
+                    potentialRunHours -
+                    forecastRunHours
+                );
+
+            const eligibleHours =
+                forecastRunHours +
+                forecastPlannedDowntimeHours;
+
+            const startUtc =
+                Date.UTC(
+                    contractYear.start
+                        .getFullYear(),
+                    contractYear.start
+                        .getMonth(),
+                    contractYear.start
+                        .getDate()
+                );
+
+            const endExclusive =
+                new Date(
+                    contractYear.end
+                );
+
+            endExclusive.setDate(
+                endExclusive.getDate() + 1
+            );
+
+            const endUtc =
+                Date.UTC(
+                    endExclusive.getFullYear(),
+                    endExclusive.getMonth(),
+                    endExclusive.getDate()
+                );
+
+            const contractPeriodHours =
+                (
+                    endUtc -
+                    startUtc
+                ) /
+                (1000 * 60 * 60);
+
+            if (
+                !Number.isFinite(
+                    contractPeriodHours
+                ) ||
+                contractPeriodHours <= 0
+            ) {
+                return;
+            }
+
+            const saving =
+                annualEcmsDuosValue *
+                (
+                    eligibleHours /
+                    contractPeriodHours
+                );
+
+            if (Number.isFinite(saving)) {
+                savings.push(saving);
+            }
+        }
     );
 
-    /*
-     * Excusing causes are unplanned events, so there is no normal
-     * forecast saving. Use zero only if the reporting convention
-     * explicitly treats forecast excusing causes as zero.
-     */
-    const forecast = 0;
-
-    return calculateActualForecastVariance(
-        actual,
-        forecast
-    );
-}
-
-function calculateRestrictedChpOutputGuaranteeAdjustment(
-    site
-) {
-    const displacedElectricityDay =
-        calculateDisplacedElectricityDaySaving(site);
-
-    const displacedElectricityNight =
-        calculateDisplacedElectricityNightSaving(site);
-
-    const chpSteam =
-        calculateChpSteamGuaranteedSaving(site);
-
-    const chpLthw =
-        calculateChpLthwGuaranteedSaving(site);
-
-    const chpGasInput =
-        calculateChpGasInputCost(site);
-
-    const mainChpDuos =
-        calculateDuosGuaranteedSaving(site);
-
-    const exportCreditRevenuePounds =
-        getSiteConfig(site.name)
-            ?.supportingData
-            ?.exportCreditRevenuePounds;
-
-    const values = [
-        displacedElectricityDay.variance,
-        displacedElectricityNight.variance,
-        chpSteam.variance,
-        chpLthw.variance,
-        chpGasInput.variance,
-        mainChpDuos.variance,
-        exportCreditRevenuePounds
-    ];
-
-    if (!values.every(Number.isFinite)) {
-        return calculateActualForecastVariance(
-            null,
-            null
-        );
-    }
-
-    const adjustment =
-        -(
-            displacedElectricityDay.variance +
-            displacedElectricityNight.variance +
-            chpSteam.variance +
-            chpLthw.variance +
-            chpGasInput.variance +
-            mainChpDuos.variance +
-            exportCreditRevenuePounds
-        );
-
-    return calculateActualForecastVariance(
-        adjustment,
-        0
-    );
+    return savings.length > 0
+        ? savings.reduce(
+            (total, saving) =>
+                total + saving,
+            0
+        )
+        : null;
 }
 
 // Cheltenham uses this to calculate guaranteed savings based on
@@ -8403,6 +10069,105 @@ function calculateDemandModelMetricsForRow(
     if (!metrics) {
         return null;
     }
+
+    const contractualData =
+        getContractualTariffForDate(
+            site,
+            row.date
+        );
+
+    if (!contractualData) {
+        return null;
+    }
+
+    const contractualTariffs =
+        contractualData.baseTariffs;
+
+    const indexation =
+        contractualData.indexation;
+
+    const indexationMultiplier =
+    1 + indexation;
+
+    const gasTariffPencePerKWh =
+        Number.isFinite(
+            contractualTariffs
+                ?.gasPencePerKWh
+        )
+            ? contractualTariffs
+                .gasPencePerKWh *
+                indexationMultiplier
+            : null;
+
+    const gasCclPencePerKWh =
+        Number.isFinite(
+            contractualTariffs
+                ?.gasCclPencePerKWh
+        )
+            ? contractualTariffs
+                .gasCclPencePerKWh *
+                indexationMultiplier
+            : null;
+
+    const dayElectricityTariffPencePerKWh =
+        Number.isFinite(
+            contractualTariffs
+                ?.importElectricityDayPencePerKWh
+        )
+            ? contractualTariffs
+                .importElectricityDayPencePerKWh *
+                indexationMultiplier
+            : null;
+
+    const nightElectricityTariffPencePerKWh =
+        Number.isFinite(
+            contractualTariffs
+                ?.importElectricityNightPencePerKWh
+        )
+            ? contractualTariffs
+                .importElectricityNightPencePerKWh *
+                indexationMultiplier
+            : null;
+
+    const electricityCclPencePerKWh =
+        Number.isFinite(
+            contractualTariffs
+                ?.electricityCclPencePerKWh
+        )
+            ? contractualTariffs
+                .electricityCclPencePerKWh *
+                indexationMultiplier
+            : null;
+
+    const redDuosRatePencePerKWh =
+        Number.isFinite(
+            contractualTariffs
+                ?.duosRedBasePencePerKWh
+        )
+            ? contractualTariffs
+                .duosRedBasePencePerKWh *
+                indexationMultiplier
+            : null;
+
+    const amberDuosRatePencePerKWh =
+        Number.isFinite(
+            contractualTariffs
+                ?.duosAmberBasePencePerKWh
+        )
+            ? contractualTariffs
+                .duosAmberBasePencePerKWh *
+                indexationMultiplier
+            : null;
+
+    const greenDuosRatePencePerKWh =
+        Number.isFinite(
+            contractualTariffs
+                ?.duosGreenBasePencePerKWh
+        )
+            ? contractualTariffs
+                .duosGreenBasePencePerKWh *
+                indexationMultiplier
+            : null;
 
     const [hour, minute] =
         String(row.time || '')
@@ -8594,12 +10359,6 @@ function calculateDemandModelMetricsForRow(
     const modelledChpGasKWh =
         expectedChpGenerationKWh /
         ytdChpElectricalEfficiency;
-    
-    const gasTariffPencePerKWh =
-        getSiteConfig(site.name)
-            ?.supportingData
-            ?.contractualTariffs
-            ?.gasPencePerKWh;
 
     if (!Number.isFinite(gasTariffPencePerKWh)) {
         return null;
@@ -8628,12 +10387,6 @@ function calculateDemandModelMetricsForRow(
         siteConfig
             ?.calculationFactors
             ?.referenceBoilerEfficiency;
-
-    const gasCclPencePerKWh =
-        siteConfig
-            ?.supportingData
-            ?.contractualTariffs
-            ?.gasCclPencePerKWh;
 
     if (
         !Number.isFinite(referenceBoilerEfficiency) ||
@@ -8668,23 +10421,6 @@ function calculateDemandModelMetricsForRow(
         ) *
         contractualGasRatePencePerKWh /
         100;
-
-    const contractualTariffs =
-        siteConfig
-            ?.supportingData
-            ?.contractualTariffs;
-
-    const dayElectricityTariffPencePerKWh =
-        contractualTariffs
-            ?.importElectricityDayPencePerKWh;
-
-    const nightElectricityTariffPencePerKWh =
-        contractualTariffs
-            ?.importElectricityNightPencePerKWh;
-
-    const electricityCclPencePerKWh =
-        contractualTariffs
-            ?.electricityCclPencePerKWh;
 
     if (
         !Number.isFinite(
@@ -8924,15 +10660,8 @@ function calculateDemandModelMetricsForRow(
         );
 
     const carbonSavingsBaseValuePerTonne =
-        siteConfig
-            ?.supportingData
-            ?.contractualTariffs
+        contractualTariffs
             ?.carbonSavingsBaseValuePerTonne;
-
-    const indexation =
-        siteConfig
-            ?.supportingData
-            ?.indexation;
 
     /*
     * Workbook DE:
@@ -8969,18 +10698,6 @@ function calculateDemandModelMetricsForRow(
             isDuosWeekend(
                 row
             );
-
-        const redDuosRatePencePerKWh =
-            contractualTariffs
-                ?.duosRedBasePencePerKWh;
-
-        const amberDuosRatePencePerKWh =
-            contractualTariffs
-                ?.duosAmberBasePencePerKWh;
-
-        const greenDuosRatePencePerKWh =
-            contractualTariffs
-                ?.duosGreenBasePencePerKWh;
 
         let duosShortfall = null;
 
@@ -9028,16 +10745,6 @@ function calculateDemandModelMetricsForRow(
                     applicableDuosRatePencePerKWh
                 )
             ) {
-                const indexedDuosRatePencePerKWh =
-                    applicableDuosRatePencePerKWh *
-                    (1 + indexation);
-
-                /*
-                * Expected net CHP displacement minus actual net
-                * CHP displacement for this half-hour period.
-                *
-                * CI - J - K - Q - R in workbook terms.
-                */
                 const duosGenerationShortfallKWh =
                     expectedChpGenerationKWh -
                     actualChpGenerationKWh -
@@ -9046,9 +10753,9 @@ function calculateDemandModelMetricsForRow(
 
                 duosShortfall =
                     duosGenerationShortfallKWh *
-                    indexedDuosRatePencePerKWh /
+                    applicableDuosRatePencePerKWh /
                     100;
-            }
+                            }
         }
 
     return {
@@ -9127,7 +10834,7 @@ function calculateReducedThermalDemandGuaranteeAdjustment(
     if (!hasCompleteRows) {
         return calculateActualForecastVariance(
             null,
-            null
+            0
         );
     }
 
@@ -9235,49 +10942,24 @@ function calculateHighReturnTempExcusingCauseAdjustment(
             site.hourly || []
         );
 
-    const siteConfig =
-        getSiteConfig(
-            site.name
-        );
-
     const referenceBoilerEfficiency =
-        siteConfig
+        getSiteConfig(site.name)
             ?.calculationFactors
             ?.referenceBoilerEfficiency;
-
-    const contractualTariffs =
-        siteConfig
-            ?.supportingData
-            ?.contractualTariffs;
-
-    const gasTariffPencePerKWh =
-        contractualTariffs
-            ?.gasPencePerKWh;
-
-    const gasCclPencePerKWh =
-        contractualTariffs
-            ?.gasCclPencePerKWh;
 
     if (
         !Number.isFinite(
             referenceBoilerEfficiency
         ) ||
-        referenceBoilerEfficiency <= 0 ||
-        !Number.isFinite(
-            gasTariffPencePerKWh
-        ) ||
-        !Number.isFinite(
-            gasCclPencePerKWh
-        )
+        referenceBoilerEfficiency <= 0
     ) {
         return calculateActualForecastVariance(
             null,
-            null
+            0
         );
     }
 
-    let highReturnTempLossKWh = 0;
-    let hasCompleteRows = false;
+    const adjustments = [];
 
     for (const row of rows) {
         const rowLossKWh =
@@ -9289,112 +10971,327 @@ function calculateHighReturnTempExcusingCauseAdjustment(
             continue;
         }
 
-        highReturnTempLossKWh +=
-            rowLossKWh;
+        const contractualData =
+            getContractualTariffForDate(
+                site,
+                row.date
+            );
 
-        hasCompleteRows = true;
-    }
+        const baseTariffs =
+            contractualData
+                ?.baseTariffs;
 
-    if (!hasCompleteRows) {
-        return calculateActualForecastVariance(
-            null,
-            null
+        const indexation =
+            contractualData
+                ?.indexation;
+
+        const gasTariffPencePerKWh =
+            baseTariffs
+                ?.gasPencePerKWh;
+
+        const gasCclPencePerKWh =
+            baseTariffs
+                ?.gasCclPencePerKWh;
+
+        const values = [
+            rowLossKWh,
+            gasTariffPencePerKWh,
+            gasCclPencePerKWh,
+            indexation
+        ];
+
+        if (!values.every(Number.isFinite)) {
+            continue;
+        }
+
+        const indexedGasTariffPencePerKWh =
+            gasTariffPencePerKWh *
+            (1 + indexation);
+
+        const indexedGasCclPencePerKWh =
+            gasCclPencePerKWh *
+            (1 + indexation);
+
+        const equivalentBoilerGasKWh =
+            rowLossKWh /
+            referenceBoilerEfficiency;
+
+        const contractualGasRatePencePerKWh =
+            indexedGasTariffPencePerKWh +
+            indexedGasCclPencePerKWh;
+
+        const adjustment =
+            equivalentBoilerGasKWh *
+            contractualGasRatePencePerKWh /
+            100;
+
+        adjustments.push(
+            adjustment
         );
     }
+
+    const actual =
+        adjustments.length > 0
+            ? adjustments.reduce(
+                (total, adjustment) =>
+                    total + adjustment,
+                0
+            )
+            : null;
+
+    const forecast = 0;
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+/*
+ * TODO: CHP Downtime Excusing Cause is not yet fully implemented.
+ *
+ * Actual Day/Night excusing-cause hours are manually supplied
+ * so need to find an alternative source/way to upload them.
+ *
+ * Once a dated reporting source is available:
+ * - resolve each record's contractual data using
+ *   getContractualTariffForDate(site, record.date);
+ * - calculate the applicable Day/Night £ per hour using
+ *   that record's contract-year tariffs and indexation;
+ * - aggregate the resulting £ values across the selected period.
+ *
+ * This is required so a reporting range spanning multiple
+ * contract years applies the correct indexation to each
+ * contract-year portion.
+ *
+ * Until those dated inputs are available:
+ * Actual = unavailable
+ * Forecast = £0
+ * Variance = unavailable
+ */
+function calculateChpDowntimeExcusingCauseSaving(
+    site
+) {
+    const excusingCauseDay =
+        calculateExcusingCauseDay(site);
+
+    const excusingCauseNight =
+        calculateExcusingCauseNight(site);
+
+    const dayHours =
+        excusingCauseDay.actual;
+
+    const nightHours =
+        excusingCauseNight.actual;
+
+    /*
+     * These inputs are not yet available as dated
+     * reporting records.
+     *
+     * Once available, each dated excusing-cause
+     * period must use:
+     *
+     * getContractualTariffForDate(
+     *     site,
+     *     record.date
+     * )
+     *
+     * so the Day/Night £ value is calculated using
+     * the contractual tariffs and indexation for
+     * that record's contract year.
+     */
+
+    if (
+        !Number.isFinite(dayHours) ||
+        !Number.isFinite(nightHours)
+    ) {
+        return calculateActualForecastVariance(
+            null,
+            0
+        );
+    }
+
+    /*
+     * Cannot calculate the financial value safely
+     * until the dated excusing-cause/model inputs
+     * are available.
+     */
+    const actual = null;
+
+    const forecast = 0;
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+/*
+ * Christie workbook:
+ *
+ * ACTUAL =
+ * -(
+ *     CHP Displaced Electricity Day variance
+ *     + CHP Displaced Electricity Night variance
+ *     + CHP Steam variance
+ *     + CHP LTHW variance
+ *     + CHP Gas Input variance
+ *     + Main CHP DUoS variance
+ *     + Additional Savings / Export Revenue
+ * )
+ *
+ * FORECAST = £0
+ *
+ * The Additional Savings / Export Revenue value comes
+ * from the Export Credit invoices lookup and still needs
+ * a reporting upload or other supporting-data source.
+ */
+function calculateRestrictedChpOutputGuaranteeAdjustment(
+    site
+) {
+    const displacedElectricityDay =
+        calculateDisplacedElectricityDaySaving(
+            site
+        );
+
+    const displacedElectricityNight =
+        calculateDisplacedElectricityNightSaving(
+            site
+        );
+
+    const chpSteam =
+        calculateChpSteamGuaranteedSaving(
+            site
+        );
+
+    const chpLthw =
+        calculateChpLthwGuaranteedSaving(
+            site
+        );
+
+    const chpGasInput =
+        calculateChpGasInputCost(
+            site
+        );
+
+    const mainChpDuos =
+        calculateDuosGuaranteedSaving(
+            site
+        );
+
+    const exportCreditRevenuePounds =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.exportCreditRevenuePounds;
+
+    const componentValues = [
+        displacedElectricityDay.variance,
+        displacedElectricityNight.variance,
+        chpSteam.variance,
+        chpLthw.variance,
+        chpGasInput.variance,
+        mainChpDuos.variance,
+        exportCreditRevenuePounds
+    ];
 
     /*
      * Workbook:
      *
-     * HRT EC / reference boiler efficiency
-     * × (gas tariff + gas CCL) / 100
+     * =-((SUM(F70:F74,F82))-E100)
+     *
      */
-    const equivalentBoilerGasKWh =
-        highReturnTempLossKWh /
-        referenceBoilerEfficiency;
+    const actual =
+    componentValues.every(Number.isFinite)
+        ? -(
+            displacedElectricityDay.variance +
+            displacedElectricityNight.variance +
+            chpSteam.variance +
+            chpLthw.variance +
+            chpGasInput.variance +
+            mainChpDuos.variance +
+            exportCreditRevenuePounds
+        )
+        : null;
 
-    const contractualGasRatePencePerKWh =
-        gasTariffPencePerKWh +
-        gasCclPencePerKWh;
+    const forecast = 0;
 
-    const adjustment =
-        equivalentBoilerGasKWh *
-        contractualGasRatePencePerKWh /
-        100;
-
-    /*
-     * This is an excusing-cause adjustment rather than
-     * a normal actual-versus-forecast comparison.
-     */
     return calculateActualForecastVariance(
-        adjustment,
-        0
+        actual,
+        forecast
     );
 }
 
-// this will only work monthly as requires meter reasdings
+// this will only work monthly as requires meter readings
 // from the boilers (boiler 1 and boiler 3)
 function calculateBoilerEconomiserExcusingCauseAdjustment(
     site
 ) {
-    const siteConfig =
-        getSiteConfig(site.name);
-
-    const contractualTariffs =
-        siteConfig
-            ?.supportingData
-            ?.contractualTariffs;
-
-    const gasTariffPencePerKWh =
-        contractualTariffs
-            ?.gasPencePerKWh;
-
-    /*
-     * Workbook inputs:
-     *
-     * B7 / B8 = previous and current meter readings
-     *            for the first boiler
-     *
-     * H7 / H8 = previous and current meter readings
-     *            for the second boiler
-     *
-     * These are monthly supporting inputs, not values
-     * derived from the half-hourly telemetry CSV.
-     */
     const meterReadings =
-        siteConfig
+        getSiteConfig(site.name)
             ?.supportingData
             ?.boilerEconomiserMeterReadings;
 
-    if (
-        !Number.isFinite(gasTariffPencePerKWh) ||
-        !meterReadings
-    ) {
+    if (!meterReadings) {
         return calculateActualForecastVariance(
             null,
-            null
+            0
         );
     }
 
     const {
+        date,
         boiler1Previous,
         boiler1Current,
         boiler3Previous,
         boiler3Current
     } = meterReadings;
 
+    /*
+     * Monthly supporting readings need a reporting date
+     * so the applicable contract year's Gas tariff and
+     * indexation can be resolved safely.
+     */
+    if (!date) {
+        return calculateActualForecastVariance(
+            null,
+            0
+        );
+    }
+
+    const contractualData =
+        getContractualTariffForDate(
+            site,
+            date
+        );
+
+    const gasTariffPencePerKWh =
+        contractualData
+            ?.baseTariffs
+            ?.gasPencePerKWh;
+
+    const indexation =
+        contractualData
+            ?.indexation;
+
     const values = [
         boiler1Previous,
         boiler1Current,
         boiler3Previous,
-        boiler3Current
+        boiler3Current,
+        gasTariffPencePerKWh,
+        indexation
     ];
 
     if (!values.every(Number.isFinite)) {
         return calculateActualForecastVariance(
             null,
-            null
+            0
         );
     }
+
+    const indexedGasTariffPencePerKWh =
+        gasTariffPencePerKWh *
+        (1 + indexation);
 
     const boiler1Consumption =
         boiler1Current -
@@ -9404,12 +11301,6 @@ function calculateBoilerEconomiserExcusingCauseAdjustment(
         boiler3Current -
         boiler3Previous;
 
-    /*
-     * Workbook D8 and J8:
-     *
-     * =(consumption - consumption * 0.77 / 0.79)
-     *   * gas tariff excluding CCL / 100
-     */
     const calculateAdjustment = consumption =>
         (
             consumption -
@@ -9419,16 +11310,22 @@ function calculateBoilerEconomiserExcusingCauseAdjustment(
                 0.79
             )
         ) *
-        gasTariffPencePerKWh /
+        indexedGasTariffPencePerKWh /
         100;
 
-    const adjustment =
-        calculateAdjustment(boiler1Consumption) +
-        calculateAdjustment(boiler3Consumption);
+    const actual =
+        calculateAdjustment(
+            boiler1Consumption
+        ) +
+        calculateAdjustment(
+            boiler3Consumption
+        );
+
+    const forecast = 0;
 
     return calculateActualForecastVariance(
-        adjustment,
-        0
+        actual,
+        forecast
     );
 }
 
@@ -9489,44 +11386,30 @@ function calculateTotalEnergyGenerationSavings(site) {
 
 // Table Section 6: Demand Side Savings
 function calculateFixedBaseLightingUpgradeSaving(site) {
-    const runHours =
-        calculateChpRunHours(site);
-    const plannedDowntime =
-        calculatePlannedDowntime(site);
-    const supportingData =
-        getSiteConfig(site.name)
-            ?.supportingData;
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
     const demandSideSavings =
-        supportingData
+        getSiteConfig(site.name)
+            ?.supportingData
             ?.demandSideSavings;
+
     const actualAnnualBaseValuePounds =
         demandSideSavings
             ?.lightingUpgradeActualAnnualBaseValuePounds;
+
     const forecastAnnualBaseValuePounds =
         demandSideSavings
             ?.lightingUpgradeForecastAnnualBaseValuePounds;
-    const indexation =
-        supportingData
-            ?.indexation;
-    const forecastRunHours =
-        runHours.forecast;
-    const forecastPlannedDowntimeHours =
-        plannedDowntime.forecast;
-    const contractPeriodHours =
-        calculateContractPeriodHours(site);
-
-    const values = [
-        forecastRunHours,
-        forecastPlannedDowntimeHours,
-        actualAnnualBaseValuePounds,
-        forecastAnnualBaseValuePounds,
-        indexation,
-        contractPeriodHours
-    ];
 
     if (
-        !values.every(Number.isFinite) ||
-        contractPeriodHours <= 0
+        !Number.isFinite(
+            actualAnnualBaseValuePounds
+        ) ||
+        !Number.isFinite(
+            forecastAnnualBaseValuePounds
+        )
     ) {
         return calculateActualForecastVariance(
             null,
@@ -9534,26 +11417,196 @@ function calculateFixedBaseLightingUpgradeSaving(site) {
         );
     }
 
-    const eligibleHours =
-        forecastRunHours +
-        forecastPlannedDowntimeHours;
+    const rowsByContractYear =
+        new Map();
 
-    const periodFraction =
-        eligibleHours /
-        contractPeriodHours;
+    rows.forEach(row => {
+        const contractYear =
+            getContractYearForDate(
+                site,
+                row.date
+            );
 
-    const indexationMultiplier =
-        1 + indexation;
+        const contractualData =
+            getContractualTariffForDate(
+                site,
+                row.date
+            );
+
+        if (
+            !contractYear ||
+            !contractualData
+        ) {
+            return;
+        }
+
+        if (
+            !rowsByContractYear.has(
+                contractYear.number
+            )
+        ) {
+            rowsByContractYear.set(
+                contractYear.number,
+                {
+                    rows: [],
+                    contractYear,
+                    contractualData
+                }
+            );
+        }
+
+        rowsByContractYear
+            .get(contractYear.number)
+            .rows
+            .push(row);
+    });
+
+    const actualSavings = [];
+    const forecastSavings = [];
+
+    rowsByContractYear.forEach(
+        ({
+            rows: contractYearRows,
+            contractYear,
+            contractualData
+        }) => {
+            const indexation =
+                contractualData
+                    ?.indexation;
+
+            const forecastRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'forecastChpRunHours'
+                );
+
+            const potentialRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'potentialChpRunHours'
+                );
+
+            if (
+                !Number.isFinite(indexation) ||
+                !Number.isFinite(
+                    forecastRunHours
+                ) ||
+                !Number.isFinite(
+                    potentialRunHours
+                )
+            ) {
+                return;
+            }
+
+            const forecastPlannedDowntimeHours =
+                Math.max(
+                    0,
+                    potentialRunHours -
+                    forecastRunHours
+                );
+
+            const eligibleHours =
+                forecastRunHours +
+                forecastPlannedDowntimeHours;
+
+            const startUtc =
+                Date.UTC(
+                    contractYear.start
+                        .getFullYear(),
+                    contractYear.start
+                        .getMonth(),
+                    contractYear.start
+                        .getDate()
+                );
+
+            const endExclusive =
+                new Date(
+                    contractYear.end
+                );
+
+            endExclusive.setDate(
+                endExclusive.getDate() + 1
+            );
+
+            const endUtc =
+                Date.UTC(
+                    endExclusive.getFullYear(),
+                    endExclusive.getMonth(),
+                    endExclusive.getDate()
+                );
+
+            const contractPeriodHours =
+                (
+                    endUtc -
+                    startUtc
+                ) /
+                (1000 * 60 * 60);
+
+            if (
+                !Number.isFinite(
+                    contractPeriodHours
+                ) ||
+                contractPeriodHours <= 0
+            ) {
+                return;
+            }
+
+            const periodFraction =
+                eligibleHours /
+                contractPeriodHours;
+
+            const indexationMultiplier =
+                1 + indexation;
+
+            const actualSaving =
+                actualAnnualBaseValuePounds *
+                periodFraction *
+                indexationMultiplier;
+
+            const forecastSaving =
+                forecastAnnualBaseValuePounds *
+                periodFraction *
+                indexationMultiplier;
+
+            if (
+                Number.isFinite(
+                    actualSaving
+                )
+            ) {
+                actualSavings.push(
+                    actualSaving
+                );
+            }
+
+            if (
+                Number.isFinite(
+                    forecastSaving
+                )
+            ) {
+                forecastSavings.push(
+                    forecastSaving
+                );
+            }
+        }
+    );
 
     const actual =
-        actualAnnualBaseValuePounds *
-        periodFraction *
-        indexationMultiplier;
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     const forecast =
-        forecastAnnualBaseValuePounds *
-        periodFraction *
-        indexationMultiplier;
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -9562,18 +11615,13 @@ function calculateFixedBaseLightingUpgradeSaving(site) {
 }
 
 function calculateEnergyBasedLightingUpgradeSaving(site) {
-    const runHours =
-        calculateChpRunHours(site);
-
-    const plannedDowntime =
-        calculatePlannedDowntime(site);
-
-    const supportingData =
-        getSiteConfig(site.name)
-            ?.supportingData;
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
 
     const savingConfig =
-        supportingData
+        getSiteConfig(site.name)
+            ?.supportingData
             ?.demandSideSavings
             ?.deemedSavings
             ?.lightingUpgrades;
@@ -9584,10 +11632,6 @@ function calculateEnergyBasedLightingUpgradeSaving(site) {
             null
         );
     }
-
-    const contractualTariffs =
-        supportingData
-            ?.contractualTariffs;
 
     const actualDayEnergySavedKWh =
         savingConfig
@@ -9601,113 +11645,237 @@ function calculateEnergyBasedLightingUpgradeSaving(site) {
         savingConfig
             ?.forecastAnnualBaseValuePounds;
 
-    const dayTariffPencePerKWh =
-        contractualTariffs
-            ?.importElectricityDayPencePerKWh;
+    const rowsByContractYear =
+        new Map();
 
-    const nightTariffPencePerKWh =
-        contractualTariffs
-            ?.importElectricityNightPencePerKWh;
+    rows.forEach(row => {
+        const contractYear =
+            getContractYearForDate(
+                site,
+                row.date
+            );
 
-    const electricityCclPencePerKWh =
-        contractualTariffs
-            ?.electricityCclPencePerKWh;
+        const contractualData =
+            getContractualTariffForDate(
+                site,
+                row.date
+            );
 
-    const forecastRunHours =
-        runHours.forecast;
+        if (
+            !contractYear ||
+            !contractualData
+        ) {
+            return;
+        }
 
-    const forecastPlannedDowntimeHours =
-        plannedDowntime.forecast;
+        if (
+            !rowsByContractYear.has(
+                contractYear.number
+            )
+        ) {
+            rowsByContractYear.set(
+                contractYear.number,
+                {
+                    rows: [],
+                    contractYear,
+                    contractualData
+                }
+            );
+        }
 
-    const contractPeriodHours =
-        calculateContractPeriodHours(site);
+        rowsByContractYear
+            .get(contractYear.number)
+            .rows
+            .push(row);
+    });
 
-    const indexation =
-        supportingData
-            ?.indexation;
+    const actualSavings = [];
+    const forecastSavings = [];
 
-    const commonValues = [
-        forecastRunHours,
-        forecastPlannedDowntimeHours,
-        contractPeriodHours
-    ];
+    rowsByContractYear.forEach(
+        ({
+            rows: contractYearRows,
+            contractYear,
+            contractualData
+        }) => {
+            const baseTariffs =
+                contractualData
+                    ?.baseTariffs;
 
-    if (
-        !commonValues.every(Number.isFinite) ||
-        contractPeriodHours <= 0
-    ) {
-        return calculateActualForecastVariance(
-            null,
-            null
-        );
-    }
+            const indexation =
+                contractualData
+                    ?.indexation;
 
-    const eligibleHours =
-        forecastRunHours +
-        forecastPlannedDowntimeHours;
+            const dayTariffPencePerKWh =
+                baseTariffs
+                    ?.importElectricityDayPencePerKWh;
 
-    const periodFraction =
-        eligibleHours /
-        contractPeriodHours;
+            const nightTariffPencePerKWh =
+                baseTariffs
+                    ?.importElectricityNightPencePerKWh;
 
-    /*
-     * Workbook actual:
-     *
-     * (
-     *   day energy × (day tariff + electricity CCL)
-     *   +
-     *   night energy × (night tariff + electricity CCL)
-     * )
-     * × forecast-hours profile
-     *
-     * The supplied actual formula does not apply indexation.
-     */
-    const actualValues = [
-        actualDayEnergySavedKWh,
-        actualNightEnergySavedKWh,
-        dayTariffPencePerKWh,
-        nightTariffPencePerKWh,
-        electricityCclPencePerKWh
-    ];
+            const electricityCclPencePerKWh =
+                baseTariffs
+                    ?.electricityCclPencePerKWh;
+
+            const values = [
+                actualDayEnergySavedKWh,
+                actualNightEnergySavedKWh,
+                forecastAnnualBaseValuePounds,
+                dayTariffPencePerKWh,
+                nightTariffPencePerKWh,
+                electricityCclPencePerKWh,
+                indexation
+            ];
+
+            if (!values.every(Number.isFinite)) {
+                return;
+            }
+
+            const forecastRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'forecastChpRunHours'
+                );
+
+            const potentialRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'potentialChpRunHours'
+                );
+
+            if (
+                !Number.isFinite(
+                    forecastRunHours
+                ) ||
+                !Number.isFinite(
+                    potentialRunHours
+                )
+            ) {
+                return;
+            }
+
+            const forecastPlannedDowntimeHours =
+                Math.max(
+                    0,
+                    potentialRunHours -
+                    forecastRunHours
+                );
+
+            const eligibleHours =
+                forecastRunHours +
+                forecastPlannedDowntimeHours;
+
+            const startUtc =
+                Date.UTC(
+                    contractYear.start
+                        .getFullYear(),
+                    contractYear.start
+                        .getMonth(),
+                    contractYear.start
+                        .getDate()
+                );
+
+            const endExclusive =
+                new Date(
+                    contractYear.end
+                );
+
+            endExclusive.setDate(
+                endExclusive.getDate() + 1
+            );
+
+            const endUtc =
+                Date.UTC(
+                    endExclusive.getFullYear(),
+                    endExclusive.getMonth(),
+                    endExclusive.getDate()
+                );
+
+            const contractPeriodHours =
+                (
+                    endUtc -
+                    startUtc
+                ) /
+                (1000 * 60 * 60);
+
+            if (
+                !Number.isFinite(
+                    contractPeriodHours
+                ) ||
+                contractPeriodHours <= 0
+            ) {
+                return;
+            }
+
+            const periodFraction =
+                eligibleHours /
+                contractPeriodHours;
+
+            const indexationMultiplier =
+                1 + indexation;
+
+            const indexedDayTariffPencePerKWh =
+                dayTariffPencePerKWh *
+                indexationMultiplier;
+
+            const indexedNightTariffPencePerKWh =
+                nightTariffPencePerKWh *
+                indexationMultiplier;
+
+            const indexedElectricityCclPencePerKWh =
+                electricityCclPencePerKWh *
+                indexationMultiplier;
+
+            const annualActualValue =
+                actualDayEnergySavedKWh *
+                (
+                    indexedDayTariffPencePerKWh +
+                    indexedElectricityCclPencePerKWh
+                ) /
+                100 +
+                actualNightEnergySavedKWh *
+                (
+                    indexedNightTariffPencePerKWh +
+                    indexedElectricityCclPencePerKWh
+                ) /
+                100;
+
+            const actualSaving =
+                annualActualValue *
+                periodFraction;
+
+            const forecastSaving =
+                forecastAnnualBaseValuePounds *
+                periodFraction *
+                indexationMultiplier;
+
+            actualSavings.push(
+                actualSaving
+            );
+
+            forecastSavings.push(
+                forecastSaving
+            );
+        }
+    );
 
     const actual =
-        actualValues.every(Number.isFinite)
-            ? (
-                (
-                    actualDayEnergySavedKWh *
-                    (
-                        dayTariffPencePerKWh +
-                        electricityCclPencePerKWh
-                    ) /
-                    100
-                ) +
-                (
-                    actualNightEnergySavedKWh *
-                    (
-                        nightTariffPencePerKWh +
-                        electricityCclPencePerKWh
-                    ) /
-                    100
-                )
-            ) *
-            periodFraction
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
             : null;
 
-    /*
-     * Workbook forecast:
-     *
-     * £111,833
-     * × forecast-hours profile
-     * × (1 + indexation)
-     */
     const forecast =
-        Number.isFinite(
-            forecastAnnualBaseValuePounds
-        ) &&
-        Number.isFinite(indexation)
-            ? forecastAnnualBaseValuePounds *
-                periodFraction *
-                (1 + indexation)
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
             : null;
 
     return calculateActualForecastVariance(
@@ -9716,93 +11884,28 @@ function calculateEnergyBasedLightingUpgradeSaving(site) {
     );
 }
 
-function calculatePercentageBasedControlsAndBMSSaving(site) {
-    const runHours =
-        calculateChpRunHours(site);
-
-    const plannedDowntime =
-        calculatePlannedDowntime(site);
-
-    const supportingData =
-        getSiteConfig(site.name)
-            ?.supportingData;
+function calculateControlsAndBMSSaving(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
 
     const demandSideSavings =
-        supportingData
+        getSiteConfig(site.name)
+            ?.supportingData
             ?.demandSideSavings;
 
-    const annualBaseValuePounds =
-        demandSideSavings
-            ?.controlsAndBMSAnnualBaseValuePounds;
-
-    const multiplier =
-        demandSideSavings
-            ?.controlsAndBMSMultiplier;
-
-    const indexation =
-        supportingData
-            ?.indexation;
-
-    const forecastRunHours =
-        runHours.forecast;
-
-    const forecastPlannedDowntimeHours =
-        plannedDowntime.forecast;
-
-    const contractPeriodHours =
-        calculateContractPeriodHours(site);
-
-    const values = [
-        forecastRunHours,
-        forecastPlannedDowntimeHours,
-        annualBaseValuePounds,
-        multiplier,
-        indexation,
-        contractPeriodHours
-    ];
-
-    if (
-        !values.every(Number.isFinite) ||
-        contractPeriodHours <= 0
-    ) {
-        return null;
-    }
-
-    const eligibleHours =
-        forecastRunHours +
-        forecastPlannedDowntimeHours;
-
-    return (
-        annualBaseValuePounds *
-        (eligibleHours / contractPeriodHours) *
-        (1 + indexation) *
-        multiplier
-    );
-}
-
-function calculateFixedBaseBmsSystemEfficiencySaving(site) {
-    const runHours =
-        calculateChpRunHours(site);
-
-    const plannedDowntime =
-        calculatePlannedDowntime(site);
-
-    const supportingData =
-        getSiteConfig(site.name)
-            ?.supportingData;
-
+    /*
+     * Cheltenham currently stores BMS directly under
+     * demandSideSavings.
+     *
+     * Christie currently stores BMS under deemedSavings.
+     */
     const savingConfig =
-        supportingData
-            ?.demandSideSavings
+        demandSideSavings
+            ?.bmsSystemEfficiencyImprovements ??
+        demandSideSavings
             ?.deemedSavings
             ?.bmsSystemEfficiencyImprovements;
-
-    if (!savingConfig) {
-        return calculateActualForecastVariance(
-            null,
-            null
-        );
-    }
 
     const actualAnnualBaseValuePounds =
         savingConfig
@@ -9812,31 +11915,20 @@ function calculateFixedBaseBmsSystemEfficiencySaving(site) {
         savingConfig
             ?.forecastAnnualBaseValuePounds;
 
-    const forecastRunHours =
-        runHours.forecast;
+    const multiplier =
+        savingConfig
+            ?.multiplier;
 
-    const forecastPlannedDowntimeHours =
-        plannedDowntime.forecast;
-
-    const contractPeriodHours =
-        calculateContractPeriodHours(site);
-
-    const indexation =
-        supportingData
-            ?.indexation;
-
-    const values = [
+    const configuredValues = [
         actualAnnualBaseValuePounds,
         forecastAnnualBaseValuePounds,
-        forecastRunHours,
-        forecastPlannedDowntimeHours,
-        contractPeriodHours,
-        indexation
+        multiplier
     ];
 
     if (
-        !values.every(Number.isFinite) ||
-        contractPeriodHours <= 0
+        !configuredValues.every(
+            Number.isFinite
+        )
     ) {
         return calculateActualForecastVariance(
             null,
@@ -9844,25 +11936,188 @@ function calculateFixedBaseBmsSystemEfficiencySaving(site) {
         );
     }
 
-    const eligibleHours =
-        forecastRunHours +
-        forecastPlannedDowntimeHours;
+    const rowsByContractYear =
+        new Map();
+
+    rows.forEach(row => {
+        const contractYear =
+            getContractYearForDate(
+                site,
+                row.date
+            );
+
+        const contractualData =
+            getContractualTariffForDate(
+                site,
+                row.date
+            );
+
+        if (
+            !contractYear ||
+            !contractualData
+        ) {
+            return;
+        }
+
+        if (
+            !rowsByContractYear.has(
+                contractYear.number
+            )
+        ) {
+            rowsByContractYear.set(
+                contractYear.number,
+                {
+                    rows: [],
+                    contractYear,
+                    contractualData
+                }
+            );
+        }
+
+        rowsByContractYear
+            .get(contractYear.number)
+            .rows
+            .push(row);
+    });
+
+    const actualSavings = [];
+    const forecastSavings = [];
+
+    rowsByContractYear.forEach(
+        ({
+            rows: contractYearRows,
+            contractYear,
+            contractualData
+        }) => {
+            const indexation =
+                contractualData
+                    ?.indexation;
+
+            const forecastRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'forecastChpRunHours'
+                );
+
+            const potentialRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'potentialChpRunHours'
+                );
+
+            const values = [
+                indexation,
+                forecastRunHours,
+                potentialRunHours
+            ];
+
+            if (!values.every(Number.isFinite)) {
+                return;
+            }
+
+            const forecastPlannedDowntimeHours =
+                Math.max(
+                    0,
+                    potentialRunHours -
+                    forecastRunHours
+                );
+
+            const eligibleHours =
+                forecastRunHours +
+                forecastPlannedDowntimeHours;
+
+            const startUtc =
+                Date.UTC(
+                    contractYear.start
+                        .getFullYear(),
+                    contractYear.start
+                        .getMonth(),
+                    contractYear.start
+                        .getDate()
+                );
+
+            const endExclusive =
+                new Date(
+                    contractYear.end
+                );
+
+            endExclusive.setDate(
+                endExclusive.getDate() + 1
+            );
+
+            const endUtc =
+                Date.UTC(
+                    endExclusive.getFullYear(),
+                    endExclusive.getMonth(),
+                    endExclusive.getDate()
+                );
+
+            const contractPeriodHours =
+                (
+                    endUtc -
+                    startUtc
+                ) /
+                (1000 * 60 * 60);
+
+            if (
+                !Number.isFinite(
+                    contractPeriodHours
+                ) ||
+                contractPeriodHours <= 0
+            ) {
+                return;
+            }
+
+            const periodFraction =
+                eligibleHours /
+                contractPeriodHours;
+
+            const indexationMultiplier =
+                1 + indexation;
+
+            const actualSaving =
+                actualAnnualBaseValuePounds *
+                periodFraction *
+                indexationMultiplier *
+                multiplier;
+
+            const forecastSaving =
+                forecastAnnualBaseValuePounds *
+                periodFraction *
+                indexationMultiplier *
+                multiplier;
+
+            if (Number.isFinite(actualSaving)) {
+                actualSavings.push(
+                    actualSaving
+                );
+            }
+
+            if (Number.isFinite(forecastSaving)) {
+                forecastSavings.push(
+                    forecastSaving
+                );
+            }
+        }
+    );
 
     const actual =
-        actualAnnualBaseValuePounds *
-        (
-            eligibleHours /
-            contractPeriodHours
-        ) *
-        (1 + indexation);
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     const forecast =
-        forecastAnnualBaseValuePounds *
-        (
-            eligibleHours /
-            contractPeriodHours
-        ) *
-        (1 + indexation);
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -9871,18 +12126,13 @@ function calculateFixedBaseBmsSystemEfficiencySaving(site) {
 }
 
 function calculateHeatingDistributionSaving(site) {
-    const runHours =
-        calculateChpRunHours(site);
-
-    const plannedDowntime =
-        calculatePlannedDowntime(site);
-
-    const supportingData =
-        getSiteConfig(site.name)
-            ?.supportingData;
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
 
     const savingConfig =
-        supportingData
+        getSiteConfig(site.name)
+            ?.supportingData
             ?.demandSideSavings
             ?.deemedSavings
             ?.heatingDistribution;
@@ -9902,31 +12152,13 @@ function calculateHeatingDistributionSaving(site) {
         savingConfig
             ?.forecastAnnualBaseValuePounds;
 
-    const forecastRunHours =
-        runHours.forecast;
-
-    const forecastPlannedDowntimeHours =
-        plannedDowntime.forecast;
-
-    const contractPeriodHours =
-        calculateContractPeriodHours(site);
-
-    const indexation =
-        supportingData
-            ?.indexation;
-
-    const values = [
-        actualAnnualBaseValuePounds,
-        forecastAnnualBaseValuePounds,
-        forecastRunHours,
-        forecastPlannedDowntimeHours,
-        contractPeriodHours,
-        indexation
-    ];
-
     if (
-        !values.every(Number.isFinite) ||
-        contractPeriodHours <= 0
+        !Number.isFinite(
+            actualAnnualBaseValuePounds
+        ) ||
+        !Number.isFinite(
+            forecastAnnualBaseValuePounds
+        )
     ) {
         return calculateActualForecastVariance(
             null,
@@ -9934,30 +12166,186 @@ function calculateHeatingDistributionSaving(site) {
         );
     }
 
-    const eligibleHours =
-        forecastRunHours +
-        forecastPlannedDowntimeHours;
+    const rowsByContractYear =
+        new Map();
 
-    /*
-     * Both actual and forecast deliberately use the
-     * workbook's forecast run hours and forecast
-     * planned downtime.
-     */
+    rows.forEach(row => {
+        const contractYear =
+            getContractYearForDate(
+                site,
+                row.date
+            );
+
+        const contractualData =
+            getContractualTariffForDate(
+                site,
+                row.date
+            );
+
+        if (
+            !contractYear ||
+            !contractualData
+        ) {
+            return;
+        }
+
+        if (
+            !rowsByContractYear.has(
+                contractYear.number
+            )
+        ) {
+            rowsByContractYear.set(
+                contractYear.number,
+                {
+                    rows: [],
+                    contractYear,
+                    contractualData
+                }
+            );
+        }
+
+        rowsByContractYear
+            .get(contractYear.number)
+            .rows
+            .push(row);
+    });
+
+    const actualSavings = [];
+    const forecastSavings = [];
+
+    rowsByContractYear.forEach(
+        ({
+            rows: contractYearRows,
+            contractYear,
+            contractualData
+        }) => {
+            const indexation =
+                contractualData
+                    ?.indexation;
+
+            const forecastRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'forecastChpRunHours'
+                );
+
+            const potentialRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'potentialChpRunHours'
+                );
+
+            const values = [
+                indexation,
+                forecastRunHours,
+                potentialRunHours
+            ];
+
+            if (!values.every(Number.isFinite)) {
+                return;
+            }
+
+            const forecastPlannedDowntimeHours =
+                Math.max(
+                    0,
+                    potentialRunHours -
+                    forecastRunHours
+                );
+
+            const eligibleHours =
+                forecastRunHours +
+                forecastPlannedDowntimeHours;
+
+            const startUtc =
+                Date.UTC(
+                    contractYear.start
+                        .getFullYear(),
+                    contractYear.start
+                        .getMonth(),
+                    contractYear.start
+                        .getDate()
+                );
+
+            const endExclusive =
+                new Date(
+                    contractYear.end
+                );
+
+            endExclusive.setDate(
+                endExclusive.getDate() + 1
+            );
+
+            const endUtc =
+                Date.UTC(
+                    endExclusive.getFullYear(),
+                    endExclusive.getMonth(),
+                    endExclusive.getDate()
+                );
+
+            const contractPeriodHours =
+                (
+                    endUtc -
+                    startUtc
+                ) /
+                (1000 * 60 * 60);
+
+            if (
+                !Number.isFinite(
+                    contractPeriodHours
+                ) ||
+                contractPeriodHours <= 0
+            ) {
+                return;
+            }
+
+            const periodFraction =
+                eligibleHours /
+                contractPeriodHours;
+
+            const indexationMultiplier =
+                1 + indexation;
+
+            const actualSaving =
+                actualAnnualBaseValuePounds *
+                periodFraction *
+                indexationMultiplier;
+
+            const forecastSaving =
+                forecastAnnualBaseValuePounds *
+                periodFraction *
+                indexationMultiplier;
+
+            if (Number.isFinite(actualSaving)) {
+                actualSavings.push(
+                    actualSaving
+                );
+            }
+
+            if (Number.isFinite(forecastSaving)) {
+                forecastSavings.push(
+                    forecastSaving
+                );
+            }
+        }
+    );
+
     const actual =
-        actualAnnualBaseValuePounds *
-        (
-            eligibleHours /
-            contractPeriodHours
-        ) *
-        (1 + indexation);
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     const forecast =
-        forecastAnnualBaseValuePounds *
-        (
-            eligibleHours /
-            contractPeriodHours
-        ) *
-        (1 + indexation);
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -9966,18 +12354,13 @@ function calculateHeatingDistributionSaving(site) {
 }
 
 function calculateAirHandlingUnitEcFansSaving(site) {
-    const runHours =
-        calculateChpRunHours(site);
-
-    const plannedDowntime =
-        calculatePlannedDowntime(site);
-
-    const supportingData =
-        getSiteConfig(site.name)
-            ?.supportingData;
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
 
     const savingConfig =
-        supportingData
+        getSiteConfig(site.name)
+            ?.supportingData
             ?.demandSideSavings
             ?.deemedSavings
             ?.airHandlingUnitEcFans;
@@ -9997,31 +12380,13 @@ function calculateAirHandlingUnitEcFansSaving(site) {
         savingConfig
             ?.forecastAnnualBaseValuePounds;
 
-    const forecastRunHours =
-        runHours.forecast;
-
-    const forecastPlannedDowntimeHours =
-        plannedDowntime.forecast;
-
-    const contractPeriodHours =
-        calculateContractPeriodHours(site);
-
-    const indexation =
-        supportingData
-            ?.indexation;
-
-    const values = [
-        actualAnnualBaseValuePounds,
-        forecastAnnualBaseValuePounds,
-        forecastRunHours,
-        forecastPlannedDowntimeHours,
-        contractPeriodHours,
-        indexation
-    ];
-
     if (
-        !values.every(Number.isFinite) ||
-        contractPeriodHours <= 0
+        !Number.isFinite(
+            actualAnnualBaseValuePounds
+        ) ||
+        !Number.isFinite(
+            forecastAnnualBaseValuePounds
+        )
     ) {
         return calculateActualForecastVariance(
             null,
@@ -10029,25 +12394,186 @@ function calculateAirHandlingUnitEcFansSaving(site) {
         );
     }
 
-    const eligibleHours =
-        forecastRunHours +
-        forecastPlannedDowntimeHours;
+    const rowsByContractYear =
+        new Map();
+
+    rows.forEach(row => {
+        const contractYear =
+            getContractYearForDate(
+                site,
+                row.date
+            );
+
+        const contractualData =
+            getContractualTariffForDate(
+                site,
+                row.date
+            );
+
+        if (
+            !contractYear ||
+            !contractualData
+        ) {
+            return;
+        }
+
+        if (
+            !rowsByContractYear.has(
+                contractYear.number
+            )
+        ) {
+            rowsByContractYear.set(
+                contractYear.number,
+                {
+                    rows: [],
+                    contractYear,
+                    contractualData
+                }
+            );
+        }
+
+        rowsByContractYear
+            .get(contractYear.number)
+            .rows
+            .push(row);
+    });
+
+    const actualSavings = [];
+    const forecastSavings = [];
+
+    rowsByContractYear.forEach(
+        ({
+            rows: contractYearRows,
+            contractYear,
+            contractualData
+        }) => {
+            const indexation =
+                contractualData
+                    ?.indexation;
+
+            const forecastRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'forecastChpRunHours'
+                );
+
+            const potentialRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'potentialChpRunHours'
+                );
+
+            const values = [
+                indexation,
+                forecastRunHours,
+                potentialRunHours
+            ];
+
+            if (!values.every(Number.isFinite)) {
+                return;
+            }
+
+            const forecastPlannedDowntimeHours =
+                Math.max(
+                    0,
+                    potentialRunHours -
+                    forecastRunHours
+                );
+
+            const eligibleHours =
+                forecastRunHours +
+                forecastPlannedDowntimeHours;
+
+            const startUtc =
+                Date.UTC(
+                    contractYear.start
+                        .getFullYear(),
+                    contractYear.start
+                        .getMonth(),
+                    contractYear.start
+                        .getDate()
+                );
+
+            const endExclusive =
+                new Date(
+                    contractYear.end
+                );
+
+            endExclusive.setDate(
+                endExclusive.getDate() + 1
+            );
+
+            const endUtc =
+                Date.UTC(
+                    endExclusive.getFullYear(),
+                    endExclusive.getMonth(),
+                    endExclusive.getDate()
+                );
+
+            const contractPeriodHours =
+                (
+                    endUtc -
+                    startUtc
+                ) /
+                (1000 * 60 * 60);
+
+            if (
+                !Number.isFinite(
+                    contractPeriodHours
+                ) ||
+                contractPeriodHours <= 0
+            ) {
+                return;
+            }
+
+            const periodFraction =
+                eligibleHours /
+                contractPeriodHours;
+
+            const indexationMultiplier =
+                1 + indexation;
+
+            const actualSaving =
+                actualAnnualBaseValuePounds *
+                periodFraction *
+                indexationMultiplier;
+
+            const forecastSaving =
+                forecastAnnualBaseValuePounds *
+                periodFraction *
+                indexationMultiplier;
+
+            if (Number.isFinite(actualSaving)) {
+                actualSavings.push(
+                    actualSaving
+                );
+            }
+
+            if (Number.isFinite(forecastSaving)) {
+                forecastSavings.push(
+                    forecastSaving
+                );
+            }
+        }
+    );
 
     const actual =
-        actualAnnualBaseValuePounds *
-        (
-            eligibleHours /
-            contractPeriodHours
-        ) *
-        (1 + indexation);
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     const forecast =
-        forecastAnnualBaseValuePounds *
-        (
-            eligibleHours /
-            contractPeriodHours
-        ) *
-        (1 + indexation);
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -10056,18 +12582,13 @@ function calculateAirHandlingUnitEcFansSaving(site) {
 }
 
 function calculateChillerUpgradesSaving(site) {
-    const runHours =
-        calculateChpRunHours(site);
-
-    const plannedDowntime =
-        calculatePlannedDowntime(site);
-
-    const supportingData =
-        getSiteConfig(site.name)
-            ?.supportingData;
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
 
     const savingConfig =
-        supportingData
+        getSiteConfig(site.name)
+            ?.supportingData
             ?.demandSideSavings
             ?.deemedSavings
             ?.chillerUpgrades;
@@ -10087,31 +12608,13 @@ function calculateChillerUpgradesSaving(site) {
         savingConfig
             ?.forecastAnnualBaseValuePounds;
 
-    const forecastRunHours =
-        runHours.forecast;
-
-    const forecastPlannedDowntimeHours =
-        plannedDowntime.forecast;
-
-    const contractPeriodHours =
-        calculateContractPeriodHours(site);
-
-    const indexation =
-        supportingData
-            ?.indexation;
-
-    const values = [
-        actualAnnualBaseValuePounds,
-        forecastAnnualBaseValuePounds,
-        forecastRunHours,
-        forecastPlannedDowntimeHours,
-        contractPeriodHours,
-        indexation
-    ];
-
     if (
-        !values.every(Number.isFinite) ||
-        contractPeriodHours <= 0
+        !Number.isFinite(
+            actualAnnualBaseValuePounds
+        ) ||
+        !Number.isFinite(
+            forecastAnnualBaseValuePounds
+        )
     ) {
         return calculateActualForecastVariance(
             null,
@@ -10119,25 +12622,182 @@ function calculateChillerUpgradesSaving(site) {
         );
     }
 
-    const eligibleHours =
-        forecastRunHours +
-        forecastPlannedDowntimeHours;
+    const rowsByContractYear =
+        new Map();
+
+    rows.forEach(row => {
+        const contractYear =
+            getContractYearForDate(
+                site,
+                row.date
+            );
+
+        const contractualData =
+            getContractualTariffForDate(
+                site,
+                row.date
+            );
+
+        if (
+            !contractYear ||
+            !contractualData
+        ) {
+            return;
+        }
+
+        if (
+            !rowsByContractYear.has(
+                contractYear.number
+            )
+        ) {
+            rowsByContractYear.set(
+                contractYear.number,
+                {
+                    rows: [],
+                    contractYear,
+                    contractualData
+                }
+            );
+        }
+
+        rowsByContractYear
+            .get(contractYear.number)
+            .rows
+            .push(row);
+    });
+
+    const actualSavings = [];
+    const forecastSavings = [];
+
+    rowsByContractYear.forEach(
+        ({
+            rows: contractYearRows,
+            contractYear,
+            contractualData
+        }) => {
+            const indexation =
+                contractualData
+                    ?.indexation;
+
+            const forecastRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'forecastChpRunHours'
+                );
+
+            const potentialRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'potentialChpRunHours'
+                );
+
+            const values = [
+                indexation,
+                forecastRunHours,
+                potentialRunHours
+            ];
+
+            if (!values.every(Number.isFinite)) {
+                return;
+            }
+
+            const forecastPlannedDowntimeHours =
+                Math.max(
+                    0,
+                    potentialRunHours -
+                    forecastRunHours
+                );
+
+            const eligibleHours =
+                forecastRunHours +
+                forecastPlannedDowntimeHours;
+
+            const startUtc =
+                Date.UTC(
+                    contractYear.start
+                        .getFullYear(),
+                    contractYear.start
+                        .getMonth(),
+                    contractYear.start
+                        .getDate()
+                );
+
+            const endExclusive =
+                new Date(
+                    contractYear.end
+                );
+
+            endExclusive.setDate(
+                endExclusive.getDate() + 1
+            );
+
+            const endUtc =
+                Date.UTC(
+                    endExclusive.getFullYear(),
+                    endExclusive.getMonth(),
+                    endExclusive.getDate()
+                );
+
+            const contractPeriodHours =
+                (
+                    endUtc -
+                    startUtc
+                ) /
+                (1000 * 60 * 60);
+
+            if (
+                !Number.isFinite(
+                    contractPeriodHours
+                ) ||
+                contractPeriodHours <= 0
+            ) {
+                return;
+            }
+
+            const periodFraction =
+                eligibleHours /
+                contractPeriodHours;
+
+            const indexationMultiplier =
+                1 + indexation;
+
+            const actualSaving =
+                actualAnnualBaseValuePounds *
+                periodFraction *
+                indexationMultiplier;
+
+            const forecastSaving =
+                forecastAnnualBaseValuePounds *
+                periodFraction *
+                indexationMultiplier;
+
+            if (Number.isFinite(actualSaving)) {
+                actualSavings.push(actualSaving);
+            }
+
+            if (Number.isFinite(forecastSaving)) {
+                forecastSavings.push(forecastSaving);
+            }
+        }
+    );
 
     const actual =
-        actualAnnualBaseValuePounds *
-        (
-            eligibleHours /
-            contractPeriodHours
-        ) *
-        (1 + indexation);
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     const forecast =
-        forecastAnnualBaseValuePounds *
-        (
-            eligibleHours /
-            contractPeriodHours
-        ) *
-        (1 + indexation);
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -10146,57 +12806,25 @@ function calculateChillerUpgradesSaving(site) {
 }
 
 function calculateRedundantEnergyCentreFansSaving(site) {
-    const runHours =
-        calculateChpRunHours(site);
-
-    const plannedDowntime =
-        calculatePlannedDowntime(site);
-
-    const supportingData =
-        getSiteConfig(site.name)
-            ?.supportingData;
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
 
     const savingConfig =
-        supportingData
+        getSiteConfig(site.name)
+            ?.supportingData
             ?.demandSideSavings
             ?.deemedSavings
             ?.redundantEnergyCentreFans;
-
-    if (!savingConfig) {
-        return calculateActualForecastVariance(
-            null,
-            null
-        );
-    }
 
     const forecastAnnualBaseValuePounds =
         savingConfig
             ?.forecastAnnualBaseValuePounds;
 
-    const forecastRunHours =
-        runHours.forecast;
-
-    const forecastPlannedDowntimeHours =
-        plannedDowntime.forecast;
-
-    const contractPeriodHours =
-        calculateContractPeriodHours(site);
-
-    const indexation =
-        supportingData
-            ?.indexation;
-
-    const values = [
-        forecastAnnualBaseValuePounds,
-        forecastRunHours,
-        forecastPlannedDowntimeHours,
-        contractPeriodHours,
-        indexation
-    ];
-
     if (
-        !values.every(Number.isFinite) ||
-        contractPeriodHours <= 0
+        !Number.isFinite(
+            forecastAnnualBaseValuePounds
+        )
     ) {
         return calculateActualForecastVariance(
             null,
@@ -10204,43 +12832,182 @@ function calculateRedundantEnergyCentreFansSaving(site) {
         );
     }
 
-    const eligibleHours =
-        forecastRunHours +
-        forecastPlannedDowntimeHours;
+    const rowsByContractYear =
+        new Map();
+
+    rows.forEach(row => {
+        const contractYear =
+            getContractYearForDate(
+                site,
+                row.date
+            );
+
+        const contractualData =
+            getContractualTariffForDate(
+                site,
+                row.date
+            );
+
+        if (
+            !contractYear ||
+            !contractualData
+        ) {
+            return;
+        }
+
+        if (
+            !rowsByContractYear.has(
+                contractYear.number
+            )
+        ) {
+            rowsByContractYear.set(
+                contractYear.number,
+                {
+                    rows: [],
+                    contractYear,
+                    contractualData
+                }
+            );
+        }
+
+        rowsByContractYear
+            .get(contractYear.number)
+            .rows
+            .push(row);
+    });
+
+    const forecastSavings = [];
+
+    rowsByContractYear.forEach(
+        ({
+            rows: contractYearRows,
+            contractYear,
+            contractualData
+        }) => {
+            const indexation =
+                contractualData
+                    ?.indexation;
+
+            const forecastRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'forecastChpRunHours'
+                );
+
+            const potentialRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'potentialChpRunHours'
+                );
+
+            const values = [
+                indexation,
+                forecastRunHours,
+                potentialRunHours
+            ];
+
+            if (!values.every(Number.isFinite)) {
+                return;
+            }
+
+            const forecastPlannedDowntimeHours =
+                Math.max(
+                    0,
+                    potentialRunHours -
+                    forecastRunHours
+                );
+
+            const eligibleHours =
+                forecastRunHours +
+                forecastPlannedDowntimeHours;
+
+            const startUtc =
+                Date.UTC(
+                    contractYear.start.getFullYear(),
+                    contractYear.start.getMonth(),
+                    contractYear.start.getDate()
+                );
+
+            const endExclusive =
+                new Date(contractYear.end);
+
+            endExclusive.setDate(
+                endExclusive.getDate() + 1
+            );
+
+            const endUtc =
+                Date.UTC(
+                    endExclusive.getFullYear(),
+                    endExclusive.getMonth(),
+                    endExclusive.getDate()
+                );
+
+            const contractPeriodHours =
+                (
+                    endUtc -
+                    startUtc
+                ) /
+                (1000 * 60 * 60);
+
+            if (
+                !Number.isFinite(
+                    contractPeriodHours
+                ) ||
+                contractPeriodHours <= 0
+            ) {
+                return;
+            }
+
+            const forecastSaving =
+                forecastAnnualBaseValuePounds *
+                (
+                    eligibleHours /
+                    contractPeriodHours
+                ) *
+                (1 + indexation);
+
+            if (
+                Number.isFinite(
+                    forecastSaving
+                )
+            ) {
+                forecastSavings.push(
+                    forecastSaving
+                );
+            }
+        }
+    );
 
     const forecast =
-        forecastAnnualBaseValuePounds *
-        (
-            eligibleHours /
-            contractPeriodHours
-        ) *
-        (1 + indexation);
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     /*
-     * The actual is not based on a fixed annual value.
-     * It requires the separate monthly redundant-fan
-     * energy calculation from the workbook.
+     * Actual comes from the workbook's separate monthly
+     * redundant-fan meter calculation and requires
+     * dated opening/closing meter readings.
      */
+    const actual = null;
+
     return calculateActualForecastVariance(
-        null,
-        forecast,
-        // Actual requires opening and closing readings from both redundant fan meters
+        actual,
+        forecast
     );
 }
 
 function calculateInsulationSaving(site) {
-    const runHours =
-        calculateChpRunHours(site);
-
-    const plannedDowntime =
-        calculatePlannedDowntime(site);
-
-    const supportingData =
-        getSiteConfig(site.name)
-            ?.supportingData;
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
 
     const savingConfig =
-        supportingData
+        getSiteConfig(site.name)
+            ?.supportingData
             ?.demandSideSavings
             ?.deemedSavings
             ?.insulation;
@@ -10260,31 +13027,13 @@ function calculateInsulationSaving(site) {
         savingConfig
             ?.forecastAnnualBaseValuePounds;
 
-    const forecastRunHours =
-        runHours.forecast;
-
-    const forecastPlannedDowntimeHours =
-        plannedDowntime.forecast;
-
-    const contractPeriodHours =
-        calculateContractPeriodHours(site);
-
-    const indexation =
-        supportingData
-            ?.indexation;
-
-    const values = [
-        actualAnnualBaseValuePounds,
-        forecastAnnualBaseValuePounds,
-        forecastRunHours,
-        forecastPlannedDowntimeHours,
-        contractPeriodHours,
-        indexation
-    ];
-
     if (
-        !values.every(Number.isFinite) ||
-        contractPeriodHours <= 0
+        !Number.isFinite(
+            actualAnnualBaseValuePounds
+        ) ||
+        !Number.isFinite(
+            forecastAnnualBaseValuePounds
+        )
     ) {
         return calculateActualForecastVariance(
             null,
@@ -10292,25 +13041,177 @@ function calculateInsulationSaving(site) {
         );
     }
 
-    const eligibleHours =
-        forecastRunHours +
-        forecastPlannedDowntimeHours;
+    const rowsByContractYear =
+        new Map();
+
+    rows.forEach(row => {
+        const contractYear =
+            getContractYearForDate(
+                site,
+                row.date
+            );
+
+        const contractualData =
+            getContractualTariffForDate(
+                site,
+                row.date
+            );
+
+        if (
+            !contractYear ||
+            !contractualData
+        ) {
+            return;
+        }
+
+        if (
+            !rowsByContractYear.has(
+                contractYear.number
+            )
+        ) {
+            rowsByContractYear.set(
+                contractYear.number,
+                {
+                    rows: [],
+                    contractYear,
+                    contractualData
+                }
+            );
+        }
+
+        rowsByContractYear
+            .get(contractYear.number)
+            .rows
+            .push(row);
+    });
+
+    const actualSavings = [];
+    const forecastSavings = [];
+
+    rowsByContractYear.forEach(
+        ({
+            rows: contractYearRows,
+            contractYear,
+            contractualData
+        }) => {
+            const indexation =
+                contractualData
+                    ?.indexation;
+
+            const forecastRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'forecastChpRunHours'
+                );
+
+            const potentialRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'potentialChpRunHours'
+                );
+
+            const values = [
+                indexation,
+                forecastRunHours,
+                potentialRunHours
+            ];
+
+            if (!values.every(Number.isFinite)) {
+                return;
+            }
+
+            const forecastPlannedDowntimeHours =
+                Math.max(
+                    0,
+                    potentialRunHours -
+                    forecastRunHours
+                );
+
+            const eligibleHours =
+                forecastRunHours +
+                forecastPlannedDowntimeHours;
+
+            const startUtc =
+                Date.UTC(
+                    contractYear.start.getFullYear(),
+                    contractYear.start.getMonth(),
+                    contractYear.start.getDate()
+                );
+
+            const endExclusive =
+                new Date(contractYear.end);
+
+            endExclusive.setDate(
+                endExclusive.getDate() + 1
+            );
+
+            const endUtc =
+                Date.UTC(
+                    endExclusive.getFullYear(),
+                    endExclusive.getMonth(),
+                    endExclusive.getDate()
+                );
+
+            const contractPeriodHours =
+                (
+                    endUtc -
+                    startUtc
+                ) /
+                (1000 * 60 * 60);
+
+            if (
+                !Number.isFinite(
+                    contractPeriodHours
+                ) ||
+                contractPeriodHours <= 0
+            ) {
+                return;
+            }
+
+            const periodFraction =
+                eligibleHours /
+                contractPeriodHours;
+
+            const indexationMultiplier =
+                1 + indexation;
+
+            const actualSaving =
+                actualAnnualBaseValuePounds *
+                periodFraction *
+                indexationMultiplier;
+
+            const forecastSaving =
+                forecastAnnualBaseValuePounds *
+                periodFraction *
+                indexationMultiplier;
+
+            if (Number.isFinite(actualSaving)) {
+                actualSavings.push(actualSaving);
+            }
+
+            if (Number.isFinite(forecastSaving)) {
+                forecastSavings.push(forecastSaving);
+            }
+        }
+    );
 
     const actual =
-        actualAnnualBaseValuePounds *
-        (
-            eligibleHours /
-            contractPeriodHours
-        ) *
-        (1 + indexation);
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     const forecast =
-        forecastAnnualBaseValuePounds *
-        (
-            eligibleHours /
-            contractPeriodHours
-        ) *
-        (1 + indexation);
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -10319,28 +13220,16 @@ function calculateInsulationSaving(site) {
 }
 
 function calculateAvoidedSteamLossesSaving(site) {
-    const runHours =
-        calculateChpRunHours(site);
-
-    const plannedDowntime =
-        calculatePlannedDowntime(site);
-
-    const supportingData =
-        getSiteConfig(site.name)
-            ?.supportingData;
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
 
     const savingConfig =
-        supportingData
+        getSiteConfig(site.name)
+            ?.supportingData
             ?.demandSideSavings
             ?.deemedSavings
             ?.avoidedSteamLosses;
-
-    if (!savingConfig) {
-        return calculateActualForecastVariance(
-            null,
-            null
-        );
-    }
 
     const actualAnnualBaseValuePounds =
         savingConfig
@@ -10350,31 +13239,13 @@ function calculateAvoidedSteamLossesSaving(site) {
         savingConfig
             ?.forecastAnnualBaseValuePounds;
 
-    const forecastRunHours =
-        runHours.forecast;
-
-    const forecastPlannedDowntimeHours =
-        plannedDowntime.forecast;
-
-    const contractPeriodHours =
-        calculateContractPeriodHours(site);
-
-    const indexation =
-        supportingData
-            ?.indexation;
-
-    const values = [
-        actualAnnualBaseValuePounds,
-        forecastAnnualBaseValuePounds,
-        forecastRunHours,
-        forecastPlannedDowntimeHours,
-        contractPeriodHours,
-        indexation
-    ];
-
     if (
-        !values.every(Number.isFinite) ||
-        contractPeriodHours <= 0
+        !Number.isFinite(
+            actualAnnualBaseValuePounds
+        ) ||
+        !Number.isFinite(
+            forecastAnnualBaseValuePounds
+        )
     ) {
         return calculateActualForecastVariance(
             null,
@@ -10382,32 +13253,199 @@ function calculateAvoidedSteamLossesSaving(site) {
         );
     }
 
-    const eligibleHours =
-        forecastRunHours +
-        forecastPlannedDowntimeHours;
+    const rowsByContractYear =
+        new Map();
 
-    /*
-     * The workbook forces actual avoided steam
-     * losses to zero.
-     *
-     * Keep zero as a genuine calculated value,
-     * not as missing data.
-     */
+    rows.forEach(row => {
+        const contractYear =
+            getContractYearForDate(
+                site,
+                row.date
+            );
+
+        const contractualData =
+            getContractualTariffForDate(
+                site,
+                row.date
+            );
+
+        if (
+            !contractYear ||
+            !contractualData
+        ) {
+            return;
+        }
+
+        if (
+            !rowsByContractYear.has(
+                contractYear.number
+            )
+        ) {
+            rowsByContractYear.set(
+                contractYear.number,
+                {
+                    rows: [],
+                    contractYear,
+                    contractualData
+                }
+            );
+        }
+
+        rowsByContractYear
+            .get(contractYear.number)
+            .rows
+            .push(row);
+    });
+
+    const actualSavings = [];
+    const forecastSavings = [];
+
+    rowsByContractYear.forEach(
+        ({
+            rows: contractYearRows,
+            contractYear,
+            contractualData
+        }) => {
+            const indexation =
+                contractualData
+                    ?.indexation;
+
+            const forecastRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'forecastChpRunHours'
+                );
+
+            const potentialRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'potentialChpRunHours'
+                );
+
+            const values = [
+                indexation,
+                forecastRunHours,
+                potentialRunHours
+            ];
+
+            if (!values.every(Number.isFinite)) {
+                return;
+            }
+
+            const forecastPlannedDowntimeHours =
+                Math.max(
+                    0,
+                    potentialRunHours -
+                    forecastRunHours
+                );
+
+            const eligibleHours =
+                forecastRunHours +
+                forecastPlannedDowntimeHours;
+
+            const startUtc =
+                Date.UTC(
+                    contractYear.start
+                        .getFullYear(),
+                    contractYear.start
+                        .getMonth(),
+                    contractYear.start
+                        .getDate()
+                );
+
+            const endExclusive =
+                new Date(
+                    contractYear.end
+                );
+
+            endExclusive.setDate(
+                endExclusive.getDate() + 1
+            );
+
+            const endUtc =
+                Date.UTC(
+                    endExclusive.getFullYear(),
+                    endExclusive.getMonth(),
+                    endExclusive.getDate()
+                );
+
+            const contractPeriodHours =
+                (
+                    endUtc -
+                    startUtc
+                ) /
+                (1000 * 60 * 60);
+
+            if (
+                !Number.isFinite(
+                    contractPeriodHours
+                ) ||
+                contractPeriodHours <= 0
+            ) {
+                return;
+            }
+
+            const periodFraction =
+                eligibleHours /
+                contractPeriodHours;
+
+            const forecastSaving =
+                forecastAnnualBaseValuePounds *
+                periodFraction *
+                (1 + indexation);
+
+            /*
+             * Workbook Actual:
+             *
+             * (
+             *     annual Actual component
+             *     × period proportion
+             *     × (1 + indexation)
+             *     × 0
+             * )
+             * +
+             * (
+             *     Forecast
+             *     × 0
+             * )
+             */
+            const calculatedActualComponent =
+                actualAnnualBaseValuePounds *
+                periodFraction *
+                (1 + indexation) *
+                0;
+
+            const actualSaving =
+                calculatedActualComponent +
+                forecastSaving * 0;
+
+            actualSavings.push(
+                actualSaving
+            );
+
+            forecastSavings.push(
+                forecastSaving
+            );
+        }
+    );
+
     const actual =
-        actualAnnualBaseValuePounds *
-        (
-            eligibleHours /
-            contractPeriodHours
-        ) *
-        (1 + indexation);
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     const forecast =
-        forecastAnnualBaseValuePounds *
-        (
-            eligibleHours /
-            contractPeriodHours
-        ) *
-        (1 + indexation);
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -10416,28 +13454,16 @@ function calculateAvoidedSteamLossesSaving(site) {
 }
 
 function calculateSteamTrapSaving(site) {
-    const runHours =
-        calculateChpRunHours(site);
-
-    const plannedDowntime =
-        calculatePlannedDowntime(site);
-
-    const supportingData =
-        getSiteConfig(site.name)
-            ?.supportingData;
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
 
     const savingConfig =
-        supportingData
+        getSiteConfig(site.name)
+            ?.supportingData
             ?.demandSideSavings
             ?.deemedSavings
             ?.steamTrapSavings;
-
-    if (!savingConfig) {
-        return calculateActualForecastVariance(
-            null,
-            null
-        );
-    }
 
     const actualAnnualBaseValuePounds =
         savingConfig
@@ -10447,31 +13473,13 @@ function calculateSteamTrapSaving(site) {
         savingConfig
             ?.forecastAnnualBaseValuePounds;
 
-    const forecastRunHours =
-        runHours.forecast;
-
-    const forecastPlannedDowntimeHours =
-        plannedDowntime.forecast;
-
-    const contractPeriodHours =
-        calculateContractPeriodHours(site);
-
-    const indexation =
-        supportingData
-            ?.indexation;
-
-    const values = [
-        actualAnnualBaseValuePounds,
-        forecastAnnualBaseValuePounds,
-        forecastRunHours,
-        forecastPlannedDowntimeHours,
-        contractPeriodHours,
-        indexation
-    ];
-
     if (
-        !values.every(Number.isFinite) ||
-        contractPeriodHours <= 0
+        !Number.isFinite(
+            actualAnnualBaseValuePounds
+        ) ||
+        !Number.isFinite(
+            forecastAnnualBaseValuePounds
+        )
     ) {
         return calculateActualForecastVariance(
             null,
@@ -10479,25 +13487,189 @@ function calculateSteamTrapSaving(site) {
         );
     }
 
-    const eligibleHours =
-        forecastRunHours +
-        forecastPlannedDowntimeHours;
+    const rowsByContractYear =
+        new Map();
+
+    rows.forEach(row => {
+        const contractYear =
+            getContractYearForDate(
+                site,
+                row.date
+            );
+
+        const contractualData =
+            getContractualTariffForDate(
+                site,
+                row.date
+            );
+
+        if (
+            !contractYear ||
+            !contractualData
+        ) {
+            return;
+        }
+
+        if (
+            !rowsByContractYear.has(
+                contractYear.number
+            )
+        ) {
+            rowsByContractYear.set(
+                contractYear.number,
+                {
+                    rows: [],
+                    contractYear,
+                    contractualData
+                }
+            );
+        }
+
+        rowsByContractYear
+            .get(contractYear.number)
+            .rows
+            .push(row);
+    });
+
+    const actualSavings = [];
+    const forecastSavings = [];
+
+    rowsByContractYear.forEach(
+        ({
+            rows: contractYearRows,
+            contractYear,
+            contractualData
+        }) => {
+            const indexation =
+                contractualData
+                    ?.indexation;
+
+            const forecastRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'forecastChpRunHours'
+                );
+
+            const potentialRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'potentialChpRunHours'
+                );
+
+            const values = [
+                indexation,
+                forecastRunHours,
+                potentialRunHours
+            ];
+
+            if (!values.every(Number.isFinite)) {
+                return;
+            }
+
+            const forecastPlannedDowntimeHours =
+                Math.max(
+                    0,
+                    potentialRunHours -
+                    forecastRunHours
+                );
+
+            const eligibleHours =
+                forecastRunHours +
+                forecastPlannedDowntimeHours;
+
+            const startUtc =
+                Date.UTC(
+                    contractYear.start.getFullYear(),
+                    contractYear.start.getMonth(),
+                    contractYear.start.getDate()
+                );
+
+            const endExclusive =
+                new Date(contractYear.end);
+
+            endExclusive.setDate(
+                endExclusive.getDate() + 1
+            );
+
+            const endUtc =
+                Date.UTC(
+                    endExclusive.getFullYear(),
+                    endExclusive.getMonth(),
+                    endExclusive.getDate()
+                );
+
+            const contractPeriodHours =
+                (
+                    endUtc -
+                    startUtc
+                ) /
+                (1000 * 60 * 60);
+
+            if (
+                !Number.isFinite(
+                    contractPeriodHours
+                ) ||
+                contractPeriodHours <= 0
+            ) {
+                return;
+            }
+
+            const periodFraction =
+                eligibleHours /
+                contractPeriodHours;
+
+            const forecastSaving =
+                forecastAnnualBaseValuePounds *
+                periodFraction *
+                (1 + indexation);
+
+            /*
+             * Workbook Actual:
+             *
+             * (
+             *     calculated Actual component
+             *     × 0
+             * )
+             * +
+             * Forecast
+             */
+            const calculatedActualComponent =
+                actualAnnualBaseValuePounds *
+                periodFraction *
+                (1 + indexation) *
+                0;
+
+            const actualSaving =
+                calculatedActualComponent +
+                forecastSaving;
+
+            actualSavings.push(
+                actualSaving
+            );
+
+            forecastSavings.push(
+                forecastSaving
+            );
+        }
+    );
 
     const actual =
-        actualAnnualBaseValuePounds *
-        (
-            eligibleHours /
-            contractPeriodHours
-        ) *
-        (1 + indexation);
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     const forecast =
-        forecastAnnualBaseValuePounds *
-        (
-            eligibleHours /
-            contractPeriodHours
-        ) *
-        (1 + indexation);
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -10506,18 +13678,13 @@ function calculateSteamTrapSaving(site) {
 }
 
 function calculateOperationalSaving(site) {
-    const runHours =
-        calculateChpRunHours(site);
-
-    const plannedDowntime =
-        calculatePlannedDowntime(site);
-
-    const supportingData =
-        getSiteConfig(site.name)
-            ?.supportingData;
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
 
     const savingConfig =
-        supportingData
+        getSiteConfig(site.name)
+            ?.supportingData
             ?.demandSideSavings
             ?.deemedSavings
             ?.operationalSavings;
@@ -10537,31 +13704,13 @@ function calculateOperationalSaving(site) {
         savingConfig
             ?.forecastAnnualBaseValuePounds;
 
-    const forecastRunHours =
-        runHours.forecast;
-
-    const forecastPlannedDowntimeHours =
-        plannedDowntime.forecast;
-
-    const contractPeriodHours =
-        calculateContractPeriodHours(site);
-
-    const indexation =
-        supportingData
-            ?.indexation;
-
-    const values = [
-        actualAnnualBaseValuePounds,
-        forecastAnnualBaseValuePounds,
-        forecastRunHours,
-        forecastPlannedDowntimeHours,
-        contractPeriodHours,
-        indexation
-    ];
-
     if (
-        !values.every(Number.isFinite) ||
-        contractPeriodHours <= 0
+        !Number.isFinite(
+            actualAnnualBaseValuePounds
+        ) ||
+        !Number.isFinite(
+            forecastAnnualBaseValuePounds
+        )
     ) {
         return calculateActualForecastVariance(
             null,
@@ -10569,25 +13718,203 @@ function calculateOperationalSaving(site) {
         );
     }
 
-    const eligibleHours =
-        forecastRunHours +
-        forecastPlannedDowntimeHours;
+    const rowsByContractYear =
+        new Map();
+
+    rows.forEach(row => {
+        const contractYear =
+            getContractYearForDate(
+                site,
+                row.date
+            );
+
+        const contractualData =
+            getContractualTariffForDate(
+                site,
+                row.date
+            );
+
+        if (
+            !contractYear ||
+            !contractualData
+        ) {
+            return;
+        }
+
+        if (
+            !rowsByContractYear.has(
+                contractYear.number
+            )
+        ) {
+            rowsByContractYear.set(
+                contractYear.number,
+                {
+                    rows: [],
+                    contractYear,
+                    contractualData
+                }
+            );
+        }
+
+        rowsByContractYear
+            .get(contractYear.number)
+            .rows
+            .push(row);
+    });
+
+    const actualSavings = [];
+    const forecastSavings = [];
+
+    rowsByContractYear.forEach(
+        ({
+            rows: contractYearRows,
+            contractYear,
+            contractualData
+        }) => {
+            const indexation =
+                contractualData
+                    ?.indexation;
+
+            const forecastRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'forecastChpRunHours'
+                );
+
+            const potentialRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'potentialChpRunHours'
+                );
+
+            const values = [
+                indexation,
+                forecastRunHours,
+                potentialRunHours
+            ];
+
+            if (!values.every(Number.isFinite)) {
+                return;
+            }
+
+            const forecastPlannedDowntimeHours =
+                Math.max(
+                    0,
+                    potentialRunHours -
+                    forecastRunHours
+                );
+
+            const eligibleHours =
+                forecastRunHours +
+                forecastPlannedDowntimeHours;
+
+            const startUtc =
+                Date.UTC(
+                    contractYear.start
+                        .getFullYear(),
+                    contractYear.start
+                        .getMonth(),
+                    contractYear.start
+                        .getDate()
+                );
+
+            const endExclusive =
+                new Date(
+                    contractYear.end
+                );
+
+            endExclusive.setDate(
+                endExclusive.getDate() + 1
+            );
+
+            const endUtc =
+                Date.UTC(
+                    endExclusive.getFullYear(),
+                    endExclusive.getMonth(),
+                    endExclusive.getDate()
+                );
+
+            const contractPeriodHours =
+                (
+                    endUtc -
+                    startUtc
+                ) /
+                (1000 * 60 * 60);
+
+            if (
+                !Number.isFinite(
+                    contractPeriodHours
+                ) ||
+                contractPeriodHours <= 0
+            ) {
+                return;
+            }
+
+            const periodFraction =
+                eligibleHours /
+                contractPeriodHours;
+
+            /*
+             * Workbook D98:
+             *
+             * Forecast =
+             * £140,321
+             * × eligible-hours proportion
+             * × (1 + indexation)
+             */
+            const forecastSaving =
+                forecastAnnualBaseValuePounds *
+                periodFraction *
+                (1 + indexation);
+
+            /*
+             * Workbook Actual:
+             *
+             * (
+             *   £140,321
+             *   × eligible-hours proportion
+             *   × (1 + indexation)
+             *   × 0
+             * )
+             * + D98
+             */
+            const calculatedActualComponent =
+                actualAnnualBaseValuePounds *
+                periodFraction *
+                (1 + indexation) *
+                0;
+
+            const actualSaving =
+                calculatedActualComponent +
+                forecastSaving;
+
+            actualSavings.push(
+                actualSaving
+            );
+
+            forecastSavings.push(
+                forecastSaving
+            );
+        }
+    );
 
     const actual =
-        actualAnnualBaseValuePounds *
-        (
-            eligibleHours /
-            contractPeriodHours
-        ) *
-        (1 + indexation);
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     const forecast =
-        forecastAnnualBaseValuePounds *
-        (
-            eligibleHours /
-            contractPeriodHours
-        ) *
-        (1 + indexation);
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -10596,56 +13923,184 @@ function calculateOperationalSaving(site) {
 }
 
 function calculateAvoidedCostsSaving(site) {
-    const runHours =
-        calculateChpRunHours(site);
-
-    const plannedDowntime =
-        calculatePlannedDowntime(site);
-
-    const supportingData =
-        getSiteConfig(site.name)
-            ?.supportingData;
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
 
     const annualBaseValuePounds =
-        supportingData
+        getSiteConfig(site.name)
+            ?.supportingData
             ?.demandSideSavings
             ?.avoidedCostsAnnualBaseValuePounds;
 
-    const indexation =
-        supportingData
-            ?.indexation;
-
-    const forecastRunHours =
-        runHours.forecast;
-
-    const forecastPlannedDowntimeHours =
-        plannedDowntime.forecast;
-
-    const contractPeriodHours = calculateContractPeriodHours(site);
-
-    const values = [
-        forecastRunHours,
-        forecastPlannedDowntimeHours,
-        annualBaseValuePounds,
-        indexation,
-        contractPeriodHours
-    ];
-
-    if (
-        !values.every(Number.isFinite) ||
-        contractPeriodHours <= 0
-    ) {
-        return null;
+    if (!Number.isFinite(annualBaseValuePounds)) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
     }
 
-    const eligibleHours =
-        forecastRunHours +
-        forecastPlannedDowntimeHours;
+    const rowsByContractYear =
+        new Map();
 
-    return (
-        annualBaseValuePounds *
-        (eligibleHours / contractPeriodHours) *
-        (1 + indexation)
+    rows.forEach(row => {
+        const contractYear =
+            getContractYearForDate(
+                site,
+                row.date
+            );
+
+        const contractualData =
+            getContractualTariffForDate(
+                site,
+                row.date
+            );
+
+        if (
+            !contractYear ||
+            !contractualData
+        ) {
+            return;
+        }
+
+        if (
+            !rowsByContractYear.has(
+                contractYear.number
+            )
+        ) {
+            rowsByContractYear.set(
+                contractYear.number,
+                {
+                    rows: [],
+                    contractYear,
+                    contractualData
+                }
+            );
+        }
+
+        rowsByContractYear
+            .get(contractYear.number)
+            .rows
+            .push(row);
+    });
+
+    const actualSavings = [];
+    const forecastSavings = [];
+
+    rowsByContractYear.forEach(
+        ({
+            rows: contractYearRows,
+            contractYear,
+            contractualData
+        }) => {
+            const indexation =
+                contractualData
+                    ?.indexation;
+
+            const forecastRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'forecastChpRunHours'
+                );
+
+            const potentialRunHours =
+                sumOperationalMetric(
+                    contractYearRows,
+                    'potentialChpRunHours'
+                );
+
+            if (
+                ![
+                    indexation,
+                    forecastRunHours,
+                    potentialRunHours
+                ].every(Number.isFinite)
+            ) {
+                return;
+            }
+
+            const forecastPlannedDowntimeHours =
+                Math.max(
+                    0,
+                    potentialRunHours -
+                    forecastRunHours
+                );
+
+            const eligibleHours =
+                forecastRunHours +
+                forecastPlannedDowntimeHours;
+
+            const startUtc =
+                Date.UTC(
+                    contractYear.start.getFullYear(),
+                    contractYear.start.getMonth(),
+                    contractYear.start.getDate()
+                );
+
+            const endExclusive =
+                new Date(contractYear.end);
+
+            endExclusive.setDate(
+                endExclusive.getDate() + 1
+            );
+
+            const endUtc =
+                Date.UTC(
+                    endExclusive.getFullYear(),
+                    endExclusive.getMonth(),
+                    endExclusive.getDate()
+                );
+
+            const contractPeriodHours =
+                (
+                    endUtc -
+                    startUtc
+                ) /
+                (1000 * 60 * 60);
+
+            if (
+                !Number.isFinite(contractPeriodHours) ||
+                contractPeriodHours <= 0
+            ) {
+                return;
+            }
+
+            const saving =
+                annualBaseValuePounds *
+                (
+                    eligibleHours /
+                    contractPeriodHours
+                ) *
+                (1 + indexation);
+
+            if (Number.isFinite(saving)) {
+                actualSavings.push(saving);
+                forecastSavings.push(saving);
+            }
+        }
+    );
+
+    const actual =
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
+
+    const forecast =
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
     );
 }
 
@@ -10667,7 +14122,8 @@ function calculateTotalDemandSideSavings(site) {
     }
 
     const deemedSavings =
-        demandSideSavings.deemedSavings;
+        demandSideSavings
+            ?.deemedSavings;
 
     const deemedSavingsBasis =
         supportingData
@@ -10678,18 +14134,17 @@ function calculateTotalDemandSideSavings(site) {
     const results = [];
 
     /*
-     * Lighting and BMS use the site-selected
-     * workbook calculation basis.
+     * Lighting differs between the two sites.
      */
     if (deemedSavingsBasis === 'fixed') {
         if (
             Number.isFinite(
                 demandSideSavings
-                    .lightingUpgradeActualAnnualBaseValuePounds
+                    ?.lightingUpgradeActualAnnualBaseValuePounds
             ) ||
             Number.isFinite(
                 demandSideSavings
-                    .lightingUpgradeForecastAnnualBaseValuePounds
+                    ?.lightingUpgradeForecastAnnualBaseValuePounds
             )
         ) {
             results.push(
@@ -10698,51 +14153,41 @@ function calculateTotalDemandSideSavings(site) {
                 )
             );
         }
-
+    } else {
         if (
             deemedSavings
-                ?.bmsSystemEfficiencyImprovements
+                ?.lightingUpgrades
         ) {
-            results.push(
-                calculateFixedBaseBmsSystemEfficiencySaving(
-                    site
-                )
-            );
-        }
-    } else {
-        if (deemedSavings?.lightingUpgrades) {
             results.push(
                 calculateEnergyBasedLightingUpgradeSaving(
                     site
                 )
             );
         }
-
-        if (
-            Number.isFinite(
-                demandSideSavings
-                    .controlsAndBMSAnnualBaseValuePounds
-            )
-        ) {
-            const controlsAndBMS =
-                calculatePercentageBasedControlsAndBMSSaving(
-                    site
-                );
-
-            results.push(
-                calculateActualForecastVariance(
-                    controlsAndBMS,
-                    controlsAndBMS
-                )
-            );
-        }
     }
 
     /*
-     * Remaining components are included only when
-     * configured for the selected site.
+     * Controls & BMS now uses one shared calculation.
+     * Site-specific base values and multiplier come
+     * from configuration.
      */
-    if (deemedSavings?.heatingDistribution) {
+    if (
+        demandSideSavings
+            ?.bmsSystemEfficiencyImprovements ||
+        deemedSavings
+            ?.bmsSystemEfficiencyImprovements
+    ) {
+        results.push(
+            calculateControlsAndBMSSaving(
+                site
+            )
+        );
+    }
+
+    if (
+        deemedSavings
+            ?.heatingDistribution
+    ) {
         results.push(
             calculateHeatingDistributionSaving(
                 site
@@ -10750,7 +14195,10 @@ function calculateTotalDemandSideSavings(site) {
         );
     }
 
-    if (deemedSavings?.airHandlingUnitEcFans) {
+    if (
+        deemedSavings
+            ?.airHandlingUnitEcFans
+    ) {
         results.push(
             calculateAirHandlingUnitEcFansSaving(
                 site
@@ -10758,7 +14206,10 @@ function calculateTotalDemandSideSavings(site) {
         );
     }
 
-    if (deemedSavings?.chillerUpgrades) {
+    if (
+        deemedSavings
+            ?.chillerUpgrades
+    ) {
         results.push(
             calculateChillerUpgradesSaving(
                 site
@@ -10777,7 +14228,10 @@ function calculateTotalDemandSideSavings(site) {
         );
     }
 
-    if (deemedSavings?.insulation) {
+    if (
+        deemedSavings
+            ?.insulation
+    ) {
         results.push(
             calculateInsulationSaving(
                 site
@@ -10785,7 +14239,10 @@ function calculateTotalDemandSideSavings(site) {
         );
     }
 
-    if (deemedSavings?.avoidedSteamLosses) {
+    if (
+        deemedSavings
+            ?.avoidedSteamLosses
+    ) {
         results.push(
             calculateAvoidedSteamLossesSaving(
                 site
@@ -10793,7 +14250,10 @@ function calculateTotalDemandSideSavings(site) {
         );
     }
 
-    if (deemedSavings?.steamTrapSavings) {
+    if (
+        deemedSavings
+            ?.steamTrapSavings
+    ) {
         results.push(
             calculateSteamTrapSaving(
                 site
@@ -10801,7 +14261,10 @@ function calculateTotalDemandSideSavings(site) {
         );
     }
 
-    if (deemedSavings?.operationalSavings) {
+    if (
+        deemedSavings
+            ?.operationalSavings
+    ) {
         results.push(
             calculateOperationalSaving(
                 site
@@ -10809,19 +14272,19 @@ function calculateTotalDemandSideSavings(site) {
         );
     }
 
+    /*
+     * Cheltenham Avoided Costs already returns its
+     * complete Actual / Forecast / Variance result.
+     */
     if (
         Number.isFinite(
             demandSideSavings
-                .avoidedCostsAnnualBaseValuePounds
+                ?.avoidedCostsAnnualBaseValuePounds
         )
     ) {
-        const avoidedCosts =
-            calculateAvoidedCostsSaving(site);
-
         results.push(
-            calculateActualForecastVariance(
-                avoidedCosts,
-                avoidedCosts
+            calculateAvoidedCostsSaving(
+                site
             )
         );
     }
@@ -10844,9 +14307,9 @@ function calculateTotalDemandSideSavings(site) {
         );
 
     /*
-     * A component that is not configured is omitted.
-     * A configured component whose value is unavailable
-     * still prevents an apparently complete total.
+     * If a configured contractual component is
+     * unavailable, don't show an apparently complete
+     * Demand-Side / Deemed Savings total.
      */
     const actual =
         actualValues.every(Number.isFinite)
@@ -10871,7 +14334,6 @@ function calculateTotalDemandSideSavings(site) {
         forecast
     );
 }
-
 
 // SECTION - ACTUAL TARIFF CALCULATIONS
 /*
@@ -10916,271 +14378,838 @@ function calculateActualExportElectricityNightKWh(
 }
 
 // Section Table 2: Actual Carbon
-function calculateActualChpElectricalOutputCarbonSaving(site) {
-    const rows = getFilteredRows(site.hourly || []);
+function calculateActualChpElectricalOutputCarbonSaving(
+    site
+) {
+    const rows =
+        getActualTariffRows(site);
 
-    const actualElecFactor =
-        getSiteConfig(site.name)
-            ?.supportingData
-            ?.actualTariffs
-            ?.carbonFactorElec;
+    const generationDay =
+        calculateActualForecastVariance(
+            sumOperationalMetric(
+                rows,
+                'chpGenerationDayKWh'
+            ),
+            sumOperationalMetric(
+                rows,
+                'forecastChpGenerationDayKWh'
+            )
+        );
 
-    const generationDay = sumOperationalMetric(rows, 'chpGenerationDayKWh');
-    const generationNight = sumOperationalMetric(rows, 'chpGenerationNightKWh');
-    const exportDay = sumOperationalMetric(rows, 'exportElectricityDayKWh');
-    const exportNight = sumOperationalMetric(rows, 'exportElectricityNightKWh');
-    const parasiticDay = sumOperationalMetric(rows, 'chpParasiticDayKWh');
-    const parasiticNight = sumOperationalMetric(rows, 'chpParasiticNightKWh');
+    const generationNight =
+        calculateActualForecastVariance(
+            sumOperationalMetric(
+                rows,
+                'chpGenerationNightKWh'
+            ),
+            sumOperationalMetric(
+                rows,
+                'forecastChpGenerationNightKWh'
+            )
+        );
 
-    const values = [
-        generationDay,
-        generationNight,
-        exportDay,
-        exportNight,
-        parasiticDay,
-        parasiticNight,
-        actualElecFactor
-    ];
+    const exportDay =
+        calculateActualForecastVariance(
+            sumOperationalMetric(
+                rows,
+                'exportElectricityDayKWh'
+            ),
+            0
+        );
 
-    if (!values.every(Number.isFinite)) {
-        return null;
-    }
+    const exportNight =
+        calculateActualForecastVariance(
+            sumOperationalMetric(
+                rows,
+                'exportElectricityNightKWh'
+            ),
+            0
+        );
 
-    const netOutputKWh =
-        generationDay +
-        generationNight -
-        exportDay -
-        exportNight -
-        parasiticDay -
-        parasiticNight;
+    const parasiticDay =
+        calculateActualForecastVariance(
+            sumOperationalMetric(
+                rows,
+                'chpParasiticDayKWh'
+            ),
+            sumOperationalMetric(
+                rows,
+                'forecastChpParasiticDayKWh'
+            )
+        );
 
-    return (netOutputKWh * actualElecFactor) / 1000;
-}
+    const parasiticNight =
+        calculateActualForecastVariance(
+            sumOperationalMetric(
+                rows,
+                'chpParasiticNightKWh'
+            ),
+            sumOperationalMetric(
+                rows,
+                'forecastChpParasiticNightKWh'
+            )
+        );
 
-function calculateActualChpThermalOutputCarbonSaving(site) {
-    const rows = getFilteredRows(site.hourly || []);
-    const chpLthwUtilised = calculateChpLthwUtilised(site)?.actual;
+    const tariffRows = rows
+        .map(row =>
+            getActualTariffForDate(
+                site,
+                row.date
+            )
+        )
+        .filter(tariff =>
+            Number.isFinite(
+                tariff?.carbonFactorElec
+            )
+        );
 
-    const referenceBoilerEfficiency =
-        getSiteConfig(site.name)
-            ?.calculationFactors
-            ?.referenceBoilerEfficiency;
-
-    const actualGasFactor =
-        getSiteConfig(site.name)
-            ?.supportingData
-            ?.actualTariffs
-            ?.carbonFactorGas;
-
-    const chpSteam = sumOperationalMetric(rows, 'chpSteamKWh');
-
-    if (
-        !Number.isFinite(chpSteam) ||
-        !Number.isFinite(chpLthwUtilised) ||
-        !Number.isFinite(referenceBoilerEfficiency) ||
-        referenceBoilerEfficiency <= 0 ||
-        !Number.isFinite(actualGasFactor)
-    ) {
-        return null;
-    }
-
-    return ((chpSteam + chpLthwUtilised) / referenceBoilerEfficiency) * actualGasFactor / 1000;
-}
-
-function calculateActualChpGasConsumptionCarbon(site) {
-    const rows = getFilteredRows(site.hourly || []);
-
-    const actualGasFactor =
-        getSiteConfig(site.name)
-            ?.supportingData
-            ?.actualTariffs
-            ?.carbonFactorGas;
-
-    const chpGas = sumOperationalMetric(rows, 'chpGasEnergyKWh');
-
-    if (!Number.isFinite(chpGas) || !Number.isFinite(actualGasFactor)) {
-        return null;
-    }
-
-    return -(chpGas * actualGasFactor / 1000);
-}
-
-function calculateActualChpCarbonSaving(site) {
-    const electrical = calculateActualChpElectricalOutputCarbonSaving(site);
-    const thermal = calculateActualChpThermalOutputCarbonSaving(site);
-    const gasInput = calculateActualChpGasConsumptionCarbon(site);
-
-    const values = [electrical, thermal, gasInput];
-    if (!values.every(Number.isFinite)) {
-        return null;
-    }
-
-    return electrical + thermal + gasInput;
-}
-
-function calculateActualBoilerEfficiencyCarbonSaving(site) {
-    const rows = getFilteredRows(site.hourly || []);
-
-    const referenceBoilerEfficiency =
-        getSiteConfig(site.name)
-            ?.calculationFactors
-            ?.referenceBoilerEfficiency;
-
-    const actualGasFactor =
-        getSiteConfig(site.name)
-            ?.supportingData
-            ?.actualTariffs
-            ?.carbonFactorGas;
-
-    const boilerHeatKWh = sumOperationalMetric(rows, 'boilerSteamKWh');
-    const boilerGasKWh = sumOperationalMetric(rows, 'boilerGasEnergyKWh');
-
-    if (
-        !Number.isFinite(boilerHeatKWh) ||
-        !Number.isFinite(boilerGasKWh) ||
-        !Number.isFinite(referenceBoilerEfficiency) ||
-        referenceBoilerEfficiency <= 0 ||
-        !Number.isFinite(actualGasFactor)
-    ) {
-        return null;
-    }
-
-    const gasAtReferenceEfficiency = boilerHeatKWh / referenceBoilerEfficiency;
-    return ((gasAtReferenceEfficiency - boilerGasKWh) * actualGasFactor) / 1000;
-}
-
-function calculateActualHeatPumpCarbonTonnesSaving(site) {
-    const rows = getFilteredRows(site.hourly || []);
-
-    const referenceBoilerEfficiency =
-        getSiteConfig(site.name)
-            ?.calculationFactors
-            ?.referenceBoilerEfficiency;
-
-    const actualTariffs =
-        getSiteConfig(site.name)
-            ?.supportingData
-            ?.actualTariffs;
-
-    const actualGasFactor = actualTariffs?.carbonFactorGas;
-    const actualElecFactor = actualTariffs?.carbonFactorElec;
-
-    const generatedHeatKWh = sumOperationalMetric(rows, 'heatPumpGeneratedHeatKWh');
-    const elecDayKWh = sumOperationalMetric(rows, 'heatPumpElectricityDayKWh');
-    const elecNightKWh = sumOperationalMetric(rows, 'heatPumpElectricityNightKWh');
-
-    const values = [
-        generatedHeatKWh,
-        elecDayKWh,
-        elecNightKWh,
-        referenceBoilerEfficiency,
-        actualGasFactor,
-        actualElecFactor
-    ];
-
-    if (!values.every(Number.isFinite) || referenceBoilerEfficiency <= 0) {
-        return null;
-    }
-
-    const avoidedBoilerTonnes =
-        (generatedHeatKWh / referenceBoilerEfficiency) * actualGasFactor / 1000;
-    const heatPumpElecTonnes =
-        ((elecDayKWh + elecNightKWh) * actualElecFactor) / 1000;
-
-    return avoidedBoilerTonnes - heatPumpElecTonnes;
-}
-
-function calculateActualSolarCarbonSaving(site) {
-    const solarDay = calculateSolarGenerationDay(site)?.actual;
-    const solarNight = calculateSolarGenerationNight(site)?.actual;
-
-    const actualElecFactor =
-        getSiteConfig(site.name)
-            ?.supportingData
-            ?.actualTariffs
-            ?.carbonFactorElec;
-
-    if (
-        !Number.isFinite(solarDay) ||
-        !Number.isFinite(solarNight) ||
-        !Number.isFinite(actualElecFactor)
-    ) {
-        return null;
-    }
-
-    return ((solarDay + solarNight) * actualElecFactor) / 1000;
-}
-
-function calculateActualNetCarbonSaving(site) {
-    const actualTariffs =
-        getSiteConfig(site.name)
-            ?.supportingData
-            ?.actualTariffs;
-
-    if (
-        !Number.isFinite(actualTariffs?.carbonFactorElec) ||
-        !Number.isFinite(actualTariffs?.carbonFactorGas)
-    ) {
-        return null;
-    }
-
-    const components = [
-        calculateActualChpCarbonSaving(site),
-        calculateActualBoilerEfficiencyCarbonSaving(site),
-        calculateActualHeatPumpCarbonTonnesSaving(site),
-        calculateActualSolarCarbonSaving(site)
-    ];
-
-    const supportsDemandSideWorks = Number.isFinite(
-        getSiteConfig(site.name)
-            ?.supportingData
-            ?.demandSideSavings
-            ?.demandSideWorksAnnualCarbonSavingTonnes
-    );
-
-    if (supportsDemandSideWorks) {
-        components.push(
-            calculateDemandSideWorksCarbonSaving(site)?.actual
+    if (tariffRows.length === 0) {
+        return calculateActualForecastVariance(
+            null,
+            null
         );
     }
 
-    const valid = components.filter(Number.isFinite);
-    return valid.length > 0
-        ? valid.reduce((sum, val) => sum + val, 0)
-        : null;
+    const electricityCarbonFactor =
+        tariffRows.reduce(
+            (total, tariff) =>
+                total + tariff.carbonFactorElec,
+            0
+        ) /
+        tariffRows.length;
+
+    const calculateSaving = (
+        generationDayKWh,
+        generationNightKWh,
+        exportDayKWh,
+        exportNightKWh,
+        parasiticDayKWh,
+        parasiticNightKWh
+    ) => {
+        const values = [
+            generationDayKWh,
+            generationNightKWh,
+            exportDayKWh,
+            exportNightKWh,
+            parasiticDayKWh,
+            parasiticNightKWh,
+            electricityCarbonFactor
+        ];
+
+        if (!values.every(Number.isFinite)) {
+            return null;
+        }
+
+        const netOutputKWh =
+            generationDayKWh +
+            generationNightKWh -
+            exportDayKWh -
+            exportNightKWh -
+            parasiticDayKWh -
+            parasiticNightKWh;
+
+        return (
+            netOutputKWh *
+            electricityCarbonFactor /
+            1000
+        );
+    };
+
+    const actual = calculateSaving(
+        generationDay.actual,
+        generationNight.actual,
+        exportDay.actual,
+        exportNight.actual,
+        parasiticDay.actual,
+        parasiticNight.actual
+    );
+
+    const forecast = calculateSaving(
+        generationDay.forecast,
+        generationNight.forecast,
+        exportDay.forecast,
+        exportNight.forecast,
+        parasiticDay.forecast,
+        parasiticNight.forecast
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
 }
 
+function calculateActualChpThermalOutputCarbonSaving(
+    site
+) {
+    const rows =
+        getActualTariffRows(site);
+
+    const referenceBoilerEfficiency =
+        getSiteConfig(site.name)
+            ?.calculationFactors
+            ?.referenceBoilerEfficiency;
+
+    const tariffRows = rows
+        .map(row =>
+            getActualTariffForDate(
+                site,
+                row.date
+            )
+        )
+        .filter(tariff =>
+            Number.isFinite(
+                tariff?.carbonFactorGas
+            )
+        );
+
+    if (tariffRows.length === 0) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const actualGasFactor =
+        tariffRows.reduce(
+            (total, tariff) =>
+                total + tariff.carbonFactorGas,
+            0
+        ) /
+        tariffRows.length;
+
+    const calculateSaving = (
+        chpSteamKWh,
+        chpLthwUtilisedKWh
+    ) => {
+        const values = [
+            chpSteamKWh,
+            chpLthwUtilisedKWh,
+            referenceBoilerEfficiency,
+            actualGasFactor
+        ];
+
+        if (
+            !values.every(Number.isFinite) ||
+            referenceBoilerEfficiency <= 0
+        ) {
+            return null;
+        }
+
+        return (
+            (
+                chpSteamKWh +
+                chpLthwUtilisedKWh
+            ) /
+            referenceBoilerEfficiency *
+            actualGasFactor /
+            1000
+        );
+    };
+
+    const actualLthwUtilised =
+        sumOperationalMetric(
+            rows,
+            'chpLthwUtilised'
+        );
+
+    const exhaustRecoveredLthw =
+        sumOperationalMetric(
+            rows,
+            'chpExhaustRecoveredLthwKWh'
+        );
+
+    const actualLthwKWh =
+        Number.isFinite(actualLthwUtilised)
+            ? actualLthwUtilised +
+                (exhaustRecoveredLthw ?? 0)
+            : null;
+
+    const forecastLthwKWh =
+        sumOperationalMetric(
+            rows,
+            'forecastChpLthwUtilised'
+        );
+
+    const actual = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'chpSteamKWh'
+        ),
+        actualLthwKWh
+    );
+
+    const forecast = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'forecastChpSteamKWh'
+        ),
+        forecastLthwKWh
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateActualChpGasConsumptionCarbon(
+    site
+) {
+    const rows =
+        getActualTariffRows(site);
+
+    const tariffRows = rows
+        .map(row =>
+            getActualTariffForDate(
+                site,
+                row.date
+            )
+        )
+        .filter(tariff =>
+            Number.isFinite(
+                tariff?.carbonFactorGas
+            )
+        );
+
+    if (tariffRows.length === 0) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const actualGasFactor =
+        tariffRows.reduce(
+            (total, tariff) =>
+                total + tariff.carbonFactorGas,
+            0
+        ) /
+        tariffRows.length;
+
+    const calculateConsumptionCarbon = (
+        chpGasKWh
+    ) => {
+        if (
+            !Number.isFinite(chpGasKWh) ||
+            !Number.isFinite(actualGasFactor)
+        ) {
+            return null;
+        }
+
+        return -(
+            chpGasKWh *
+            actualGasFactor /
+            1000
+        );
+    };
+
+    const actual =
+        calculateConsumptionCarbon(
+            sumOperationalMetric(
+                rows,
+                'chpGasEnergyKWh'
+            )
+        );
+
+    const forecast =
+        calculateConsumptionCarbon(
+            sumOperationalMetric(
+                rows,
+                'forecastChpGasEnergyKWh'
+            )
+        );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateActualChpCarbonSaving(site) {
+    const electrical =
+        calculateActualChpElectricalOutputCarbonSaving(
+            site
+        );
+
+    const thermal =
+        calculateActualChpThermalOutputCarbonSaving(
+            site
+        );
+
+    const gasInput =
+        calculateActualChpGasConsumptionCarbon(
+            site
+        );
+
+        console.log('CHP ACTUAL CARBON CHECK', {
+    electrical: electrical.actual,
+    thermal: thermal.actual,
+    gasInput: gasInput.actual,
+    total:
+        electrical.actual +
+        thermal.actual +
+        gasInput.actual
+});
+
+    const calculateTotal = (
+        electricalValue,
+        thermalValue,
+        gasInputValue
+    ) => {
+        const values = [
+            electricalValue,
+            thermalValue,
+            gasInputValue
+        ];
+
+        if (!values.every(Number.isFinite)) {
+            return null;
+        }
+
+        // gasInputValue is already negative.
+        return (
+            electricalValue +
+            thermalValue +
+            gasInputValue
+        );
+    };
+
+    const actual = calculateTotal(
+        electrical.actual,
+        thermal.actual,
+        gasInput.actual
+    );
+
+    const forecast = calculateTotal(
+        electrical.forecast,
+        thermal.forecast,
+        gasInput.forecast
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateActualBoilerEfficiencyCarbonSaving(
+    site
+) {
+    const rows =
+        getActualTariffRows(site);
+
+    const referenceBoilerEfficiency =
+        getSiteConfig(site.name)
+            ?.calculationFactors
+            ?.referenceBoilerEfficiency;
+
+    const tariffRows = rows
+        .map(row =>
+            getActualTariffForDate(
+                site,
+                row.date
+            )
+        )
+        .filter(tariff =>
+            Number.isFinite(
+                tariff?.carbonFactorGas
+            )
+        );
+
+    if (tariffRows.length === 0) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const actualGasFactor =
+        tariffRows.reduce(
+            (total, tariff) =>
+                total + tariff.carbonFactorGas,
+            0
+        ) /
+        tariffRows.length;
+
+    const calculateSaving = (
+        boilerHeatKWh,
+        boilerGasKWh
+    ) => {
+        const values = [
+            boilerHeatKWh,
+            boilerGasKWh,
+            referenceBoilerEfficiency,
+            actualGasFactor
+        ];
+
+        if (
+            !values.every(Number.isFinite) ||
+            referenceBoilerEfficiency <= 0
+        ) {
+            return null;
+        }
+
+        const gasAtReferenceEfficiency =
+            boilerHeatKWh /
+            referenceBoilerEfficiency;
+
+        return (
+            (
+                gasAtReferenceEfficiency -
+                boilerGasKWh
+            ) *
+            actualGasFactor /
+            1000
+        );
+    };
+
+    const actual = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'boilerSteamKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'boilerGasEnergyKWh'
+        )
+    );
+
+    const forecast = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'forecastBoilerSteamKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'forecastBoilerGasEnergyKWh'
+        )
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateActualHeatPumpCarbonTonnesSaving(
+    site
+) {
+    const rows =
+        getActualTariffRows(site);
+
+    const referenceBoilerEfficiency =
+        getSiteConfig(site.name)
+            ?.calculationFactors
+            ?.referenceBoilerEfficiency;
+
+    const tariffRows = rows
+        .map(row =>
+            getActualTariffForDate(
+                site,
+                row.date
+            )
+        )
+        .filter(tariff =>
+            Number.isFinite(
+                tariff?.carbonFactorGas
+            ) &&
+            Number.isFinite(
+                tariff?.carbonFactorElec
+            )
+        );
+
+    if (tariffRows.length === 0) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const actualGasFactor =
+        tariffRows.reduce(
+            (total, tariff) =>
+                total + tariff.carbonFactorGas,
+            0
+        ) /
+        tariffRows.length;
+
+    const actualElecFactor =
+        tariffRows.reduce(
+            (total, tariff) =>
+                total + tariff.carbonFactorElec,
+            0
+        ) /
+        tariffRows.length;
+
+    const calculateSaving = (
+        generatedHeatKWh,
+        electricityDayKWh,
+        electricityNightKWh
+    ) => {
+        const values = [
+            generatedHeatKWh,
+            electricityDayKWh,
+            electricityNightKWh,
+            referenceBoilerEfficiency,
+            actualGasFactor,
+            actualElecFactor
+        ];
+
+        if (
+            !values.every(Number.isFinite) ||
+            referenceBoilerEfficiency <= 0
+        ) {
+            return null;
+        }
+
+        const avoidedBoilerTonnes =
+            generatedHeatKWh /
+            referenceBoilerEfficiency *
+            actualGasFactor /
+            1000;
+
+        const heatPumpElectricityTonnes =
+            (
+                electricityDayKWh +
+                electricityNightKWh
+            ) *
+            actualElecFactor /
+            1000;
+
+        return (
+            avoidedBoilerTonnes -
+            heatPumpElectricityTonnes
+        );
+    };
+
+    const actual = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'heatPumpGeneratedHeatKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'heatPumpElectricityDayKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'heatPumpElectricityNightKWh'
+        )
+    );
+
+    const forecast = calculateSaving(
+        sumOperationalMetric(
+            rows,
+            'forecastHeatPumpGeneratedHeatKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'forecastHeatPumpElectricityDayKWh'
+        ),
+        sumOperationalMetric(
+            rows,
+            'forecastHeatPumpElectricityNightKWh'
+        )
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateActualSolarCarbonSaving(
+    site
+) {
+    const rows =
+        getActualTariffRows(site);
+
+    const solarDay =
+        calculateActualForecastVariance(
+            sumOperationalMetric(
+                rows,
+                'solarGenerationDayKWh'
+            ),
+            sumOperationalMetric(
+                rows,
+                'forecastSolarGenerationDayKWh'
+            )
+        );
+
+    const solarNight =
+        calculateActualForecastVariance(
+            sumOperationalMetric(
+                rows,
+                'solarGenerationNightKWh'
+            ),
+            sumOperationalMetric(
+                rows,
+                'forecastSolarGenerationNightKWh'
+            )
+        );
+
+    const tariffRows = rows
+        .map(row =>
+            getActualTariffForDate(
+                site,
+                row.date
+            )
+        )
+        .filter(tariff =>
+            Number.isFinite(
+                tariff?.carbonFactorElec
+            )
+        );
+
+    if (tariffRows.length === 0) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const actualElectricityCarbonFactor =
+        tariffRows.reduce(
+            (total, tariff) =>
+                total + tariff.carbonFactorElec,
+            0
+        ) /
+        tariffRows.length;
+
+    const calculateSaving = (
+        solarDayKWh,
+        solarNightKWh
+    ) => {
+        const values = [
+            solarDayKWh,
+            solarNightKWh,
+            actualElectricityCarbonFactor
+        ];
+
+        if (!values.every(Number.isFinite)) {
+            return null;
+        }
+
+        return (
+            (
+                solarDayKWh +
+                solarNightKWh
+            ) *
+            actualElectricityCarbonFactor /
+            1000
+        );
+    };
+
+    const actual = calculateSaving(
+        solarDay.actual,
+        solarNight.actual
+    );
+
+    const forecast = calculateSaving(
+        solarDay.forecast,
+        solarNight.forecast
+    );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateActualNetCarbonSaving(site) {
+    const results = [
+        calculateActualChpElectricalOutputCarbonSaving(
+            site
+        ),
+        calculateActualChpThermalOutputCarbonSaving(
+            site
+        ),
+        calculateActualChpGasConsumptionCarbon(
+            site
+        ),
+        calculateActualBoilerEfficiencyCarbonSaving(
+            site
+        ),
+        calculateActualHeatPumpCarbonTonnesSaving(
+            site
+        ),
+        calculateActualSolarCarbonSaving(
+            site
+        )
+    ];
+
+    const supportsDemandSideWorks =
+        Number.isFinite(
+            getSiteConfig(site.name)
+                ?.supportingData
+                ?.demandSideSavings
+                ?.demandSideWorksAnnualCarbonSavingTonnes
+        );
+
+    if (supportsDemandSideWorks) {
+        results.push(
+            calculateDemandSideWorksCarbonSaving(
+                site
+            )
+        );
+    }
+
+    const sumAvailableValues = values => {
+        const availableValues =
+            values.filter(Number.isFinite);
+
+        if (availableValues.length === 0) {
+            return null;
+        }
+
+        return availableValues.reduce(
+            (total, value) =>
+                total + value,
+            0
+        );
+    };
+
+    const actual =
+        sumAvailableValues(
+            results.map(result =>
+                result?.actual
+            )
+        );
+
+    const forecast =
+        sumAvailableValues(
+            results.map(result =>
+                result?.forecast
+            )
+        );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
 
 // Section Table 3: Actual Tariff Money Values
-function calculateActualDisplacedElectricityDaySaving(site) {
+function calculateActualGuaranteedDisplacedElectricityDaySaving(
+    site,
+    tariffGetter = getActualTariffForDate
+) {
     const rows = getFilteredRows(
         site.hourly || []
     );
 
-    const actualTariffs =
-        getSiteConfig(site.name)
-            ?.supportingData
-            ?.actualTariffs;
-
-    const dayTariffPencePerKWh =
-        actualTariffs
-            ?.importElectricityDayPencePerKWh;
-
-    const electricityCclPencePerKWh =
-        actualTariffs
-            ?.electricityCclPencePerKWh;
-
     const calculateSaving = (
         generationDayKWh,
         parasiticDayKWh,
-        exportDayKWh
+        exportDayKWh,
+        actualRatePencePerKWh
     ) => {
         const values = [
             generationDayKWh,
             parasiticDayKWh,
             exportDayKWh,
-            dayTariffPencePerKWh,
-            electricityCclPencePerKWh
+            actualRatePencePerKWh
         ];
 
         if (!values.every(Number.isFinite)) {
@@ -11192,10 +15221,6 @@ function calculateActualDisplacedElectricityDaySaving(site) {
             parasiticDayKWh -
             exportDayKWh;
 
-        const actualRatePencePerKWh =
-            dayTariffPencePerKWh +
-            electricityCclPencePerKWh;
-
         return (
             displacedElectricityDayKWh *
             actualRatePencePerKWh /
@@ -11203,70 +15228,100 @@ function calculateActualDisplacedElectricityDaySaving(site) {
         );
     };
 
-    const actual = calculateSaving(
-        sumOperationalMetric(
-            rows,
-            'chpGenerationDayKWh'
-        ),
-        sumOperationalMetric(
-            rows,
-            'chpParasiticDayKWh'
-        ),
-        calculateActualExportElectricityDayKWh(
-            site
-        )
-    );
+    const actualSavings = [];
+    const forecastSavings = [];
 
-    const forecast = calculateSaving(
-        sumOperationalMetric(
-            rows,
-            'forecastChpGenerationDayKWh'
-        ),
-        sumOperationalMetric(
-            rows,
-            'forecastChpParasiticDayKWh'
-        ),
-        sumOperationalMetric(
-            rows,
-            'forecastExportElectricityDayKWh'
-        )
-    );
+    const exportMetric =
+        getActualSavingsMetricName(
+            site,
+            'displacedElectricityExportDayMetric',
+            'exportElectricityDayKWh'
+        );
 
-    return calculateActualForecastVariance(
-        actual,
-        forecast
-    );
+    rows.forEach(row => {
+        const metrics =
+            row.operationalMetrics;
+
+        const tariff =
+            tariffGetter(
+                site,
+                row.date
+            );
+
+        if (!tariff) {
+            return;
+        }
+
+        const actualRatePencePerKWh =
+            tariff.importElectricityDayPencePerKWh +
+            tariff.electricityCclPencePerKWh;
+
+        const actualSaving =
+            calculateSaving(
+                metrics?.chpGenerationDayKWh,
+                metrics?.chpParasiticDayKWh,
+                metrics?.[exportMetric],
+                actualRatePencePerKWh
+            );
+
+        if (Number.isFinite(actualSaving)) {
+            actualSavings.push(actualSaving);
+        }
+
+        const forecastSaving =
+            calculateSaving(
+                metrics?.forecastChpGenerationDayKWh,
+                metrics?.forecastChpParasiticDayKWh,
+                0,
+                actualRatePencePerKWh
+            );
+
+        if (Number.isFinite(forecastSaving)) {
+            forecastSavings.push(forecastSaving);
+        }
+    });
+
+        const actual =
+            actualSavings.length > 0
+                ? actualSavings.reduce(
+                    (total, saving) =>
+                        total + saving,
+                    0
+                )
+                : null;
+
+        const forecast =
+            forecastSavings.length > 0
+                ? forecastSavings.reduce(
+                    (total, saving) =>
+                        total + saving,
+                    0
+                )
+                : null;
+
+        return calculateActualForecastVariance(
+            actual,
+            forecast
+        );
 }
 
-function calculateActualDisplacedElectricityNightSaving(site) {
+function calculateActualGuaranteedDisplacedElectricityNightSaving(site,
+    tariffGetter = getActualTariffForDate) {
     const rows = getFilteredRows(
         site.hourly || []
     );
 
-    const actualTariffs =
-        getSiteConfig(site.name)
-            ?.supportingData
-            ?.actualTariffs;
-
-    const nightTariffPencePerKWh =
-        actualTariffs
-            ?.importElectricityNightPencePerKWh;
-
-    const electricityCclPencePerKWh =
-        actualTariffs
-            ?.electricityCclPencePerKWh;
-
     const calculateSaving = (
         generationNightKWh,
         parasiticNightKWh,
-        exportNightKWh
+        exportNightKWh,
+        actualRatePencePerKWh
     ) => {
         const values = [
             generationNightKWh,
             parasiticNightKWh,
             exportNightKWh,
-            nightTariffPencePerKWh,
-            electricityCclPencePerKWh
+            actualRatePencePerKWh
         ];
 
         if (!values.every(Number.isFinite)) {
@@ -11278,10 +15333,6 @@ function calculateActualDisplacedElectricityNightSaving(site) {
             parasiticNightKWh -
             exportNightKWh;
 
-        const actualRatePencePerKWh =
-            nightTariffPencePerKWh +
-            electricityCclPencePerKWh;
-
         return (
             displacedElectricityNightKWh *
             actualRatePencePerKWh /
@@ -11289,42 +15340,85 @@ function calculateActualDisplacedElectricityNightSaving(site) {
         );
     };
 
-    const actual = calculateSaving(
-        sumOperationalMetric(
-            rows,
-            'chpGenerationNightKWh'
-        ),
-        sumOperationalMetric(
-            rows,
-            'chpParasiticNightKWh'
-        ),
-        calculateActualExportElectricityNightKWh(
-            site
-        )
-    );
+    const actualSavings = [];
+    const forecastSavings = [];
 
-    const forecast = calculateSaving(
-        sumOperationalMetric(
-            rows,
-            'forecastChpGenerationNightKWh'
-        ),
-        sumOperationalMetric(
-            rows,
-            'forecastChpParasiticNightKWh'
-        ),
-        sumOperationalMetric(
-            rows,
-            'forecastExportElectricityNightKWh'
-        )
-    );
+    const exportMetric =
+        getActualSavingsMetricName(
+            site,
+            'displacedElectricityExportNightMetric',
+            'exportElectricityNightKWh'
+        );
 
-    return calculateActualForecastVariance(
-        actual,
-        forecast
-    );
+    rows.forEach(row => {
+        const metrics =
+            row.operationalMetrics;
+
+        const tariff =
+            tariffGetter(
+                site,
+                row.date
+            );
+
+        if (!tariff) {
+            return;
+        }
+
+        const actualRatePencePerKWh =
+            tariff.importElectricityNightPencePerKWh +
+            tariff.electricityCclPencePerKWh;
+
+        const actualSaving =
+            calculateSaving(
+                metrics?.chpGenerationNightKWh,
+                metrics?.chpParasiticNightKWh,
+                metrics?.[exportMetric],
+                actualRatePencePerKWh
+            );
+
+        if (Number.isFinite(actualSaving)) {
+            actualSavings.push(actualSaving);
+        }
+
+        const forecastSaving =
+            calculateSaving(
+                metrics?.forecastChpGenerationNightKWh,
+                metrics?.forecastChpParasiticNightKWh,
+                0,
+                actualRatePencePerKWh
+            );
+
+        if (Number.isFinite(forecastSaving)) {
+            forecastSavings.push(forecastSaving);
+        }
+    });
+
+        const actual =
+            actualSavings.length > 0
+                ? actualSavings.reduce(
+                    (total, saving) =>
+                        total + saving,
+                    0
+                )
+                : null;
+
+        const forecast =
+            forecastSavings.length > 0
+                ? forecastSavings.reduce(
+                    (total, saving) =>
+                        total + saving,
+                    0
+                )
+                : null;
+
+        return calculateActualForecastVariance(
+            actual,
+            forecast
+        );
 }
 
-function calculateActualChpSteamSaving(site) {
+function calculateActualGuaranteedChpSteamSaving(site,
+    tariffGetter = getActualTariffForDate) {
     const rows = getFilteredRows(
         site.hourly || []
     );
@@ -11332,31 +15426,18 @@ function calculateActualChpSteamSaving(site) {
     const siteConfig =
         getSiteConfig(site.name);
 
-    const actualTariffs =
-        siteConfig
-            ?.supportingData
-            ?.actualTariffs;
-
-    const gasPencePerKWh =
-        actualTariffs
-            ?.gasPencePerKWh;
-
-    const gasCclPencePerKWh =
-        actualTariffs
-            ?.gasCclPencePerKWh;
-
     const referenceBoilerEfficiency =
         siteConfig
             ?.calculationFactors
             ?.referenceBoilerEfficiency;
 
     const calculateSaving = (
-        steamKWh
+        steamKWh,
+        actualGasRatePencePerKWh
     ) => {
         const values = [
             steamKWh,
-            gasPencePerKWh,
-            gasCclPencePerKWh,
+            actualGasRatePencePerKWh,
             referenceBoilerEfficiency
         ];
 
@@ -11370,27 +15451,70 @@ function calculateActualChpSteamSaving(site) {
         return (
             steamKWh /
             referenceBoilerEfficiency *
-            (
-                gasPencePerKWh +
-                gasCclPencePerKWh
-            ) /
+            actualGasRatePencePerKWh /
             100
         );
     };
 
-    const actual = calculateSaving(
-        sumOperationalMetric(
-            rows,
-            'chpSteamKWh'
-        )
-    );
+    const actualSavings = [];
+    const forecastSavings = [];
 
-    const forecast = calculateSaving(
-        sumOperationalMetric(
-            rows,
-            'forecastChpSteamKWh'
-        )
-    );
+    rows.forEach(row => {
+        const metrics =
+            row.operationalMetrics;
+
+        const tariff =
+            tariffGetter(
+                site,
+                row.date
+            );
+
+        if (!tariff) {
+            return;
+        }
+
+        const actualGasRatePencePerKWh =
+            tariff.gasPencePerKWh +
+            tariff.gasCclPencePerKWh;
+
+        const actualSaving =
+            calculateSaving(
+                metrics?.chpSteamKWh,
+                actualGasRatePencePerKWh
+            );
+
+        if (Number.isFinite(actualSaving)) {
+            actualSavings.push(actualSaving);
+        }
+
+        const forecastSaving =
+            calculateSaving(
+                metrics?.forecastChpSteamKWh,
+                actualGasRatePencePerKWh
+            );
+
+        if (Number.isFinite(forecastSaving)) {
+            forecastSavings.push(forecastSaving);
+        }
+    });
+
+    const actual =
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
+
+    const forecast =
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -11398,38 +15522,27 @@ function calculateActualChpSteamSaving(site) {
     );
 }
 
-function calculateActualChpLthwSaving(site) {
+function calculateActualGuaranteedChpLthwSaving(site,
+    tariffGetter = getActualTariffForDate) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
     const siteConfig =
         getSiteConfig(site.name);
-
-    const actualTariffs =
-        siteConfig
-            ?.supportingData
-            ?.actualTariffs;
-
-    const gasPencePerKWh =
-        actualTariffs
-            ?.gasPencePerKWh;
-
-    const gasCclPencePerKWh =
-        actualTariffs
-            ?.gasCclPencePerKWh;
 
     const referenceBoilerEfficiency =
         siteConfig
             ?.calculationFactors
             ?.referenceBoilerEfficiency;
 
-    const chpLthw =
-        calculateChpLthwUtilised(site);
-
     const calculateSaving = (
-        chpLthwKWh
+        chpLthwKWh,
+        actualGasRatePencePerKWh
     ) => {
         const values = [
             chpLthwKWh,
-            gasPencePerKWh,
-            gasCclPencePerKWh,
+            actualGasRatePencePerKWh,
             referenceBoilerEfficiency
         ];
 
@@ -11443,23 +15556,109 @@ function calculateActualChpLthwSaving(site) {
         return (
             chpLthwKWh /
             referenceBoilerEfficiency *
-            (
-                gasPencePerKWh +
-                gasCclPencePerKWh
-            ) /
+            actualGasRatePencePerKWh /
             100
         );
     };
 
+    const actualSavings = [];
+    const forecastSavings = [];
+
+    rows.forEach(row => {
+        const metrics =
+            row.operationalMetrics;
+
+        const tariff =
+            tariffGetter(
+                site,
+                row.date
+            );
+
+        if (!tariff) {
+            return;
+        }
+
+        const actualGasRatePencePerKWh =
+            tariff.gasPencePerKWh +
+            tariff.gasCclPencePerKWh;
+
+        const lthwMethod =
+            siteConfig
+                ?.supportingData
+                ?.actualSavingsMethods
+                ?.lthw ??
+            'utilised';
+
+        let actualLthwKWh = null;
+
+        if (lthwMethod === 'utilised') {
+            actualLthwKWh =
+                metrics?.chpLthwUtilised;
+        }
+
+        if (
+            lthwMethod ===
+            'generatedRejectedRecovered'
+        ) {
+            const generatedKWh =
+                metrics?.chpLthwGenerated;
+
+            const rejectedKWh =
+                metrics?.chpLthwRejected;
+
+            const recoveredKWh =
+                metrics?.chpExhaustRecoveredLthwKWh;
+
+            if (
+                Number.isFinite(generatedKWh) &&
+                Number.isFinite(rejectedKWh) &&
+                Number.isFinite(recoveredKWh)
+            ) {
+                actualLthwKWh =
+                    generatedKWh -
+                    rejectedKWh +
+                    recoveredKWh;
+            }
+        }
+
+        const actualSaving =
+            calculateSaving(
+                actualLthwKWh,
+                actualGasRatePencePerKWh
+            );
+
+        if (Number.isFinite(actualSaving)) {
+            actualSavings.push(actualSaving);
+        }
+
+        const forecastSaving =
+            calculateSaving(
+                metrics?.forecastChpLthwUtilised,
+                actualGasRatePencePerKWh
+            );
+
+        if (Number.isFinite(forecastSaving)) {
+            forecastSavings.push(forecastSaving);
+        }
+    });
+
     const actual =
-        calculateSaving(
-            chpLthw.actual
-        );
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     const forecast =
-        calculateSaving(
-            chpLthw.forecast
-        );
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -11467,50 +15666,87 @@ function calculateActualChpLthwSaving(site) {
     );
 }
 
-function calculateActualChpGasInputSaving(site) {
+function calculateActualGuaranteedChpGasInputSaving(site,
+    tariffGetter = getActualTariffForDate) {
     const rows = getFilteredRows(
         site.hourly || []
     );
 
-    const actualTariffs =
-        getSiteConfig(site.name)
-            ?.supportingData
-            ?.actualTariffs;
-
-    const gasPencePerKWh =
-        actualTariffs
-            ?.gasPencePerKWh;
-
     const calculateSaving = (
-        gasInputKWh
+        chpGasKWh,
+        gasPencePerKWh
     ) => {
-        if (
-            !Number.isFinite(gasInputKWh) ||
-            !Number.isFinite(gasPencePerKWh)
-        ) {
+        const values = [
+            chpGasKWh,
+            gasPencePerKWh
+        ];
+
+        if (!values.every(Number.isFinite)) {
             return null;
         }
 
-        return -(
-            gasInputKWh *
+        return (
+            -chpGasKWh *
             gasPencePerKWh /
             100
         );
     };
 
-    const actual = calculateSaving(
-        sumOperationalMetric(
-            rows,
-            'chpGasEnergyKWh'
-        )
-    );
+    const actualSavings = [];
+    const forecastSavings = [];
 
-    const forecast = calculateSaving(
-        sumOperationalMetric(
-            rows,
-            'forecastChpGasEnergyKWh'
-        )
-    );
+    rows.forEach(row => {
+        const metrics =
+            row.operationalMetrics;
+
+        const tariff =
+            tariffGetter(
+                site,
+                row.date
+            );
+
+        if (!tariff) {
+            return;
+        }
+
+        const actualSaving =
+            calculateSaving(
+                metrics?.chpGasEnergyKWh,
+                tariff.gasPencePerKWh
+            );
+
+        if (Number.isFinite(actualSaving)) {
+            actualSavings.push(actualSaving);
+        }
+
+        const forecastSaving =
+            calculateSaving(
+                metrics?.forecastChpGasEnergyKWh,
+                tariff.gasPencePerKWh
+            );
+
+        if (Number.isFinite(forecastSaving)) {
+            forecastSavings.push(forecastSaving);
+        }
+    });
+
+    const actual =
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
+
+    const forecast =
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -11518,27 +15754,22 @@ function calculateActualChpGasInputSaving(site) {
     );
 }
 
-function calculateActualCclSaving(site) {
+function calculateActualGuaranteedCclSaving(site,
+    tariffGetter = getActualTariffForDate) {
     const rows = getFilteredRows(
         site.hourly || []
     );
 
-    const actualTariffs =
-        getSiteConfig(site.name)
-            ?.supportingData
-            ?.actualTariffs;
-
-    const gasCclPencePerKWh =
-        actualTariffs
-            ?.gasCclPencePerKWh;
-
     const calculateSaving = (
-        boilerGasKWh
+        boilerGasKWh,
+        gasCclPencePerKWh
     ) => {
-        if (
-            !Number.isFinite(boilerGasKWh) ||
-            !Number.isFinite(gasCclPencePerKWh)
-        ) {
+        const values = [
+            boilerGasKWh,
+            gasCclPencePerKWh
+        ];
+
+        if (!values.every(Number.isFinite)) {
             return null;
         }
 
@@ -11549,19 +15780,61 @@ function calculateActualCclSaving(site) {
         );
     };
 
-    const actual = calculateSaving(
-        sumOperationalMetric(
-            rows,
-            'boilerGasEnergyKWh'
-        )
-    );
+    const actualSavings = [];
+    const forecastSavings = [];
 
-    const forecast = calculateSaving(
-        sumOperationalMetric(
-            rows,
-            'forecastBoilerGasEnergyKWh'
-        )
-    );
+    rows.forEach(row => {
+        const metrics =
+            row.operationalMetrics;
+
+        const tariff =
+            tariffGetter(
+                site,
+                row.date
+            );
+
+        if (!tariff) {
+            return;
+        }
+
+        const actualSaving =
+            calculateSaving(
+                metrics?.boilerGasEnergyKWh,
+                tariff.gasCclPencePerKWh
+            );
+
+        if (Number.isFinite(actualSaving)) {
+            actualSavings.push(actualSaving);
+        }
+
+        const forecastSaving =
+            calculateSaving(
+                metrics?.forecastBoilerGasEnergyKWh,
+                tariff.gasCclPencePerKWh
+            );
+
+        if (Number.isFinite(forecastSaving)) {
+            forecastSavings.push(forecastSaving);
+        }
+    });
+
+    const actual =
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
+
+    const forecast =
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -11569,35 +15842,65 @@ function calculateActualCclSaving(site) {
     );
 }
 
-function calculateActualBoilerEfficiencySaving(site) {
-    const rows = getFilteredRows(
-        site.hourly || []
-    );
+function calculateActualGuaranteedBoilerEfficiencySaving(site,
+    tariffGetter = getActualTariffForDate) {
+    const rows =
+        getActualTariffRows(site);
 
     const siteConfig =
         getSiteConfig(site.name);
 
-    const actualTariffs =
+    const boilerEfficiencyOverride =
         siteConfig
             ?.supportingData
-            ?.actualTariffs;
-
-    const gasPencePerKWh =
-        actualTariffs
-            ?.gasPencePerKWh;
-
-    const gasCclPencePerKWh =
-        actualTariffs
-            ?.gasCclPencePerKWh;
-
-    const boilerEfficiencyOverride =
-        actualTariffs
+            ?.actualTariffs
             ?.actualTariffBoilerEfficiency;
 
     const referenceBoilerEfficiency =
         siteConfig
             ?.calculationFactors
             ?.referenceBoilerEfficiency;
+
+    const tariffRows = rows
+        .map(row =>
+            tariffGetter(
+                site,
+                row.date
+            )
+        )
+        .filter(tariff =>
+            Number.isFinite(
+                tariff?.gasPencePerKWh
+            ) &&
+            Number.isFinite(
+                tariff?.gasCclPencePerKWh
+            )
+        );
+
+    if (tariffRows.length === 0) {
+        return calculateActualForecastVariance(
+            null,
+            null
+        );
+    }
+
+    const gasPencePerKWh =
+        tariffRows.reduce(
+            (total, tariff) =>
+                total +
+                tariff.gasPencePerKWh,
+            0
+        ) /
+        tariffRows.length;
+
+    const gasCclPencePerKWh =
+        tariffRows.reduce(
+            (total, tariff) =>
+                total +
+                tariff.gasCclPencePerKWh,
+            0
+        ) /
+        tariffRows.length;
 
     const calculateSaving = (
         boilerHeatKWh,
@@ -11681,91 +15984,133 @@ function calculateActualBoilerEfficiencySaving(site) {
     );
 }
 
-function calculateActualChpDuosSaving(site) {
-    const actualChpDuosMode =
-        getSiteConfig(site.name)
-            ?.supportingData
-            ?.financialReporting
-            ?.actualChpDuosMode ??
-        'calculated';
+function calculateActualGuaranteedChpDuosSaving(site,
+    tariffGetter = getActualTariffForDate) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
 
-    if (actualChpDuosMode === 'fixedZero') {
-        return {
-            actual: 0
-        };
-    }
-    
-    const redDuos =
-        calculateDuosKWh(
-            site,
-            'red'
-        );
+    const actualSavings = [];
+    const forecastSavings = [];
 
-    const amberDuos =
-        calculateDuosKWh(
-            site,
-            'amber'
-        );
+    rows.forEach(row => {
+        const duosBand =
+            getDuosBand(
+                row,
+                site
+            );
 
-    const greenDuos =
-        calculateDuosKWh(
-            site,
-            'green'
-        );
-
-    const actualTariffs =
-        getSiteConfig(site.name)
-            ?.supportingData
-            ?.actualTariffs;
-
-    const redRate =
-        actualTariffs
-            ?.duosRedPencePerKWh;
-
-    const amberRate =
-        actualTariffs
-            ?.duosAmberPencePerKWh;
-
-    const greenRate =
-        actualTariffs
-            ?.duosGreenPencePerKWh;
-
-    const calculateSaving = (
-        redKWh,
-        amberKWh,
-        greenKWh
-    ) => {
-        const values = [
-            redKWh,
-            amberKWh,
-            greenKWh,
-            redRate,
-            amberRate,
-            greenRate
-        ];
-
-        if (!values.every(Number.isFinite)) {
-            return null;
+        if (!duosBand) {
+            return;
         }
 
-        return (
-            redKWh * redRate +
-            amberKWh * amberRate +
-            greenKWh * greenRate
-        ) / 100;
-    };
+        const tariff =
+            tariffGetter(
+                site,
+                row.date
+            );
 
-    const actual = calculateSaving(
-        redDuos.actual,
-        amberDuos.actual,
-        greenDuos.actual
-    );
+        if (!tariff) {
+            return;
+        }
 
-    const forecast = calculateSaving(
-        redDuos.forecast,
-        amberDuos.forecast,
-        greenDuos.forecast
-    );
+        const rateByBand = {
+            red:
+                tariff.duosRedPencePerKWh,
+            amber:
+                tariff.duosAmberPencePerKWh,
+            green:
+                tariff.duosGreenPencePerKWh
+        };
+
+        const duosRatePencePerKWh =
+            rateByBand[duosBand];
+
+        if (
+            !Number.isFinite(
+                duosRatePencePerKWh
+            )
+        ) {
+            return;
+        }
+
+        const metrics =
+            row.operationalMetrics;
+
+        const actualValues = [
+            metrics?.chpGenerationDayKWh,
+            metrics?.chpGenerationNightKWh,
+            metrics?.exportElectricityDayKWh,
+            metrics?.exportElectricityNightKWh,
+            metrics?.chpParasiticDayKWh,
+            metrics?.chpParasiticNightKWh
+        ];
+
+        if (
+            actualValues.every(
+                Number.isFinite
+            )
+        ) {
+            const actualDuosKWh =
+                actualValues[0] +
+                actualValues[1] -
+                actualValues[2] -
+                actualValues[3] -
+                actualValues[4] -
+                actualValues[5];
+
+            actualSavings.push(
+                actualDuosKWh *
+                duosRatePencePerKWh /
+                100
+            );
+        }
+
+        const forecastValues = [
+            metrics?.forecastChpGenerationDayKWh,
+            metrics?.forecastChpGenerationNightKWh,
+            metrics?.forecastChpParasiticDayKWh,
+            metrics?.forecastChpParasiticNightKWh
+        ];
+
+        if (
+            forecastValues.every(
+                Number.isFinite
+            )
+        ) {
+            // Forecast Export Electricity Day/Night
+            // are contractually fixed at zero.
+            const forecastDuosKWh =
+                forecastValues[0] +
+                forecastValues[1] -
+                forecastValues[2] -
+                forecastValues[3];
+
+            forecastSavings.push(
+                forecastDuosKWh *
+                duosRatePencePerKWh /
+                100
+            );
+        }
+    });
+
+    const actual =
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
+
+    const forecast =
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
 
     return calculateActualForecastVariance(
         actual,
@@ -11773,33 +16118,297 @@ function calculateActualChpDuosSaving(site) {
     );
 }
 
-function calculateActualSolarPvSaving(site) {
+function calculateActualGuaranteedSolarDuosSaving(site,
+    tariffGetter = getActualTariffForDate) {
     const rows = getFilteredRows(
         site.hourly || []
     );
 
+    const actualSavings = [];
+    const forecastSavings = [];
+
+    rows.forEach(row => {
+        const duosBand =
+            getDuosBand(
+                row,
+                site
+            );
+
+        if (!duosBand) {
+            return;
+        }
+
+        const tariff =
+            tariffGetter(
+                site,
+                row.date
+            );
+
+        if (!tariff) {
+            return;
+        }
+
+        const rateByBand = {
+            red:
+                tariff.duosRedPencePerKWh,
+            amber:
+                tariff.duosAmberPencePerKWh,
+            green:
+                tariff.duosGreenPencePerKWh
+        };
+
+        const duosRatePencePerKWh =
+            rateByBand[duosBand];
+
+        if (
+            !Number.isFinite(
+                duosRatePencePerKWh
+            )
+        ) {
+            return;
+        }
+
+        const metrics =
+            row.operationalMetrics;
+
+        const actualDayKWh =
+            metrics?.solarGenerationDayKWh;
+
+        const actualNightKWh =
+            metrics?.solarGenerationNightKWh;
+
+        if (
+            Number.isFinite(actualDayKWh) &&
+            Number.isFinite(actualNightKWh)
+        ) {
+            const actualSolarKWh =
+                actualDayKWh +
+                actualNightKWh;
+
+            actualSavings.push(
+                actualSolarKWh *
+                duosRatePencePerKWh /
+                100
+            );
+        }
+
+        const forecastDayKWh =
+            metrics?.forecastSolarGenerationDayKWh;
+
+        const forecastNightKWh =
+            metrics?.forecastSolarGenerationNightKWh;
+
+        if (
+            Number.isFinite(forecastDayKWh) &&
+            Number.isFinite(forecastNightKWh)
+        ) {
+            const forecastSolarKWh =
+                forecastDayKWh +
+                forecastNightKWh;
+
+            forecastSavings.push(
+                forecastSolarKWh *
+                duosRatePencePerKWh /
+                100
+            );
+        }
+    });
+
+    const actual =
+        actualSavings.length > 0
+            ? actualSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
+
+    const forecast =
+        forecastSavings.length > 0
+            ? forecastSavings.reduce(
+                (total, saving) =>
+                    total + saving,
+                0
+            )
+            : null;
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateActualGuaranteedEcmsDuosSaving(site,
+    tariffGetter = getActualTariffForDate) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const contractualEcmsDuos =
+        calculateEcmsDuosSaving(site);
+
+    const runHours =
+        calculateChpRunHours(site);
+
+    const plannedDowntime =
+        calculatePlannedDowntime(site);
+
+    const siteConfig =
+        getSiteConfig(site.name);
+
+    const supportingData =
+        siteConfig?.supportingData;
+
+    const demandSideSavings =
+        supportingData?.demandSideSavings;
+
     const actualTariffs =
-        getSiteConfig(site.name)
-            ?.supportingData
-            ?.actualTariffs;
+        supportingData?.actualTariffs;
 
-    const dayTariffPencePerKWh =
-        actualTariffs
-            ?.importElectricityDayPencePerKWh;
+    const indexation =
+        supportingData?.indexation;
 
-    const nightTariffPencePerKWh =
-        actualTariffs
-            ?.importElectricityNightPencePerKWh;
+    const redKWh =
+        demandSideSavings
+            ?.ecmsAnnualDuosRedKWh;
+
+    const amberKWh =
+        demandSideSavings
+            ?.ecmsAnnualDuosAmberKWh;
+
+    const greenKWh =
+        demandSideSavings
+            ?.ecmsAnnualDuosGreenKWh;
+
+    const tariffRows = rows
+        .map(row =>
+            tariffGetter(
+                site,
+                row.date
+            )
+        )
+        .filter(tariff =>
+            Number.isFinite(
+                tariff?.duosRedPencePerKWh
+            ) &&
+            Number.isFinite(
+                tariff?.duosAmberPencePerKWh
+            ) &&
+            Number.isFinite(
+                tariff?.duosGreenPencePerKWh
+            )
+        );
+
+    const averageTariff = field =>
+        tariffRows.length > 0
+            ? tariffRows.reduce(
+                (total, tariff) =>
+                    total + tariff[field],
+                0
+            ) /
+            tariffRows.length
+            : null;
+
+    const redRate =
+        averageTariff(
+            'duosRedPencePerKWh'
+        );
+
+    const amberRate =
+        averageTariff(
+            'duosAmberPencePerKWh'
+        );
+
+    const greenRate =
+        averageTariff(
+            'duosGreenPencePerKWh'
+        );
+
+    const contractPeriodHours =
+        calculateContractPeriodHours(site);
+
+    const forecastRunHours =
+        runHours.forecast;
+
+    const forecastPlannedDowntimeHours =
+        plannedDowntime.forecast;
+
+    const commonValues = [
+        forecastRunHours,
+        forecastPlannedDowntimeHours,
+        contractPeriodHours
+    ];
 
     if (
-        !Number.isFinite(dayTariffPencePerKWh) ||
-        !Number.isFinite(nightTariffPencePerKWh)
+        !commonValues.every(Number.isFinite) ||
+        contractPeriodHours <= 0
     ) {
         return calculateActualForecastVariance(
             null,
             null
         );
     }
+
+    const eligibleHours =
+        forecastRunHours +
+        forecastPlannedDowntimeHours;
+
+    const eligibleHoursProportion =
+        eligibleHours /
+        contractPeriodHours;
+
+    /*
+     * Workbook Forecast:
+     *
+     * contractual ECMs DUoS saving
+     * × indexation multiplier.
+     *
+     * calculateEcmsDuosSaving() already includes
+     * the eligible-hours proportion.
+     */
+    const forecast =
+        Number.isFinite(contractualEcmsDuos) &&
+        Number.isFinite(indexation)
+            ? contractualEcmsDuos *
+                (1 + indexation)
+            : null;
+
+    /*
+     * Workbook Actual:
+     *
+     * configured annual ECMs DUoS kWh
+     * × actual DUoS rates
+     * × eligible-hours proportion.
+     */
+    const actualValues = [
+        redKWh,
+        amberKWh,
+        greenKWh,
+        redRate,
+        amberRate,
+        greenRate
+    ];
+
+    const actual =
+        actualValues.every(Number.isFinite)
+            ? (
+                redKWh * redRate / 100 +
+                amberKWh * amberRate / 100 +
+                greenKWh * greenRate / 100
+            ) * eligibleHoursProportion
+            : null;
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateActualGuaranteedSolarPvSaving(site,
+    tariffGetter = getActualTariffForDate) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
 
     const calculateRowSaving = (
         row,
@@ -11819,6 +16428,16 @@ function calculateActualSolarPvSaving(site) {
             return null;
         }
 
+        const tariff =
+            tariffGetter(
+                site,
+                row.date
+            );
+
+        if (!tariff) {
+            return null;
+        }
+
         const totalSolarKWh =
             (solarDayKWh ?? 0) +
             (solarNightKWh ?? 0);
@@ -11833,14 +16452,20 @@ function calculateActualSolarPvSaving(site) {
             (minute >= 30 ? 1 : 0) +
             1;
 
-        const tariff =
+        const tariffPencePerKWh =
             settlementPeriod < 15
-                ? nightTariffPencePerKWh
-                : dayTariffPencePerKWh;
+                ? (
+                    tariff.importElectricityNightPencePerKWh +
+                    tariff.electricityCclPencePerKWh
+                )
+                : (
+                    tariff.importElectricityDayPencePerKWh +
+                    tariff.electricityCclPencePerKWh
+                );
 
         return (
             totalSolarKWh *
-            tariff /
+            tariffPencePerKWh /
             100
         );
     };
@@ -11882,15 +16507,28 @@ function calculateActualSolarPvSaving(site) {
     );
 }
 
-function calculateActualHeatPumpSaving(site) {
+function calculateActualGuaranteedHeatPumpSaving(site,
+    tariffGetter = getActualTariffForDate) {
+    const rows =
+    getActualTariffRows(site);
+
     const generatedHeat =
-        calculateHeatPumpGeneratedHeat(site);
+        calculateHeatPumpGeneratedHeat(
+            site,
+            rows
+        );
 
     const electricityDay =
-        calculateHeatPumpElectricityDay(site);
+        calculateHeatPumpElectricityDay(
+            site,
+            rows
+        );
 
     const electricityNight =
-        calculateHeatPumpElectricityNight(site);
+        calculateHeatPumpElectricityNight(
+            site,
+            rows
+        );
 
     const siteConfig =
         getSiteConfig(site.name);
@@ -11900,30 +16538,70 @@ function calculateActualHeatPumpSaving(site) {
             ?.calculationFactors
             ?.referenceBoilerEfficiency;
 
-    const actualTariffs =
-        siteConfig
-            ?.supportingData
-            ?.actualTariffs;
+    const tariffRows = rows
+        .map(row =>
+            tariffGetter(
+                site,
+                row.date
+            )
+        )
+        .filter(tariff =>
+            Number.isFinite(
+                tariff?.gasPencePerKWh
+            ) &&
+            Number.isFinite(
+                tariff?.gasCclPencePerKWh
+            ) &&
+            Number.isFinite(
+                tariff?.importElectricityDayPencePerKWh
+            ) &&
+            Number.isFinite(
+                tariff?.importElectricityNightPencePerKWh
+            ) &&
+            Number.isFinite(
+                tariff?.electricityCclPencePerKWh
+            )
+        );
+
+    if (tariffRows.length === 0) {
+        return calculateActualForecastVariance(
+            null,
+            0
+        );
+    }
+
+    const averageTariff = field =>
+        tariffRows.reduce(
+            (total, tariff) =>
+                total + tariff[field],
+            0
+        ) /
+        tariffRows.length;
 
     const gasTariffPencePerKWh =
-        actualTariffs
-            ?.gasPencePerKWh;
+        averageTariff(
+            'gasPencePerKWh'
+        );
 
     const gasCclPencePerKWh =
-        actualTariffs
-            ?.gasCclPencePerKWh;
+        averageTariff(
+            'gasCclPencePerKWh'
+        );
 
     const dayTariffPencePerKWh =
-        actualTariffs
-            ?.importElectricityDayPencePerKWh;
+        averageTariff(
+            'importElectricityDayPencePerKWh'
+        );
 
     const nightTariffPencePerKWh =
-        actualTariffs
-            ?.importElectricityNightPencePerKWh;
+        averageTariff(
+            'importElectricityNightPencePerKWh'
+        );
 
     const electricityCclPencePerKWh =
-        actualTariffs
-            ?.electricityCclPencePerKWh;
+        averageTariff(
+            'electricityCclPencePerKWh'
+        );
 
     const psdsHeatKWh =
         generatedHeat.forecast;
@@ -11968,7 +16646,6 @@ function calculateActualHeatPumpSaving(site) {
             0
         );
     }
-
 
     // Heat Pump Maths E6
     const rebaselinedHeatKWh =
@@ -12049,7 +16726,10 @@ function calculateActualHeatPumpSaving(site) {
     );
 }
 
-function calculateActualHeatPumpCarbonSaving(site) {
+function calculateActualGuaranteedHeatPumpCarbonSaving(site,
+    tariffGetter = getActualTariffForDate) {
+    const rows =
+        getActualTariffRows(site);
     
     const siteConfig =
         getSiteConfig(site.name);
@@ -12059,20 +16739,50 @@ function calculateActualHeatPumpCarbonSaving(site) {
             ?.calculationFactors
             ?.referenceBoilerEfficiency;
 
-    const actualTariffs =
-        siteConfig
-            ?.supportingData
-            ?.actualTariffs;
+    const tariffRows = rows
+        .map(row =>
+            tariffGetter(
+                site,
+                row.date
+            )
+        )
+        .filter(tariff =>
+            Number.isFinite(
+                tariff?.carbonFactorGas
+            ) &&
+            Number.isFinite(
+                tariff?.carbonFactorElec
+            )
+        );
+
+    if (tariffRows.length === 0) {
+        return calculateActualForecastVariance(
+            null,
+            0
+        );
+    }
 
     const gasCarbonFactor =
-        actualTariffs?.carbonFactorGas ?? null;
+        tariffRows.reduce(
+            (total, tariff) =>
+                total + tariff.carbonFactorGas,
+            0
+        ) /
+        tariffRows.length;
 
     const electricityCarbonFactor =
-        actualTariffs?.carbonFactorElec ?? null;
+        tariffRows.reduce(
+            (total, tariff) =>
+                total + tariff.carbonFactorElec,
+            0
+        ) /
+        tariffRows.length;
 
     const carbonValuePoundsPerTonne =
-        actualTariffs
-            ?.carbonValuePoundsPerTonne;
+    getSiteConfig(site.name)
+        ?.supportingData
+        ?.actualTariffs
+        ?.carbonValuePoundsPerTonne;
 
     const indexation =
         siteConfig
@@ -12103,13 +16813,15 @@ function calculateActualHeatPumpCarbonSaving(site) {
         modelElectricityNightKWh
     ];
 
+    const forecast = 0;
+
     if (
         !values.every(Number.isFinite) ||
         referenceBoilerEfficiency <= 0
     ) {
         return calculateActualForecastVariance(
             null,
-            null
+            forecast
         );
     }
 
@@ -12117,9 +16829,47 @@ function calculateActualHeatPumpCarbonSaving(site) {
     // Data from Model is available.
 }
 
-// CHELTENHAM pro forma section...
-function calculateProFormaLightingUpgradeSavingsDay(site) {
-    
+function calculateOverallEnergySavingsOnActualTariffs(site) {
+    const results = [
+        calculateActualGuaranteedDisplacedElectricityDaySaving(site)?.actual,
+        calculateActualGuaranteedDisplacedElectricityNightSaving(site)?.actual,
+        calculateActualGuaranteedChpSteamSaving(site)?.actual,
+        calculateActualGuaranteedChpLthwSaving(site)?.actual,
+        calculateActualGuaranteedChpGasInputSaving(site)?.actual,
+        calculateActualGuaranteedCclSaving(site)?.actual,
+        calculateActualGuaranteedBoilerEfficiencySaving(site)?.actual,
+        calculateActualGuaranteedChpDuosSaving(site)?.actual,
+        calculateActualGuaranteedSolarDuosSaving(site)?.actual,
+        calculateActualGuaranteedEcmsDuosSaving(site)?.actual,
+        calculateActualGuaranteedSolarPvSaving(site)?.actual,
+        calculateActualGuaranteedHeatPumpSaving(site)?.actual,
+        calculateActualGuaranteedHeatPumpCarbonSaving(site)?.actual,
+
+        // Export Electricity Day / Night are genuine £0 rows.
+        0,
+        0
+    ];
+
+    const availableValues =
+        results.filter(Number.isFinite);
+
+    if (availableValues.length === 0) {
+        return null;
+    }
+
+    return availableValues.reduce(
+        (total, value) =>
+            total + value,
+        0
+    );
+}
+
+// Section Table: CHELTENHAM pro forma section...
+function calculateProFormaLightingUpgradeSavingsDay(
+    site,
+    periodFractionOverride = null
+) {
+
     const supportingData =
         getSiteConfig(site.name)
             ?.supportingData;
@@ -12133,6 +16883,7 @@ function calculateProFormaLightingUpgradeSavingsDay(site) {
             ?.lightingSavingsDay
 
     const periodFraction =
+        periodFractionOverride ??
         calculateSelectedPeriodFraction(site);
 
     if (
@@ -12145,7 +16896,10 @@ function calculateProFormaLightingUpgradeSavingsDay(site) {
     return lightProFormaSavingsDay * periodFraction;
 }
 
-function calculateProFormaLightingUpgradeSavingsNight(site) {
+function calculateProFormaLightingUpgradeSavingsNight(
+    site,
+    periodFractionOverride = null
+) {
     
     const supportingData =
         getSiteConfig(site.name)
@@ -12159,7 +16913,9 @@ function calculateProFormaLightingUpgradeSavingsNight(site) {
         proForma
             ?.lightingSavingsNight
 
-    const periodFraction = calculateSelectedPeriodFraction(site);
+    const periodFraction =
+        periodFractionOverride ??
+        calculateSelectedPeriodFraction(site);
 
     if (
         !Number.isFinite(lightProFormaSavingsNight) ||
@@ -12171,7 +16927,10 @@ function calculateProFormaLightingUpgradeSavingsNight(site) {
     return lightProFormaSavingsNight * periodFraction;
 }
 
-function calculateProFormaBMSDay(site) {
+function calculateProFormaBMSDay(
+    site,
+    periodFractionOverride = null
+) {
     
     const supportingData =
         getSiteConfig(site.name)
@@ -12185,7 +16944,8 @@ function calculateProFormaBMSDay(site) {
         proForma
             ?.controlsBMSDay
 
-    const periodFraction = calculateSelectedPeriodFraction(site);
+    const periodFraction =
+        calculateSelectedPeriodFraction(site);
 
     if (
         !Number.isFinite(bmsElecDay) ||
@@ -12197,7 +16957,10 @@ function calculateProFormaBMSDay(site) {
     return bmsElecDay * periodFraction;
 }
 
-function calculateProFormaBMSNight(site) {
+function calculateProFormaBMSNight(
+    site,
+    periodFractionOverride = null
+) {
     
     const supportingData =
         getSiteConfig(site.name)
@@ -12211,7 +16974,9 @@ function calculateProFormaBMSNight(site) {
         proForma
             ?.controlsBMSNight
 
-    const periodFraction = calculateSelectedPeriodFraction(site);
+    const periodFraction =
+        periodFractionOverride ??
+        calculateSelectedPeriodFraction(site);
 
     if (
         !Number.isFinite(bmsElecNight) ||
@@ -12223,8 +16988,10 @@ function calculateProFormaBMSNight(site) {
     return bmsElecNight * periodFraction;
 }
 
-function calculateProFormaBMSHeat(site) {
-    
+function calculateProFormaBMSHeat(
+    site,
+    periodFractionOverride = null
+) {
     const supportingData =
         getSiteConfig(site.name)
             ?.supportingData;
@@ -12237,7 +17004,9 @@ function calculateProFormaBMSHeat(site) {
         proForma
             ?.controlsBMSHeat
 
-    const periodFraction = calculateSelectedPeriodFraction(site);
+    const periodFraction =
+        periodFractionOverride ??
+        calculateSelectedPeriodFraction(site);
 
     if (
         !Number.isFinite(bmsHeat) ||
@@ -12249,34 +17018,86 @@ function calculateProFormaBMSHeat(site) {
     return bmsHeat * periodFraction;
 }
 
-// CHELTENDHAM DEEMED SAVINGS ACTUAL
-// CHELTENHAM DEEMED SAVINGS ACTUAL
+// Section Table: CHELTENDHAM DEEMED SAVINGS ACTUAL
 function calculateActualLightingSavings(site) {
+    const rows = getActualTariffRows(site);
+
+    const actualTariffPeriodFraction =
+        calculateActualTariffPeriodFraction(
+            site
+        );
+
     const lightingDayKWh =
-        calculateProFormaLightingUpgradeSavingsDay(site);
+        calculateProFormaLightingUpgradeSavingsDay(
+            site,
+            actualTariffPeriodFraction
+        );
 
     const lightingNightKWh =
-        calculateProFormaLightingUpgradeSavingsNight(site);
+        calculateProFormaLightingUpgradeSavingsNight(
+            site,
+            actualTariffPeriodFraction
+        );
 
-    const actualTariffs =
+    const carbonValuePoundsPerTonne = 
         getSiteConfig(site.name)
             ?.supportingData
-            ?.actualTariffs;
+            ?.actualTariffs
+            ?.carbonValuePoundsPerTonne;
+
+    const tariffRows = rows
+        .map(row =>
+            getActualTariffForDate(
+                site,
+                row.date
+            )
+        )
+        .filter(tariff =>
+            Number.isFinite(
+                tariff?.importElectricityDayPencePerKWh
+            ) &&
+            Number.isFinite(
+                tariff?.importElectricityNightPencePerKWh
+            ) &&
+            Number.isFinite(
+                tariff?.electricityCclPencePerKWh
+            ) &&
+            Number.isFinite(
+                tariff?.carbonFactorElec
+            )
+        );
+
+    if (tariffRows.length === 0) {
+        return null;
+    }
+
+    const averageTariff = field =>
+        tariffRows.reduce(
+            (total, tariff) =>
+                total + tariff[field],
+            0
+        ) /
+        tariffRows.length;
 
     const dayTariffPencePerKWh =
-        actualTariffs?.importElectricityDayPencePerKWh;
+        averageTariff(
+            'importElectricityDayPencePerKWh'
+        );
 
     const nightTariffPencePerKWh =
-        actualTariffs?.importElectricityNightPencePerKWh;
+        averageTariff(
+            'importElectricityNightPencePerKWh'
+        );
 
     const electricityCclPencePerKWh =
-        actualTariffs?.electricityCclPencePerKWh;
-
-    const carbonValuePoundsPerTonne =
-        actualTariffs?.carbonValuePoundsPerTonne;
+        averageTariff(
+            'electricityCclPencePerKWh'
+        );
 
     const electricityCarbonFactor =
-        actualTariffs?.carbonFactorElec ?? null;
+        averageTariff(
+            'carbonFactorElec'
+        );
 
     const values = [
         lightingDayKWh,
@@ -12318,47 +17139,119 @@ function calculateActualLightingSavings(site) {
 }
 
 function calculateActualControlsBMSSavings(site) {
+    const rows = getActualTariffRows(site);
+
+    const actualTariffPeriodFraction =
+        calculateActualTariffPeriodFraction(
+            site
+        );
+
     const bmsDayKWh =
-        calculateProFormaBMSDay(site);
+        calculateProFormaBMSDay(
+            site,
+            actualTariffPeriodFraction
+        );
 
     const bmsNightKWh =
-        calculateProFormaBMSNight(site);
+        calculateProFormaBMSNight(
+            site,
+            actualTariffPeriodFraction
+        );
 
     const bmsHeatKWh =
-        calculateProFormaBMSHeat(site);
-
-    const actualTariffs =
-        getSiteConfig(site.name)
-            ?.supportingData
-            ?.actualTariffs;
-
-    const dayTariffPencePerKWh =
-        actualTariffs?.importElectricityDayPencePerKWh;
-
-    const nightTariffPencePerKWh =
-        actualTariffs?.importElectricityNightPencePerKWh;
-
-    const electricityCclPencePerKWh =
-        actualTariffs?.electricityCclPencePerKWh;
-
-    const gasTariffPencePerKWh =
-        actualTariffs?.gasPencePerKWh;
-
-    const gasCclPencePerKWh =
-        actualTariffs?.gasCclPencePerKWh;
+        calculateProFormaBMSHeat(
+            site,
+            actualTariffPeriodFraction
+        );
 
     const boilerEfficiency =
-        actualTariffs?.actualTariffBoilerEfficiency;
+        getSiteConfig(site.name)
+        ?.supportingData
+        ?.actualTariffs
+        ?.actualTariffBoilerEfficiency;
 
     const carbonValuePoundsPerTonne =
-        actualTariffs?.carbonValuePoundsPerTonne;
+        getSiteConfig(site.name)
+        ?.supportingData
+        ?.actualTariffs?.carbonValuePoundsPerTonne;
+
+    const tariffRows = rows
+        .map(row =>
+            getActualTariffForDate(
+                site,
+                row.date
+            )
+        )
+        .filter(tariff =>
+            Number.isFinite(
+                tariff?.importElectricityDayPencePerKWh
+            ) &&
+            Number.isFinite(
+                tariff?.importElectricityNightPencePerKWh
+            ) &&
+            Number.isFinite(
+                tariff?.electricityCclPencePerKWh
+            ) &&
+            Number.isFinite(
+                tariff?.gasPencePerKWh
+            ) &&
+            Number.isFinite(
+                tariff?.gasCclPencePerKWh
+            ) &&
+            Number.isFinite(
+                tariff?.carbonFactorElec
+            ) &&
+            Number.isFinite(
+                tariff?.carbonFactorGas
+            )
+        );
+
+    if (tariffRows.length === 0) {
+        return null;
+    }
+
+    const averageTariff = field =>
+        tariffRows.reduce(
+            (total, tariff) =>
+                total + tariff[field],
+            0
+        ) /
+        tariffRows.length;
+
+    const dayTariffPencePerKWh =
+        averageTariff(
+            'importElectricityDayPencePerKWh'
+        );
+
+    const nightTariffPencePerKWh =
+        averageTariff(
+            'importElectricityNightPencePerKWh'
+        );
+
+    const electricityCclPencePerKWh =
+        averageTariff(
+            'electricityCclPencePerKWh'
+        );
+
+    const gasTariffPencePerKWh =
+        averageTariff(
+            'gasPencePerKWh'
+        );
+
+    const gasCclPencePerKWh =
+        averageTariff(
+            'gasCclPencePerKWh'
+        );
 
     const electricityCarbonFactor =
-        actualTariffs?.carbonFactorElec ?? null;
+        averageTariff(
+            'carbonFactorElec'
+        );
 
     const gasCarbonFactor =
-        actualTariffs?.carbonFactorGas ?? null;
-
+        averageTariff(
+            'carbonFactorGas'
+        );
 
     const values = [
         bmsDayKWh,
@@ -12474,6 +17367,693 @@ function calculateTotalActualDemandSideSavings(site) {
     );
 }
 
+// Section Table: Christie 'Actual Savings'
+function calculateActualSavingDisplacedElectricityDay(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    /* const actualTariffs =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.actualTariffs;
+
+    const dayTariffPencePerKWh =
+        actualTariffs
+            ?.importElectricityDayPencePerKWh;
+
+    const electricityCclPencePerKWh =
+        actualTariffs
+            ?.electricityCclPencePerKWh;
+
+    const actualRatePencePerKWh =
+        dayTariffPencePerKWh +
+        electricityCclPencePerKWh; */
+
+    const calculateSaving = (
+        generationDayKWh,
+        export3DayKWh,
+        parasiticDayKWh,
+        tariffPencePerKWh
+    ) => {
+        const values = [
+            generationDayKWh,
+            export3DayKWh,
+            parasiticDayKWh,
+            tariffPencePerKWh
+        ];
+
+        if (!values.every(Number.isFinite)) {
+            return null;
+        }
+
+        // Christie workbook FI:
+        // (CHP generation day - Export 3 day) × actual day tariff
+        const displacedElectricitySaving =
+            (
+                generationDayKWh -
+                export3DayKWh
+            ) *
+            tariffPencePerKWh /
+            100;
+
+        // Christie workbook FK:
+        // negative CHP parasitic day × actual day tariff
+        const parasiticElectricitySaving =
+            (
+                -parasiticDayKWh
+            ) *
+            tariffPencePerKWh /
+            100;
+
+        // Christie workbook FO = FI + FK in value terms.
+        return (
+            displacedElectricitySaving -
+            parasiticElectricitySaving
+        );
+    };
+
+    const savings = rows
+        .map(row => {
+            const metrics =
+                row.operationalMetrics;
+
+            const tariff =
+                getActualTariffForDate(
+                    site,
+                    row.date
+                );
+
+            if (!tariff) {
+                return null;
+            }
+
+        const actualRatePencePerKWh =
+            tariff.importElectricityDayPencePerKWh +
+            tariff.electricityCclPencePerKWh;
+
+            return calculateSaving(
+                metrics?.chpGenerationDayKWh,
+                metrics?.export3DayKWh,
+                metrics?.chpParasiticDayKWh,
+                actualRatePencePerKWh
+            );
+        })
+        .filter(Number.isFinite);
+
+    if (savings.length === 0) {
+        return null;
+    }
+
+    return savings.reduce(
+        (total, saving) =>
+            total + saving,
+        0
+    );
+}
+
+function calculateActualSavingDisplacedElectricityNight(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const calculateSaving = (
+        generationNightKWh,
+        export3NightKWh,
+        parasiticNightKWh,
+        tariffPencePerKWh
+    ) => {
+        const values = [
+            generationNightKWh,
+            export3NightKWh,
+            parasiticNightKWh,
+            tariffPencePerKWh
+        ];
+
+        if (!values.every(Number.isFinite)) {
+            return null;
+        }
+
+        const displacedElectricitySaving =
+            (
+                generationNightKWh -
+                export3NightKWh
+            ) *
+            tariffPencePerKWh /
+            100;
+
+        const parasiticElectricitySaving =
+            (
+                -parasiticNightKWh
+            ) *
+            tariffPencePerKWh /
+            100;
+
+        return (
+            displacedElectricitySaving -
+            parasiticElectricitySaving
+        );
+    };
+
+    const savings = rows
+        .map(row => {
+            const metrics =
+                row.operationalMetrics;
+
+            const tariff =
+                getActualTariffForDate(
+                    site,
+                    row.date
+                );
+
+            if (!tariff) {
+                return null;
+            }
+
+            const actualRatePencePerKWh =
+                tariff.importElectricityNightPencePerKWh +
+                tariff.electricityCclPencePerKWh;   
+
+            return calculateSaving(
+                metrics?.chpGenerationNightKWh,
+                metrics?.export3NightKWh,
+                metrics?.chpParasiticNightKWh,
+                actualRatePencePerKWh
+            );
+        })
+        .filter(Number.isFinite);
+
+    if (savings.length === 0) {
+        return null;
+    }
+
+    return savings.reduce(
+        (total, saving) =>
+            total + saving,
+        0
+    );
+}
+
+function calculateActualSavingChpSteam(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const siteConfig =
+        getSiteConfig(site.name);
+
+    const referenceBoilerEfficiency =
+        siteConfig
+            ?.calculationFactors
+            ?.referenceBoilerEfficiency;
+
+    const calculateSaving = (
+        steamKWh,
+        gasTariffPencePerKWh,
+        gasCclTariffPencePerKWh
+    ) => {
+        const values = [
+            steamKWh,
+            gasTariffPencePerKWh,
+            gasCclTariffPencePerKWh,
+            referenceBoilerEfficiency
+        ];
+
+        if (
+            !values.every(Number.isFinite) ||
+            referenceBoilerEfficiency <= 0
+        ) {
+            return null;
+        }
+
+        // Christie workbook FS:
+        // (DD / 0.79) × (FQ + FR)
+        return (
+            steamKWh /
+            referenceBoilerEfficiency *
+            (
+                gasTariffPencePerKWh +
+                gasCclTariffPencePerKWh
+            ) /
+            100
+        );
+    };
+
+    const savings = rows
+        .map(row => {
+            const tariff =
+                getActualTariffForDate(
+                    site,
+                    row.date
+                );
+
+            if (!tariff) {
+                return null;
+            }
+
+            return calculateSaving(
+                row.operationalMetrics
+                    ?.chpSteamKWh,
+                tariff.gasPencePerKWh,
+                tariff.gasCclPencePerKWh
+            );
+        })
+        .filter(Number.isFinite);
+
+    if (savings.length === 0) {
+        return null;
+    }
+
+    return savings.reduce(
+        (total, saving) =>
+            total + saving,
+        0
+    );
+}
+
+function calculateActualSavingChpLthw(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const siteConfig =
+        getSiteConfig(site.name);
+
+    const referenceBoilerEfficiency =
+        siteConfig
+            ?.calculationFactors
+            ?.referenceBoilerEfficiency;
+
+    const savings = rows
+        .map(row => {
+            const metrics =
+                row.operationalMetrics;
+
+            const generatedKWh =
+                metrics?.chpLthwGenerated;
+
+            const rejectedKWh =
+                metrics?.chpLthwRejected;
+
+            const recoveredKWh =
+                metrics?.chpExhaustRecoveredLthwKWh;
+
+            const tariff =
+                getActualTariffForDate(
+                    site,
+                    row.date
+                );
+
+            const values = [
+                generatedKWh,
+                rejectedKWh,
+                recoveredKWh,
+                referenceBoilerEfficiency,
+                tariff?.gasPencePerKWh,
+                tariff?.gasCclPencePerKWh
+            ];
+
+            if (
+                !values.every(Number.isFinite) ||
+                referenceBoilerEfficiency <= 0
+            ) {
+                return null;
+            }
+
+            const usefulLthwKWh =
+                generatedKWh -
+                rejectedKWh +
+                recoveredKWh;
+
+            return (
+                usefulLthwKWh /
+                referenceBoilerEfficiency *
+                (
+                    tariff.gasPencePerKWh +
+                    tariff.gasCclPencePerKWh
+                ) /
+                100
+            );
+        })
+        .filter(Number.isFinite);
+
+    if (savings.length === 0) {
+        return null;
+    }
+
+    return savings.reduce(
+        (total, saving) =>
+            total + saving,
+        0
+    );
+}
+
+function calculateActualSavingChpGasInput(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const calculateSaving = (
+        chpGasEnergyKWh,
+        gasTariffPencePerKWh
+    ) => {
+        const values = [
+            chpGasEnergyKWh,
+            gasTariffPencePerKWh
+        ];
+
+        if (!values.every(Number.isFinite)) {
+            return null;
+        }
+
+        // Christie workbook FU:
+        // -CX × FQ
+        return (
+            -chpGasEnergyKWh *
+            gasTariffPencePerKWh /
+            100
+        );
+    };
+
+    const savings = rows
+        .map(row => {
+            const tariff =
+                getActualTariffForDate(
+                    site,
+                    row.date
+                );
+
+            if (!tariff) {
+                return null;
+            }
+
+            return calculateSaving(
+                row.operationalMetrics
+                    ?.chpGasEnergyKWh,
+                tariff.gasPencePerKWh
+            );
+        })
+        .filter(Number.isFinite);
+
+    if (savings.length === 0) {
+        return null;
+    }
+
+    return savings.reduce(
+        (total, saving) =>
+            total + saving,
+        0
+    );
+}
+
+function calculateActualSavingCcl(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const calculateSaving = (
+        boilerGasKWh,
+        cclPencePerKWh
+    ) => {
+        const values = [
+            boilerGasKWh,
+            cclPencePerKWh
+        ];
+
+        if (!values.every(Number.isFinite)) {
+            return null;
+        }
+
+        // Christie workbook FV:
+        // DK × FR
+        return (
+            boilerGasKWh *
+            cclPencePerKWh /
+            100
+        );
+    };
+
+    const savings = rows
+        .map(row => {
+            const tariff =
+                getActualTariffForDate(
+                    site,
+                    row.date
+                );
+
+            if (!tariff) {
+                return null;
+            }
+
+            return calculateSaving(
+                row.operationalMetrics
+                    ?.boilerGasEnergyKWh,
+                tariff.gasCclPencePerKWh
+            );
+        })
+        .filter(Number.isFinite);
+
+    if (savings.length === 0) {
+        return null;
+    }
+
+    return savings.reduce(
+        (total, saving) =>
+            total + saving,
+        0
+    );
+}
+
+function calculateActualSavingBoilerEfficiency(site) {
+    const rows =
+        getActualTariffRows(site);
+
+    const siteConfig =
+        getSiteConfig(site.name);
+
+    const referenceBoilerEfficiency =
+        siteConfig
+            ?.calculationFactors
+            ?.referenceBoilerEfficiency;
+
+    const tariffRows = rows
+        .map(row =>
+            getActualTariffForDate(
+                site,
+                row.date
+            )
+        )
+        .filter(Boolean);
+
+    if (tariffRows.length === 0) {
+        return null;
+    }
+
+    const gasPencePerKWh =
+        tariffRows.reduce(
+            (total, tariff) =>
+                total + tariff.gasPencePerKWh,
+            0
+        ) /
+        tariffRows.length;
+
+    const gasCclPencePerKWh =
+        tariffRows.reduce(
+            (total, tariff) =>
+                total + tariff.gasCclPencePerKWh,
+            0
+        ) /
+        tariffRows.length;
+
+    // Workbook C32:
+    // total steam/heat from boilers, including the fired-side
+    // portion of the Christie combi boiler.
+    const boilerHeatKWh =
+        sumOperationalMetric(
+            rows,
+            'boilerSteamKWh'
+        );
+
+    // Workbook C33 / DK:
+    // total gas to boilers 1–3 plus gas to the combi boiler.
+    const boilerGasKWh =
+        sumOperationalMetric(
+            rows,
+            'boilerGasEnergyKWh'
+        );
+
+    const values = [
+        boilerHeatKWh,
+        boilerGasKWh,
+        referenceBoilerEfficiency,
+        gasPencePerKWh,
+        gasCclPencePerKWh
+    ];
+
+    if (
+        !values.every(Number.isFinite) ||
+        referenceBoilerEfficiency <= 0 ||
+        boilerGasKWh <= 0
+    ) {
+        return null;
+    }
+
+    // Workbook C34:
+    // actual boiler efficiency for the selected period.
+    const actualBoilerEfficiency =
+        boilerHeatKWh /
+        boilerGasKWh;
+
+    console.log('CHRISTIE ACTUAL BOILER CHECK', {
+        boilerHeatKWh,
+        boilerGasKWh,
+        actualBoilerEfficiency:
+            boilerHeatKWh / boilerGasKWh,
+        referenceBoilerEfficiency,
+        gasPencePerKWh,
+        gasCclPencePerKWh
+    });
+
+    if (
+        !Number.isFinite(actualBoilerEfficiency) ||
+        actualBoilerEfficiency <= 0
+    ) {
+        return null;
+    }
+
+    // Workbook:
+    // C32 × (1 / 79% - 1 / C34) × (FQ + FR)
+    return (
+        boilerHeatKWh *
+        (
+            1 / referenceBoilerEfficiency -
+            1 / actualBoilerEfficiency
+        ) *
+        (
+            gasPencePerKWh +
+            gasCclPencePerKWh
+        ) /
+        100
+    );
+}
+
+function calculateActualSavingSolarPv(site) {
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    const calculateSaving = (
+        solarDayKWh,
+        solarNightKWh,
+        dayTariff,
+        nightTariff
+    ) => {
+        const values = [
+            solarDayKWh,
+            solarNightKWh,
+            dayTariff,
+            nightTariff
+        ];
+
+        if (!values.every(Number.isFinite)) {
+            return null;
+        }
+
+        // Christie workbook FY:
+        // day solar generation × applicable day tariff
+        const daySaving =
+            solarDayKWh *
+            dayTariff /
+            100;
+
+        // Christie workbook FZ:
+        // night solar generation × applicable night tariff
+        const nightSaving =
+            solarNightKWh *
+            nightTariff /
+            100;
+
+        return daySaving + nightSaving;
+    };
+
+    const savings = rows
+        .map(row => {
+            const metrics =
+                row.operationalMetrics;
+
+            const tariff =
+                getActualTariffForDate(
+                    site,
+                    row.date
+                );
+
+            if (!tariff) {
+                return null;
+            }
+
+            const dayRatePencePerKWh =
+                tariff.importElectricityDayPencePerKWh +
+                tariff.electricityCclPencePerKWh;
+
+            const nightRatePencePerKWh =
+                tariff.importElectricityNightPencePerKWh +
+                tariff.electricityCclPencePerKWh;
+
+            return calculateSaving(
+                metrics?.solarGenerationDayKWh,
+                metrics?.solarGenerationNightKWh,
+                dayRatePencePerKWh,
+                nightRatePencePerKWh
+            );
+        })
+        .filter(Number.isFinite);
+
+    if (savings.length === 0) {
+        return null;
+    }
+
+    return savings.reduce(
+        (total, saving) =>
+            total + saving,
+        0
+    );
+}
+
+function calculateOverallActualSavings(site) {
+    const results = [
+        calculateActualSavingDisplacedElectricityDay(site),
+        calculateActualSavingDisplacedElectricityNight(site),
+        calculateActualSavingChpSteam(site),
+        calculateActualSavingChpLthw(site),
+        calculateActualSavingChpGasInput(site),
+        calculateActualSavingCcl(site),
+        calculateActualSavingBoilerEfficiency(site),
+
+        calculateActualSavingSolarPv(site),
+
+        calculateActualGuaranteedHeatPumpSaving(site)?.actual,
+        calculateActualGuaranteedHeatPumpCarbonSaving(site)?.actual,
+
+        // Actual Savings workbook has these as genuine £0 values.
+        0, // 2.7 MWe Main CHP DUoS
+        0, // Solar DUoS
+        0  // ECMs DUoS
+    ];
+
+    const availableValues =
+        results.filter(Number.isFinite);
+
+    if (availableValues.length === 0) {
+        return null;
+    }
+
+    return availableValues.reduce(
+        (total, value) =>
+            total + value,
+        0
+    );
+}
+
 // --- END OF MATHS ----
 
 function updateDashboard() {
@@ -12544,13 +18124,6 @@ function updateDashboard() {
     if (!isAll) {
         renderMetrics(filteredData);
     }
-    
-    if (filteredData.length === 1) {
-        renderFinancialSummary(filteredData[0]);
-    } else {
-        const container = document.getElementById('financialSummaryContainer');
-        if (container) container.style.display = 'none';
-    }
 
     renderTable();
 
@@ -12563,15 +18136,19 @@ function updateDashboard() {
     }
 
     // Show Excel Dashboard section for any site with imported dashboard data, or comparison
-    // TEMPORARY LEGACY SUPPORT
-    const hasDashboard = filteredData.length === 1 && filteredData[0].dashboardData;
     if (isAll) {
-        const financialSection = document.getElementById('financialPerformanceSection');
+        const financialSection =
+            document.getElementById(
+                'financialPerformanceSection'
+            );
+
         if (financialSection) {
             financialSection.innerHTML = '';
             financialSection.style.display = 'none';
         }
+
         renderDashboardComparisonSection();
+
     } else if (
         filteredData.length === 1 &&
         isRealDataSite(
@@ -12586,18 +18163,11 @@ function updateDashboard() {
             filteredData[0]
         );
 
-    } else if (hasDashboard) {
-        renderDashboardSection(
-            filteredData[0]
-        );
     } else {
-        // Site has no dashboard data: clear the charts and the stale markup
-        // rather than leaving the previous site's dashboard hidden in the DOM.
         destroyDashboardCharts();
         const dbSection = document.getElementById('excelDashboardSection');
         if (dbSection) {
             dbSection.innerHTML = '';
-
             dbSection.style.display = 'none';
         }
         const financialSection =
@@ -12774,52 +18344,12 @@ function renderCefTracker() {
             `;
         });
 
-        container.innerHTML = `
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
-                <div>
-                    <h2 class="section-title" style="margin-bottom: 0.25rem;">CEF Contract Guarantees & Outages Tracker</h2>
-                    <p class="text-muted" style="font-size: 0.85rem;">Monitors contracted annual savings targets, chronological expected YTD targets, adjusted achievements, and outage deficits.</p>
-                </div>
-                <div style="display: flex; align-items: center; gap: 0.5rem; background: rgba(30, 41, 59, 0.6); padding: 0.5rem 1rem; border-radius: 0.75rem; border: 1px solid var(--border);">
-                    <label for="cefMonthSelect" style="font-size: 0.85rem; color: var(--text-muted); white-space: nowrap;">Reporting Month:</label>
-                    <select id="cefMonthSelect" onchange="window.changeCefMonth(this.value)" class="form-select select-styled" style="padding: 0.25rem 0.75rem; border-radius: 0.35rem; background: var(--bg-card); color: white; border: 1px solid var(--border); font-family: Outfit; font-size: 0.85rem; cursor: pointer;">
-                        ${monthOptionsHtml}
-                    </select>
-                </div>
-            </div>
+        const portfolioTpl = document.getElementById('cefPortfolioTemplate');
+        const fragment = portfolioTpl.content.cloneNode(true);
+        fragment.querySelector('#cefMonthSelect').innerHTML = monthOptionsHtml;
+        fragment.querySelector('.cef-portfolio-tbody').innerHTML = rowsHtml;
+        container.replaceChildren(fragment);
 
-            <!-- Comparison Standings Chart Card -->
-            <div class="card animate-fade" style="margin-bottom: 2rem; background: rgba(30, 41, 59, 0.45); border: 1px solid var(--border); border-radius: 1rem; padding: 1.5rem; backdrop-filter: blur(12px);">
-                <h3 style="font-size: 0.95rem; font-weight: 600; margin-bottom: 1rem; color: #a5b4fc; display: flex; align-items: center; gap: 0.4rem;">
-                    <i data-lucide="bar-chart-3" style="width: 16px; height: 16px;"></i>
-                    CEF Contract Standings (% of YTD Target Achieved)
-                </h3>
-                <div style="height: 350px; position: relative; width: 100%;">
-                    <canvas id="cefComparisonChart"></canvas>
-                </div>
-            </div>
-
-            <!-- League Table -->
-            <div class="table-container animate-fade">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Site Name</th>
-                            <th>Contracted Target (Annual)</th>
-                            <th>Expected YTD Target</th>
-                            <th>Adjusted YTD Savings</th>
-                            <th>YTD Achievement %</th>
-                            <th>Outage Deficit (YTD)</th>
-                            <th>Outage Cost (YTD)</th>
-                            <th>Guarantee Status</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        ${rowsHtml}
-                    </tbody>
-                </table>
-            </div>
-        `;
 
         // Render Chart.js comparison chart comparing all sites against 100% YTD target score
         setTimeout(() => {
@@ -12946,20 +18476,12 @@ function renderCefTracker() {
         const monthData = state.cefData[state.selectedCefMonth] || {};
         const s = monthData[state.selectedSite];
         if (!s) {
-            container.innerHTML = `
-                <div class="card animate-fade" style="padding: 2rem; background: rgba(30, 41, 59, 0.45); border: 1px solid var(--border); border-radius: 1rem; backdrop-filter: blur(12px);">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 1rem;">
-                        <h2 class="section-title" style="margin: 0; font-size: 1.35rem;">CEF Contract Guarantee Tracker</h2>
-                        <div style="display: flex; align-items: center; gap: 0.5rem; background: rgba(30, 41, 59, 0.6); padding: 0.5rem 1rem; border-radius: 0.75rem; border: 1px solid var(--border);">
-                            <label for="cefMonthSelect" style="font-size: 0.85rem; color: var(--text-muted); white-space: nowrap;">Reporting Month:</label>
-                            <select id="cefMonthSelect" onchange="window.changeCefMonth(this.value)" class="form-select select-styled" style="padding: 0.25rem 0.75rem; border-radius: 0.35rem; background: var(--bg-card); color: white; border: 1px solid var(--border); font-family: Outfit; font-size: 0.85rem; cursor: pointer;">
-                                ${monthOptionsHtml}
-                            </select>
-                        </div>
-                    </div>
-                    <p class="text-muted">No contract guarantee data available for this facility in the CEF monthly summary workbook for ${formatMonthKey(state.selectedCefMonth)}.</p>
-                </div>
-            `;
+            const emptyTpl = document.getElementById('cefSingleSiteEmptyTemplate');
+            const fragment = emptyTpl.content.cloneNode(true);
+            fragment.querySelector('#cefMonthSelect').innerHTML = monthOptionsHtml;
+            fragment.querySelector('.cef-empty-message').textContent =
+                `No contract guarantee data available for this facility in the CEF monthly summary workbook for ${formatMonthKey(state.selectedCefMonth)}.`;
+            container.replaceChildren(fragment);
             return;
         }
 
@@ -13004,242 +18526,58 @@ function renderCefTracker() {
             }
         }
 
-        container.innerHTML = `
-            <div class="card animate-fade" style="padding: 2rem; background: rgba(30, 41, 59, 0.45); border: 1px solid var(--border); border-radius: 1rem; backdrop-filter: blur(12px);">
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; border-bottom: 1px solid var(--border); padding-bottom: 1.5rem; margin-bottom: 1.5rem;">
-                    <div>
-                        <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
-                            <h2 class="section-title" style="margin: 0; font-size: 1.35rem;">CEF Contract Guarantee YTD Progress</h2>
-                            <span class="badge ${statusBadgeClass}" style="font-size: 0.8rem; padding: 0.35rem 0.75rem;">${statusText}</span>
-                        </div>
-                        <p class="text-muted" style="font-size: 0.85rem; margin-top: 0.35rem;">
-                            Guarantee Year: <strong>${s.startDate ? s.startDate : 'N/A'}</strong> to <strong>${s.endDate ? s.endDate : 'N/A'}</strong> 
-                            • Last Report: <strong>${s.lastReportDate ? s.lastReportDate : 'N/A'}</strong>
-                        </p>
-                    </div>
-                    <div style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
-                        <div style="display: flex; align-items: center; gap: 0.5rem; background: rgba(30, 41, 59, 0.6); padding: 0.5rem 1rem; border-radius: 0.75rem; border: 1px solid var(--border);">
-                            <label for="cefMonthSelect" style="font-size: 0.85rem; color: var(--text-muted); white-space: nowrap;">Reporting Month:</label>
-                            <select id="cefMonthSelect" onchange="window.changeCefMonth(this.value)" class="form-select select-styled" style="padding: 0.25rem 0.75rem; border-radius: 0.35rem; background: var(--bg-card); color: white; border: 1px solid var(--border); font-family: Outfit; font-size: 0.85rem; cursor: pointer;">
-                                ${monthOptionsHtml}
-                            </select>
-                        </div>
-                        <div style="text-align: right; font-size: 0.8rem; color: var(--text-muted);">
-                            <div>Solutions Job No: <strong style="color: white;">${s.solutionsJobNo || 'N/A'}</strong></div>
-                            <div style="margin-top: 0.15rem;">VEULS Job No: <strong style="color: white;">${s.veulsJobNo || 'N/A'}</strong></div>
-                        </div>
-                        <button class="btn btn-outline" style="font-size: 0.85rem; padding: 0.4rem 1rem;" onclick="drillDownToSite('all')">
-                            <i data-lucide="arrow-left" style="width: 14px; height: 14px;"></i> Portfolio view
-                        </button>
-                    </div>
-                </div>
+                const singleTpl = document.getElementById('cefSingleSiteTemplate');
+        const fragment = singleTpl.content.cloneNode(true);
 
-                <!-- Synchronized Parallel Progress Bars -->
-                <div style="background: rgba(15, 23, 42, 0.3); border: 1px solid var(--border); border-radius: 0.75rem; padding: 1.5rem; margin-bottom: 1.5rem;">
-                    <h3 style="font-size: 0.95rem; font-weight: 600; margin-bottom: 1rem; color: #a5b4fc; display: flex; align-items: center; gap: 0.4rem;">
-                        <i data-lucide="line-chart" style="width: 16px; height: 16px;"></i>
-                        Savings YTD Progress vs. Timeline Target
-                    </h3>
-                    
-                    <div style="display: flex; flex-direction: column; gap: 1.25rem;">
-                        <!-- Time Elapsed Bar -->
-                        <div>
-                            <div style="display: flex; justify-content: space-between; font-size: 0.825rem; margin-bottom: 0.35rem;">
-                                <span style="color: var(--text-muted); display: flex; align-items: center; gap: 0.35rem;">
-                                    <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #4facfe;"></span>
-                                    Guarantee Timeline Target (Days Elapsed)
-                                </span>
-                                <span style="color: var(--primary); font-weight: 600; cursor: help; border-bottom: 1px dashed rgba(255,255,255,0.25);" data-tooltip="Day ${s.elapsedDays} of ${s.fullYearDays} days elapsed in the guarantee year">${timeElapsedPct.toFixed(1)}%</span>
-                            </div>
-                            <div class="cef-progress-container" style="margin: 0; height: 10px;">
-                                <div class="cef-progress-bar cef-bar-elapsed" style="width: ${timeElapsedPct}%"></div>
-                            </div>
-                        </div>
+        const badge = fragment.querySelector('.cef-status-badge');
+        badge.classList.add(statusBadgeClass);
+        badge.textContent = statusText;
 
-                        <!-- Savings Achieved Bar -->
-                        <div>
-                            <div style="display: flex; justify-content: space-between; font-size: 0.825rem; margin-bottom: 0.35rem;">
-                                <span style="color: var(--text-muted); display: flex; align-items: center; gap: 0.35rem;">
-                                    <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${isNotLive ? '#94a3b8' : (isAhead ? '#43e97b' : '#f43f5e')};"></span>
-                                    Savings Achieved (YTD)
-                                </span>
-                                <span style="color: ${isNotLive ? '#94a3b8' : (isAhead ? '#43e97b' : '#f43f5e')}; font-weight: 600; cursor: help; border-bottom: 1px dashed rgba(255,255,255,0.25);" data-tooltip="${isNotLive ? 'Agreement not live' : `${formatCurrency(s.adjustedYtdSavings)} achieved of ${formatCurrency(s.annualTarget)} contracted annual target`}">${isNotLive ? 'N/A' : adjustedSavingsPct.toFixed(1) + '%'}</span>
-                            </div>
-                            <div class="cef-progress-container" style="margin: 0; height: 10px;">
-                                <div class="cef-progress-bar ${isNotLive ? 'cef-bar-neutral' : (isAhead ? 'cef-bar-adjusted' : 'cef-bar-actual')}" style="width: ${isNotLive ? 0 : adjustedSavingsPct}%"></div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+        fragment.querySelector('.cef-start-date').textContent = s.startDate || 'N/A';
+        fragment.querySelector('.cef-end-date').textContent = s.endDate || 'N/A';
+        fragment.querySelector('.cef-last-report-date').textContent = s.lastReportDate || 'N/A';
+        fragment.querySelector('#cefMonthSelect').innerHTML = monthOptionsHtml;
+        fragment.querySelector('.cef-solutions-job').textContent = s.solutionsJobNo || 'N/A';
+        fragment.querySelector('.cef-veuls-job').textContent = s.veulsJobNo || 'N/A';
 
-                <!-- Two Column Details Grid -->
-                <div class="cef-details-grid">
-                    <!-- Column 1: Outage Tracker & Availability -->
-                    <div class="cef-details-card">
-                        <h3 style="font-size: 0.95rem; font-weight: 600; margin-bottom: 1rem; color: #a5b4fc; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; display: flex; align-items: center; gap: 0.4rem;">
-                            <i data-lucide="clock" style="width: 16px; height: 16px;"></i>
-                            Outages & CHP Availability
-                        </h3>
-                        
-                        <div style="display: flex; flex-direction: column; gap: 0.8rem; font-size: 0.9rem;">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <span class="text-muted">Expected YTD CHP Run Hours:</span>
-                                <span style="font-weight: 600;">${formatNumber(s.expectedRunHoursYtd)} hrs</span>
-                            </div>
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <span class="text-muted">Actual YTD CHP Run Hours:</span>
-                                <span style="font-weight: 600;">${formatNumber(s.ytdRunHours)} hrs</span>
-                            </div>
-                            <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed var(--border); padding-top: 0.5rem;">
-                                <span class="text-muted">Outage Hour Deficit (YTD):</span>
-                                <span style="font-weight: 700; color: #f43f5e;">${formatNumber(s.outageHoursYtd)} hrs</span>
-                            </div>
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <span class="text-muted">Outage Cost Shorts (YTD):</span>
-                                <span style="font-weight: 700; color: #fb7185;">${formatCurrency(s.outageCostYtd)}</span>
-                            </div>
-                            <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed var(--border); padding-top: 0.5rem;">
-                                <span class="text-muted">CHP Availability (YTD):</span>
-                                <span style="font-weight: 600; display: flex; align-items: center;">
-                                    ${availActualHtml} / ${availTargetHtml} ${availStatusHtml}
-                                </span>
-                            </div>
-                        </div>
-                    </div>
+        const elapsedLabel = fragment.querySelector('.cef-elapsed-label');
+        elapsedLabel.textContent = `${timeElapsedPct.toFixed(1)}%`;
+        elapsedLabel.setAttribute(
+            'data-tooltip',
+            `Day ${s.elapsedDays} of ${s.fullYearDays} days elapsed in the guarantee year`
+        );
+        fragment.querySelector('.cef-bar-elapsed').style.width = `${timeElapsedPct}%`;
 
-                    <!-- Column 2: Reporting Team Notes -->
-                    <div class="cef-details-card">
-                        <h3 style="font-size: 0.95rem; font-weight: 600; margin-bottom: 1rem; color: #a5b4fc; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; display: flex; align-items: center; gap: 0.4rem;">
-                            <i data-lucide="clipboard-list" style="width: 16px; height: 16px;"></i>
-                            Reporting Team Comments & Excusing Causes
-                        </h3>
-                        <ul class="cef-notes-list">
-                            ${notesHtml}
-                        </ul>
-                    </div>
-                </div>
-            </div>
-        `;
+        const accentColor = isNotLive ? '#94a3b8' : (isAhead ? '#43e97b' : '#f43f5e');
+        fragment.querySelector('.cef-savings-dot').style.background = accentColor;
+
+        const savingsLabel = fragment.querySelector('.cef-savings-label');
+        savingsLabel.style.color = accentColor;
+        savingsLabel.textContent = isNotLive ? 'N/A' : `${adjustedSavingsPct.toFixed(1)}%`;
+        savingsLabel.setAttribute(
+            'data-tooltip',
+            isNotLive
+                ? 'Agreement not live'
+                : `${formatCurrency(s.adjustedYtdSavings)} achieved of ${formatCurrency(s.annualTarget)} contracted annual target`
+        );
+
+        const savingsBar = fragment.querySelector('.cef-savings-bar');
+        savingsBar.classList.add(
+            isNotLive ? 'cef-bar-neutral' : (isAhead ? 'cef-bar-adjusted' : 'cef-bar-actual')
+        );
+        savingsBar.style.width = `${isNotLive ? 0 : adjustedSavingsPct}%`;
+
+        fragment.querySelector('.cef-expected-hours').textContent = `${formatNumber(s.expectedRunHoursYtd)} hrs`;
+        fragment.querySelector('.cef-actual-hours').textContent = `${formatNumber(s.ytdRunHours)} hrs`;
+        fragment.querySelector('.cef-deficit-hours').textContent = `${formatNumber(s.outageHoursYtd)} hrs`;
+        fragment.querySelector('.cef-outage-cost').textContent = formatCurrency(s.outageCostYtd);
+        fragment.querySelector('.cef-availability-cell').innerHTML =
+            `${availActualHtml} / ${availTargetHtml} ${availStatusHtml}`;
+        fragment.querySelector('.cef-notes-list').innerHTML = notesHtml;
+
+        container.replaceChildren(fragment);
     }
     if (window.lucide) lucide.createIcons();
-}
-
-function renderFinancialSummary(site) {
-    const container = document.getElementById('financialSummaryContainer');
-    if (!container) return;
-
-    if (!site.financialMetrics) {
-        container.style.display = 'none';
-        return;
-    }
-
-    container.style.display = 'block';
-    const fm = site.financialMetrics;
-    const isNegMonthly = fm.monthlySavingsVariance < 0;
-    const isNegYtd = fm.ytdSavingsVariance < 0;
-
-    container.innerHTML = `
-        <div style="background: rgba(30, 41, 59, 0.4); border: 1px solid var(--border); border-radius: 0.75rem; padding: 1.5rem; margin-bottom: 2rem; backdrop-filter: blur(12px);">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
-                <div>
-                    <h3 style="font-size: 1.1rem; color: white; margin-bottom: 0.25rem;">Financial Performance Summary</h3>
-                    <p style="font-size: 0.8rem; color: var(--text-muted);">Data extracted from ${new Date(fm.reportDate).toLocaleDateString(undefined, {month: 'long', year: 'numeric'})} Report</p>
-                </div>
-                <div style="text-align: right;">
-                    <div style="font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.25rem;">Month Savings Var.</div>
-                    <div style="font-size: 1.25rem; font-weight: 700; color: ${isNegMonthly ? 'var(--danger)' : 'var(--success)'};">
-                        ${isNegMonthly ? '-' : '+'}£${Math.abs(fm.monthlySavingsVariance).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
-                    </div>
-                </div>
-            </div>
-            
-            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem;">
-                <div style="background: rgba(0,0,0,0.2); padding: 1rem; border-radius: 0.5rem; border: 1px solid rgba(255,255,255,0.05);">
-                    <p style="font-size: 0.7rem; color: var(--text-muted); margin-bottom: 0.5rem; text-transform: uppercase;">YTD Savings Var.</p>
-                    <p style="font-size: 1.1rem; font-weight: 600; color: ${isNegYtd ? 'var(--danger)' : 'var(--success)'};">
-                        ${isNegYtd ? '-' : '+'}£${Math.abs(fm.ytdSavingsVariance).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
-                    </p>
-                </div>
-                <div style="background: rgba(0,0,0,0.2); padding: 1rem; border-radius: 0.5rem; border: 1px solid rgba(255,255,255,0.05);">
-                    <p style="font-size: 0.7rem; color: var(--text-muted); margin-bottom: 0.5rem; text-transform: uppercase;">CHP Availability</p>
-                    <p style="font-size: 1.1rem; font-weight: 600; color: white;">
-                        ${(fm.chpAvailabilityActual * 100).toFixed(1)}% <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 400;">/ ${(fm.chpAvailabilityPlan * 100).toFixed(1)}%</span>
-                    </p>
-                </div>
-                <div style="background: rgba(0,0,0,0.2); padding: 1rem; border-radius: 0.5rem; border: 1px solid rgba(255,255,255,0.05);">
-                    <p style="font-size: 0.7rem; color: var(--text-muted); margin-bottom: 0.5rem; text-transform: uppercase;">CHP Run Hours</p>
-                    <p style="font-size: 1.1rem; font-weight: 600; color: white;">
-                        ${fm.chpRunHrsActual} hrs <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 400;">/ ${fm.chpRunHrsPlan}</span>
-                    </p>
-                </div>
-                <div style="background: rgba(0,0,0,0.2); padding: 1rem; border-radius: 0.5rem; border: 1px solid rgba(255,255,255,0.05);">
-                    <p style="font-size: 0.7rem; color: var(--text-muted); margin-bottom: 0.5rem; text-transform: uppercase;">Efficiency (E/T)</p>
-                    <p style="font-size: 1.1rem; font-weight: 600; color: white;">
-                        ${(fm.chpElecEff * 100).toFixed(1)}% <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 400;">/ ${(fm.chpThermalEff * 100).toFixed(1)}%</span>
-                    </p>
-                </div>
-            </div>
-
-            <div style="margin-top: 1.5rem; display: flex; gap: 1rem; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 1rem;">
-                <div style="flex: 1;">
-                    <p style="font-size: 0.7rem; color: var(--text-muted); margin-bottom: 0.25rem;">CHP Electricity Generated</p>
-                    <p style="font-size: 0.9rem; color: white;">${(fm.chpElecGen / 1000).toFixed(1)} MWh</p>
-                </div>
-                <div style="flex: 1;">
-                    <p style="font-size: 0.7rem; color: var(--text-muted); margin-bottom: 0.25rem;">CHP LTHW Generated</p>
-                    <p style="font-size: 0.9rem; color: white;">${(fm.chpLthwGen / 1000).toFixed(1)} MWh</p>
-                </div>
-                <div style="flex: 1;">
-                    <p style="font-size: 0.7rem; color: var(--text-muted); margin-bottom: 0.25rem;">Boiler Efficiency</p>
-                    <p style="font-size: 0.9rem; color: white;">${(fm.boilerEff * 100).toFixed(1)}%</p>
-                </div>
-            </div>
-        </div>
-    `;
-}
-
-// Builds the Financial Performance Dashboard section for one site.
-//
-// - Clears any charts left from the previous site.
-// - Hides the section if the site has no dashboardData.
-// - Sends Christie to its separate Christie-specific dashboard renderer.
-// - Builds KPI cards from dashboardData.
-// - Builds Savings Variance and Energy Balance tables.
-// - Creates the canvas elements/placeholders for the dashboard charts.
-// - After the HTML exists, calls the separate chart-rendering functions.
-//
-// dashboardData currently comes from financial/report data.
-// The actual graph values shown for the selected reporting period are
-// handled later by renderDashboardCharts() and
-// renderTempAndSteamCharts().
-function mergeDashboardConfigInSavedOrder(existingItems, defaultItems, keyName) {
-    const existing = Array.isArray(existingItems) ? existingItems : [];
-    const defaults = Array.isArray(defaultItems) ? defaultItems : [];
-    const defaultsByKey = new Map(
-        defaults.map(item => [item[keyName], item])
-    );
-
-    const merged = [];
-    const seen = new Set();
-
-    existing.forEach(item => {
-        const key = item && item[keyName];
-        const fallback = defaultsByKey.get(key);
-        if (!key || !fallback || seen.has(key)) return;
-
-        merged.push({ ...fallback, ...item });
-        seen.add(key);
-    });
-
-    defaults.forEach(item => {
-        const key = item[keyName];
-        if (seen.has(key)) return;
-
-        merged.push({ ...item });
-        seen.add(key);
-    });
-
-    return merged;
 }
 
 function renderSiteProfileChartsSection(site) {
@@ -13795,205 +19133,15 @@ const cellStyle = row.highlight
         })
         .join('');
 
-    return `
-        <div
-            class="card"
-            style="
-                padding: 1.25rem;
-                min-width: 0;
-                width: 100%;
-                margin: 0;
-            "
-        >
+    const template = document.getElementById('performanceTableCardTemplate');
+    const fragment = template.content.cloneNode(true);
+    fragment.querySelector('.perf-table-title').textContent = title;
+    fragment.querySelector('.perf-table-body').innerHTML = bodyRows;
 
-            <h3
-                style="
-                    margin: 0 0 1rem;
-                    color: var(--primary);
-                    font-size: 0.95rem;
-                    text-transform: uppercase;
-                    letter-spacing: 0.05em;
-                "
-            >
-                ${title}
-            </h3>
+    const wrapper = document.createElement('div');
+    wrapper.appendChild(fragment);
+    return wrapper.innerHTML;
 
-            <div
-                style="
-                    overflow-x: auto;
-                "
-            >
-                <table
-                    style="
-                        width: 100%;
-                        font-size: 0.8rem;
-                    "
-                >
-                    <thead>
-                        <tr>
-                            <th>Metric</th>
-                            <th>Unit</th>
-                            <th>Forecast</th>
-                            <th>Actual</th>
-                            <th>Variance</th>
-                        </tr>
-                    </thead>
-
-                    <tbody>
-                        ${bodyRows}
-                    </tbody>
-                </table>
-            </div>
-          </div>
-      `;
-}
-
-function buildActualTableCardOld(
-    title,
-    rows
-) {
-    const formatValue = (
-        value,
-        unit
-    ) => {
-        if (!Number.isFinite(value)) {
-            return '—';
-        }
-
-        if (unit === '%') {
-            return `${value.toFixed(2)}%`;
-        }
-
-        if (unit === '£') {
-            return value.toLocaleString(
-                'en-GB',
-                {
-                    style: 'currency',
-                    currency: 'GBP',
-                    maximumFractionDigits: 0
-                }
-            );
-        }
-
-        return value.toLocaleString(
-            'en-GB',
-            {
-                maximumFractionDigits: 2
-            }
-        );
-    };
-
-    const visibleRows = rows.filter(row =>
-        Number.isFinite(
-            row.result?.actual
-        )
-    );
-
-    if (visibleRows.length === 0) {
-        return '';
-    }
-
-    const bodyRows = visibleRows
-        .map(row => {
-            const cellStyle = row.highlight
-                ? `
-                    color: #fbbf24;
-                    font-weight: 800;
-                    border-top:
-                        2px solid
-                        rgba(245, 158, 11, 0.65);
-                    border-bottom:
-                        2px solid
-                        rgba(245, 158, 11, 0.65);
-                `
-                : '';
-
-            const rowStyle = row.highlight
-                ? `
-                    background:
-                        rgba(245, 158, 11, 0.10);
-                `
-                : '';
-
-            return `
-                <tr style="${rowStyle}">
-                    <td style="${cellStyle}">
-                        ${row.label}
-                    </td>
-
-                    <td style="${cellStyle}">
-                        ${row.unit}
-                    </td>
-
-                    <td style="${cellStyle}">
-                        ${formatValue(
-                            row.result.actual,
-                            row.unit
-                        )}
-                    </td>
-                </tr>
-            `;
-        })
-        .join('');
-
-    return `
-        <div
-            class="card"
-            style="
-                padding: 1.25rem;
-                min-width: 0;
-                width: 100%;
-                display: inline-block;
-                vertical-align: top;
-                break-inside: avoid;
-                margin-bottom: 1.5rem;
-            "
-        >
-            <h3
-                style="
-                    color: #60a5fa;
-                    font-size: 0.95rem;
-                    margin-bottom: 1rem;
-                    text-transform: uppercase;
-                    letter-spacing: 0.04em;
-                "
-            >
-                ${title}
-            </h3>
-
-            <div
-                style="
-                    overflow-x: auto;
-                "
-            >
-                <table
-                    style="
-                        width: 100%;
-                        border-collapse: collapse;
-                        font-size: 0.82rem;
-                    "
-                >
-                    <thead>
-                        <tr
-                            style="
-                                color: var(--text-muted);
-                                background:
-                                    rgba(255,255,255,0.04);
-                            "
-                        >
-                            <th>Metric</th>
-                            <th>Unit</th>
-                            <th>Value</th>
-                        </tr>
-                    </thead>
-
-                    <tbody>
-                        ${bodyRows}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    `;
 }
 
 function buildActualTableCard(
@@ -14021,8 +19169,6 @@ function buildActualTableCard(
             return value.toLocaleString(
                 'en-GB',
                 {
-                    style: 'currency',
-                    currency: 'GBP',
                     maximumFractionDigits: 0
                 }
             );
@@ -14089,62 +19235,15 @@ function buildActualTableCard(
         })
         .join('');
 
-    return `
-        <div
-            class="card"
-            style="
-                padding: 1.25rem;
-                min-width: 0;
-                width: 100%;
-                margin: 0;
-            "
-        >
+    const template = document.getElementById('actualTableCardTemplate');
+    const fragment = template.content.cloneNode(true);
+    fragment.querySelector('.actual-table-title').textContent = title;
+    fragment.querySelector('.actual-table-body').innerHTML = bodyRows;
 
-            <h3
-                style="
-                    color: #60a5fa;
-                    font-size: 0.95rem;
-                    margin-bottom: 1rem;
-                    text-transform: uppercase;
-                    letter-spacing: 0.04em;
-                "
-            >
-                ${title}
-            </h3>
+    const wrapper = document.createElement('div');
+    wrapper.appendChild(fragment);
+    return wrapper.innerHTML;
 
-            <div
-                style="
-                    overflow-x: auto;
-                "
-            >
-                <table
-                    style="
-                        width: 100%;
-                        border-collapse: collapse;
-                        font-size: 0.82rem;
-                    "
-                >
-                    <thead>
-                        <tr
-                            style="
-                                color: var(--text-muted);
-                                background:
-                                    rgba(255,255,255,0.04);
-                            "
-                        >
-                            <th>Metric</th>
-                            <th>Unit</th>
-                            <th>Value</th>
-                        </tr>
-                    </thead>
-
-                    <tbody>
-                        ${bodyRows}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    `;
 }
 
 function buildTwoColumnMasonryLayout(cardsHtml, containerId = '') {
@@ -14278,6 +19377,20 @@ function renderPerformanceReportTables(site) {
             result:
                 calculateChpElectricalEfficiency(site)
         },
+        ...(Number.isFinite(
+                getSiteConfig(site.name)
+                    ?.calculationFactors
+                    ?.chpRatedElectricalOutputKW
+            )
+                ? [
+                    {
+                        label: 'CHP Output',
+                        unit: '%',
+                        result:
+                            calculateChpOutputPercentage(site)
+                    }
+                ]
+                : []),
         {
             label: 'Heat Efficiency',
             unit: '%',
@@ -14333,24 +19446,64 @@ function renderPerformanceReportTables(site) {
 
     const boilerRows = [
         {
-            label: 'Heat from Boilers',
+            label: 'Total Heat from Boilers',
             unit: 'kg',
             result: calculateGasBoilerSteamMass(site)
         },
         {
-            label: 'Heat from Boilers',
+            label: 'Total Heat from Boilers',
             unit: 'kWh',
             result: calculateGasBoilerHeat(site)
         },
         {
-            label: 'Gas to Boilers',
-            unit: 'kg',
+            label: 'Total Gas to Boilers',
+            unit: 'kWh',
             result: calculateGasBoilerEnergy(site)
         },
         {
-            label: 'Gas Boiler Efficiency',
+            label: 'Total Gas Boiler Efficiency',
             unit: '%',
             result: calculateGasBoilerEfficiency(site)
+        },
+        {
+            label: 'Combi Boiler Efficiency',
+            unit: '%',
+            result:
+                calculateIndividualBoilerEfficiency(
+                    site,
+                    'fsCombiSteamKWh',
+                    'combiGasEnergyKWh'
+                )
+        },
+        {
+            label: 'Boiler 1 Efficiency',
+            unit: '%',
+            result:
+                calculateIndividualBoilerEfficiency(
+                    site,
+                    'boiler1SteamKWh',
+                    'boiler1GasEnergyKWh'
+                )
+        },
+        {
+            label: 'Boiler 2 Efficiency',
+            unit: '%',
+            result:
+                calculateIndividualBoilerEfficiency(
+                    site,
+                    'boiler2SteamKWh',
+                    'boiler2GasEnergyKWh'
+                )
+        },
+        {
+            label: 'Boiler 3 Efficiency',
+            unit: '%',
+            result:
+                calculateIndividualBoilerEfficiency(
+                    site,
+                    'boiler3SteamKWh',
+                    'boiler3GasEnergyKWh'
+                )
         },
         {
             label: 'QI including Boilers',
@@ -14463,13 +19616,32 @@ function setFinancialSavingsMode(mode) {
 }
 
 function renderFinancialPerformanceTables(site) {
+    const siteConfig =
+        getSiteConfig(site.name);
+
     const supportsHeatPump =
-        getSiteConfig(site.name)
+        siteConfig
+            ?.supportingData
             ?.capabilities
             ?.heatPump === true;
 
-    const siteConfig =
-        getSiteConfig(site.name);
+    const guaranteedAdjustments =
+        siteConfig
+            ?.supportingData
+            ?.guaranteedAdjustments ?? {};
+
+    const savingsLabel =
+        siteConfig
+            ?.supportingData
+            ?.financialReporting
+            ?.savingsLabel ??
+        'Demand-Side';
+
+    const supportsActualGuaranteedSavings =
+        siteConfig
+            ?.supportingData
+            ?.financialReporting
+            ?.actualGuaranteedSavings === true;
 
     const supportsSolar =
         siteConfig
@@ -14482,6 +19654,12 @@ function renderFinancialPerformanceTables(site) {
             ?.supportingData
             ?.financialReporting
             ?.actualEcmsDuos === true;
+
+    const supportsActualSavings =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.actualSavingsMethods
+            ?.displacedElectricity === 'interval';
             
     const container =
         document.getElementById(
@@ -14635,6 +19813,24 @@ function renderFinancialPerformanceTables(site) {
             result: calculateDisplacedElectricityNightSaving(site)
         },
         {
+            label: 'Export Electricity Day',
+            unit: '£',
+            result: {
+                forecast: 0,
+                actual: 0,
+                variance: 0
+            }
+        },
+        {
+            label: 'Export Electricity Night',
+            unit: '£',
+            result: {
+                forecast: 0,
+                actual: 0,
+                variance: 0
+            }
+        },
+        {
             label: 'CHP Steam',
             unit: '£',
             result: calculateChpSteamGuaranteedSaving(site)
@@ -14704,26 +19900,58 @@ function renderFinancialPerformanceTables(site) {
             unit: '£',
             result: calculateChpDowntimeExcusingCauseSaving(site)
         },
-        {
-            label: 'Restricted CHP Output Excusing Cause',
-            unit: '£',
-            result: calculateRestrictedChpOutputGuaranteeAdjustment(site)
-        },
-        {
-            label: 'Reduced Thermal Demand Excusing Cause',
-            unit: '£',
-            result: calculateReducedThermalDemandGuaranteeAdjustment(site)
-        },
-        {
-            label: 'High Return Temperature Excusing Cause',
-            unit: '£',
-            result: calculateHighReturnTempExcusingCauseAdjustment(site)
-        },
-        {
-            label: 'Boiler 1 and 3 Economiser Excusing Cause',
-            unit: '£',
-            result: calculateBoilerEconomiserExcusingCauseAdjustment(site)
-        },
+        ...(guaranteedAdjustments.restrictedChpOutput
+            ? [
+                {
+                    label: 'Restricted CHP Output Excusing Cause',
+                    unit: '£',
+                    result:
+                        calculateRestrictedChpOutputGuaranteeAdjustment(
+                            site
+                        )
+                }
+            ]
+            : []),
+
+        ...(guaranteedAdjustments.reducedThermalDemand
+            ? [
+                {
+                    label: 'Reduced Thermal Demand Excusing Cause',
+                    unit: '£',
+                    result:
+                        calculateReducedThermalDemandGuaranteeAdjustment(
+                            site
+                        )
+                }
+            ]
+            : []),
+
+        ...(guaranteedAdjustments.highReturnTemperature
+            ? [
+                {
+                    label: 'High Return Temperature Excusing Cause',
+                    unit: '£',
+                    result:
+                        calculateHighReturnTempExcusingCauseAdjustment(
+                            site
+                        )
+                }
+            ]
+            : []),
+
+        ...(guaranteedAdjustments.boilerEconomiser
+            ? [
+                {
+                    label:
+                        'Boiler 1 and 3 Economiser Excusing Cause',
+                    unit: '£',
+                    result:
+                        calculateBoilerEconomiserExcusingCauseAdjustment(
+                            site
+                        )
+                }
+            ]
+            : []),
         {
             label: 'Total Energy Generation Savings',
             unit: '£',
@@ -14754,7 +19982,7 @@ function renderFinancialPerformanceTables(site) {
                     label: 'Controls and BMS Savings',
                     unit: '£',
                     result:
-                        calculateFixedBaseBmsSystemEfficiencySaving(
+                        calculateControlsAndBMSSaving(
                             site
                         )
                 }
@@ -14772,7 +20000,7 @@ function renderFinancialPerformanceTables(site) {
                     label: 'Controls and BMS Savings',
                     unit: '£',
                     result:
-                        calculatePercentageBasedControlsAndBMSSaving(
+                        calculateControlsAndBMSSaving(
                             site
                         )
                 }
@@ -14824,7 +20052,7 @@ function renderFinancialPerformanceTables(site) {
             result: calculateAvoidedCostsSaving(site)
         },
         {
-            label: 'Total Demand Side Savings',
+            label: `Total ${savingsLabel} Savings`,
             unit: '£',
             result: calculateTotalDemandSideSavings(site),
             highlight: true
@@ -14836,80 +20064,90 @@ function renderFinancialPerformanceTables(site) {
             label: 'CHP Displaced Electricity Day',
             unit: '£',
             result:
-                calculateActualDisplacedElectricityDaySaving(
-                    site
-                )
+                calculateActualGuaranteedDisplacedElectricityDaySaving(site,getActualYtdTariffs)
         },
         {
             label: 'CHP Displaced Electricity Night',
             unit: '£',
             result:
-                calculateActualDisplacedElectricityNightSaving(
-                    site
-                )
+                calculateActualGuaranteedDisplacedElectricityNightSaving(site,getActualYtdTariffs)
+        },
+        {
+            label: 'Export Electricity Day',
+            unit: '£',
+            result: {
+                forecast: 0,
+                actual: 0,
+                variance: 0
+            }
+        },
+        {
+            label: 'Export Electricity Night',
+            unit: '£',
+            result: {
+                forecast: 0,
+                actual: 0,
+                variance: 0
+            }
         },
         {
             label: 'CHP Steam',
             unit: '£',
             result:
-                calculateActualChpSteamSaving(site)
+                calculateActualGuaranteedChpSteamSaving(site,getActualYtdTariffs)
         },
         {
             label: 'CHP LTHW',
             unit: '£',
             result:
-                calculateActualChpLthwSaving(site)
+                calculateActualGuaranteedChpLthwSaving(site,getActualYtdTariffs)
         },
         {
             label: 'CHP Gas Input',
             unit: '£',
             result:
-                calculateActualChpGasInputSaving(site)
+                calculateActualGuaranteedChpGasInputSaving(site,getActualYtdTariffs)
         },
         {
             label: 'CCL Savings',
             unit: '£',
             result:
-                calculateActualCclSaving(site)
+                calculateActualGuaranteedCclSaving(site,getActualYtdTariffs)
         },
         {
             label: 'Boiler Efficiency Savings',
             unit: '£',
-            result:
-                calculateActualBoilerEfficiencySaving(
-                    site
-                )
+            result: calculateActualGuaranteedBoilerEfficiencySaving(site,getActualYtdTariffs)
         },
         {
             label: 'Solar PV',
             unit: '£',
-            result: calculateActualSolarPvSaving(site)
+            result: calculateActualGuaranteedSolarPvSaving(site,getActualYtdTariffs)
         },
         {
             label: 'Heat Pump Savings',
             unit: '£',
-            result: calculateActualHeatPumpSaving(site)
+            result: calculateActualGuaranteedHeatPumpSaving(site,getActualYtdTariffs)
         },
         {
             label: 'Heat Pump Carbon Savings',
             unit: '£',
-            result: calculateActualHeatPumpCarbonSaving(site)
+            result: calculateActualGuaranteedHeatPumpCarbonSaving(site,getActualYtdTariffs)
         },
         {
             label: 'CHP DUoS Savings',
             unit: '£',
             result:
-                calculateActualChpDuosSaving(site)
+                calculateActualGuaranteedChpDuosSaving(site,getActualYtdTariffs)
         },
 
-        ...(supportsSolar
+        ...(supportsSolar // need to update, move these to the red block
             ? [
                 {
                     label: 'Solar DUoS Savings',
                     unit: '£',
-                    result: {
-                        actual: 0
-                    }
+                    result:
+                        calculateActualGuaranteedSolarDuosSaving(site,getActualYtdTariffs)
                 }
             ]
             : []),
@@ -14919,13 +20157,153 @@ function renderFinancialPerformanceTables(site) {
                 {
                     label: 'ECMs DUoS Savings',
                     unit: '£',
-                    result: {
-                        actual: 0
-                    }
+                    result:
+                        calculateActualGuaranteedEcmsDuosSaving(site,getActualYtdTariffs)
                 }
             ]
-            : [])
+            : []),
+        {
+            label: 'CHP Downtime Excusing Causes',
+            unit: '£',
+            result:
+                calculateChpDowntimeExcusingCauseSaving(site,getActualYtdTariffs)
+        },
+        {
+            label: 'Restricted CHP Output Excusing Cause',
+            unit: '£',
+            result:
+                calculateRestrictedChpOutputGuaranteeAdjustment(site,getActualYtdTariffs)
+        },
+        {
+            label: 'Total Energy Generation Savings',
+            unit: '£',
+            result: calculateOverallActualGuaranteedSavings(site,getActualYtdTariffs),
+            highlight: true
+        }
     ];
+
+    const actualSavingsRows =
+        supportsActualSavings
+            ? [
+                {
+                    label: 'CHP Displaced Electricity Day',
+                    unit: '£',
+                    result:
+                        calculateActualSavingDisplacedElectricityDay(
+                            site
+                        )
+                },
+                {
+                    label: 'CHP Displaced Electricity Night',
+                    unit: '£',
+                    result:
+                        calculateActualSavingDisplacedElectricityNight(
+                            site
+                        )
+                },
+                {
+                    label: 'Export Electricity Day',
+                    unit: '£',
+                    result: 0
+                },
+                {
+                    label: 'Export Electricity Night',
+                    unit: '£',
+                    result: 0
+                },
+                {
+                    label: 'CHP Steam',
+                    unit: '£',
+                    result:
+                        calculateActualSavingChpSteam(site)
+                },
+                {
+                    label: 'CHP LTHW',
+                    unit: '£',
+                    result:
+                        calculateActualSavingChpLthw(site)
+                },
+                {
+                    label: 'CHP Gas Input',
+                    unit: '£',
+                    result:
+                        calculateActualSavingChpGasInput(site)
+                },
+                {
+                    label: 'CCL Savings',
+                    unit: '£',
+                    result:
+                        calculateActualSavingCcl(site)
+                },
+                {
+                    label: 'Boiler Efficiency Savings',
+                    unit: '£',
+                    result:
+                        calculateActualSavingBoilerEfficiency(site)
+                },
+                ...(supportsSolar
+                    ? [
+                        {
+                            label: 'Solar PV',
+                            unit: '£',
+                            result:
+                                calculateActualSavingSolarPv(site)
+                        }
+                    ]
+                    : []),
+
+                ...(supportsHeatPump
+                    ? [
+                        {
+                            label: 'Heat Pumps',
+                            unit: '£',
+                            result:
+                                calculateActualGuaranteedHeatPumpSaving(
+                                    site
+                                )?.actual
+                        },
+                        {
+                            label: 'Heat Pump Carbon',
+                            unit: '£',
+                            result:
+                                calculateActualGuaranteedHeatPumpCarbonSaving(
+                                    site
+                                )?.actual
+                        }
+                    ]
+                    : []),
+                {
+                    label: '2.7 MWe Main CHP DUoS Savings',
+                    unit: '£',
+                    result: 0
+                },
+                ...(supportsSolar
+                    ? [
+                        {
+                            label: 'Solar DUoS Savings',
+                            unit: '£',
+                            result: 0
+                        }
+                    ]
+                    : []),
+
+                ...(supportsActualEcmsDuos
+                    ? [
+                        {
+                            label: 'ECMs DUoS Savings',
+                            unit: '£',
+                            result: 0
+                        }
+                    ]
+                    : []),
+                {
+                    label: 'Total Savings',
+                    unit: '£',
+                    result: calculateOverallActualSavings(site),
+                    highlight: true
+                }
+            ]
+            : [];
 
     const proFormaRows = [
         {
@@ -14955,6 +20333,117 @@ function renderFinancialPerformanceTables(site) {
         }
     ];
 
+    const energySavingsOnActualTariffsRows =
+        supportsActualGuaranteedSavings
+            ? []
+            : [
+                {
+                    label: 'CHP Displaced Electricity Day',
+                    unit: '£',
+                    result: {
+                        actual:
+                            calculateActualGuaranteedDisplacedElectricityDaySaving(
+                                site
+                            )?.actual
+                    }
+                },
+                {
+                    label: 'CHP Displaced Electricity Night',
+                    unit: '£',
+                    result: {
+                        actual:
+                            calculateActualGuaranteedDisplacedElectricityNightSaving(
+                                site
+                            )?.actual
+                    }
+                },
+                {
+                    label: 'Export Electricity Day',
+                    unit: '£',
+                    result: {
+                        actual: 0
+                    }
+                },
+                {
+                    label: 'Export Electricity Night',
+                    unit: '£',
+                    result: {
+                        actual: 0
+                    }
+                },
+                {
+                    label: 'CHP Steam',
+                    unit: '£',
+                    result: {
+                        actual:
+                            calculateActualGuaranteedChpSteamSaving(
+                                site
+                            )?.actual
+                    }
+                },
+                {
+                    label: 'CHP LTHW',
+                    unit: '£',
+                    result: {
+                        actual:
+                            calculateActualGuaranteedChpLthwSaving(
+                                site
+                            )?.actual
+                    }
+                },
+                {
+                    label: 'CHP Gas Input',
+                    unit: '£',
+                    result: {
+                        actual:
+                            calculateActualGuaranteedChpGasInputSaving(
+                                site
+                            )?.actual
+                    }
+                },
+                {
+                    label: 'CCL Savings',
+                    unit: '£',
+                    result: {
+                        actual:
+                            calculateActualGuaranteedCclSaving(
+                                site
+                            )?.actual
+                    }
+                },
+                {
+                    label: 'Boiler Efficiency Savings',
+                    unit: '£',
+                    result: {
+                        actual:
+                            calculateActualGuaranteedBoilerEfficiencySaving(
+                                site
+                            )?.actual
+                    }
+                },
+                {
+                    label: 'CHP DUoS Savings',
+                    unit: '£',
+                    result: {
+                        actual:
+                            calculateActualGuaranteedChpDuosSaving(
+                                site
+                            )?.actual
+                    }
+                },
+                {
+                    label: 'Total Savings',
+                    unit: '£',
+                    result: {
+                        actual:
+                            calculateOverallEnergySavingsOnActualTariffs(
+                                site
+                            )
+                    },
+                    highlight: true
+                }
+            ];
+
     const actualDeemedRows =
         deemedSavingsBasis === 'percentage'
             ? [
@@ -14968,7 +20457,7 @@ function renderFinancialPerformanceTables(site) {
                     label: 'Controls and BMS Savings',
                     unit: '£',
                     result:
-                        calculatePercentageBasedControlsAndBMSSaving(site)
+                        calculateControlsAndBMSSaving(site)?.actual
                 },
                 {
                     label: 'Heating Distribution Improvements',
@@ -15019,7 +20508,7 @@ function renderFinancialPerformanceTables(site) {
                         calculateOperationalSaving(site)?.actual
                 },
                 {
-                    label: 'Total Demand Side Savings',
+                    label: `Total ${savingsLabel} Savings`,
                     unit: '£',
                     result:
                         calculateTotalDemandSideSavings(site)?.actual,
@@ -15043,29 +20532,44 @@ function renderFinancialPerformanceTables(site) {
                     result: calculateActualAvoidedCosts(site)
                 },
                 {
-                    label: 'Total Demand Side Savings',
+                    label: `Total ${savingsLabel} Savings`,
                     unit: '£',
                     result: calculateTotalActualDemandSideSavings(site),
                     highlight: true
                 }
             ];
 
+    const energySavingsOnActualTariffsHtml =
+        buildActualTableCard(
+            'Energy Savings on Actual Tariffs',
+            energySavingsOnActualTariffsRows
+        );
 
     const actualGuaranteedHtml =
-        buildActualTableCard(
-            'Actual-Tariff Guaranteed Savings',
-            actualGuaranteedRows
-        );
+        supportsActualGuaranteedSavings
+            ? buildPerformanceTableCard(
+                'Guaranteed Savings on Actual Tariffs',
+                actualGuaranteedRows
+            )
+            : '';
+
+    const actualSavingsHtml =
+        supportsActualSavings
+            ? buildActualTableCard(
+                'Actual Savings',
+                actualSavingsRows
+            )
+            : '';
 
     const proFormaHtml = 
         buildActualTableCard(
-            'Demand Side Savings from Pro Forma',
+            'Demand-Side Savings from Pro Forma',
             proFormaRows
         );
 
-    const actualDemandSideSavingsHtml = 
+    const actualDemandSideSavingsHtml =   
         buildActualTableCard(
-            'Actual-Tariff Demand Side Savings',
+            `Actual-Tariff ${savingsLabel} Savings`,
             actualDeemedRows
         );
 
@@ -15131,147 +20635,109 @@ function renderFinancialPerformanceTables(site) {
     ];
 
     const actualCarbonHtml =
-        buildActualTableCard(
-            'Actual-Tariff Carbon Savings',
+        buildPerformanceTableCard(
+            'Carbon Savings on Actual Tariffs',
             actualCarbonRows
         );
 
 
+    const emptyActualTpl = document.getElementById('actualTariffEmptyTemplate');
+    const emptyActualWrapper = document.createElement('div');
+    if (emptyActualTpl) {
+        emptyActualWrapper.appendChild(emptyActualTpl.content.cloneNode(true));
+    }
+
+    const tariffPeriodStatus =
+        getActualTariffPeriodStatus(site);
+
+    const missingTariffPeriods =
+        tariffPeriodStatus.missingPeriods;
+
+    const availableTariffPeriods =
+        tariffPeriodStatus.availablePeriods;
+
+    const actualTariffWarningHtml =
+        missingTariffPeriods.length > 0
+            ? `
+                <div style="
+                    margin-bottom: 16px;
+                    padding: 12px 14px;
+                    border: 1px solid rgba(245, 158, 11, 0.55);
+                    border-radius: 10px;
+                    background: rgba(245, 158, 11, 0.10);
+                    color: #fbbf24;
+                    font-size: 0.9rem;
+                    line-height: 1.5;
+                ">
+                    <strong>
+                        Actual tariff data is unavailable ${
+                            availableTariffPeriods.length > 0
+                                ? 'for part of'
+                                : 'for'
+                        } the selected time range:
+                    </strong>
+                    ${missingTariffPeriods
+                        .map(formatTariffPeriodKey)
+                        .join(', ')}.
+                    ${
+                        availableTariffPeriods.length > 0
+                            ? `
+                                Only displaying actual tariff savings for
+                                ${availableTariffPeriods
+                                    .map(formatTariffPeriodKey)
+                                    .join(', ')}.
+                            `
+                            : ''
+                    }
+                </div>
+            `
+            : '';
+    
     const actualTablesHtml =
-        buildTwoColumnMasonryLayout(
-            [
-                actualCarbonHtml,
-                actualGuaranteedHtml,
-                proFormaHtml,
-                actualDemandSideSavingsHtml
-            ],
-            'financialPerformanceTables'
-        ) ||
-        `
-            <div
-                id="financialPerformanceTables"
-                class="card"
-                style="
-                    width: 100%;
-                    padding: 1.25rem;
-                    color: var(--text-muted);
-                    margin-bottom: 2rem;
-                "
-            >
-                Actual-tariff calculations are configured,
-                but actual tariff data has not been loaded
-                for this site and/or reporting period.
-            </div>
-        `;
-
-
-    container.innerHTML = `
-        <section
-            style="
-                padding-top: 2rem;
-                border-top:
-                    2px solid
-                    rgba(245, 158, 11, 0.35);
-            "
-        >
-            <div
-                style="
-                    display: flex;
-                    justify-content: space-between;
-                    align-items: center;
-                    gap: 1.5rem;
-                    flex-wrap: wrap;
-                    margin-bottom: 1.5rem;
-                    padding: 1.25rem;
-                    border:
-                        1px solid
-                        rgba(245, 158, 11, 0.22);
-                    border-radius: 0.75rem;
-                    background:
-                        linear-gradient(
-                            90deg,
-                            rgba(245, 158, 11, 0.14),
-                            rgba(245, 158, 11, 0.03)
-                        );
-                "
-            >
-                <div>
-                    <h2
-                        class="section-title"
-                        style="
-                            margin: 0 0 0.25rem;
-                            color: #fbbf24;
-                        "
-                    >
-                        Financial Performance Report
-                    </h2>
-
-                    <p
-                        style="
-                            margin: 0;
-                            color: var(--text-muted);
-                            font-size: 0.8rem;
-                        "
-                    >
-                        Savings performance for the selected
-                        reporting period
-                    </p>
-                </div>
-
-                <div
-                    style="
-                        display: inline-flex;
-                        gap: 0.25rem;
-                        padding: 0.25rem;
-                        border:
-                            1px solid
-                            rgba(245, 158, 11, 0.25);
-                        border-radius: 0.65rem;
-                        background:
-                            rgba(15, 23, 42, 0.65);
-                    "
-                >
-                    ${buildFinancialModeButton(
-                        'contractual',
-                        'Contractual Savings'
-                    )}
-
-                    ${buildFinancialModeButton(
-                        'actual',
-                        'Actual-Tariff Savings'
-                    )}
-                </div>
-            </div>
-
-                        ${
-                financialSavingsMode === 'actual'
-                    ? actualTablesHtml
-                    : buildTwoColumnMasonryLayout(
+        tariffPeriodStatus.availablePeriods.length === 0
+            ? actualTariffWarningHtml
+            : (
+                actualTariffWarningHtml +
+                (
+                    buildTwoColumnMasonryLayout(
                         [
-                            buildPerformanceTableCard(
-                                'Carbon Savings',
-                                contractualCarbonRows
-                            ),
-                            buildPerformanceTableCard(
-                                'DUoS Savings',
-                                contractualDUoSRows
-                            ),
-                            buildPerformanceTableCard(
-                                'Guaranteed Savings',
-                                contractualGuaranteedRows
-                            ),
-                            buildPerformanceTableCard(
-                                'Deemed Savings',
-                                contractualDeemedRows
-                            )
+                            actualCarbonHtml,
+                            actualGuaranteedHtml,
+                            actualSavingsHtml,
+                            energySavingsOnActualTariffsHtml,
+                            proFormaHtml,
+                            actualDemandSideSavingsHtml
                         ],
                         'financialPerformanceTables'
-                    )
-            }
-        </section>
+                    ) ||
+                    emptyActualWrapper.innerHTML
+                )
+            );
+
+    const sectionTpl = document.getElementById('financialPerformanceSectionTemplate');
+    const fragment = sectionTpl.content.cloneNode(true);
+
+    fragment.querySelector('.financial-mode-buttons').innerHTML = `
+        ${buildFinancialModeButton('contractual', 'Contractual Savings')}
+        ${buildFinancialModeButton('actual', 'Actual-Tariff Savings')}
     `;
 
+    fragment.querySelector('.financial-tables-slot').innerHTML =
+        financialSavingsMode === 'actual'
+            ? actualTablesHtml
+            : buildTwoColumnMasonryLayout(
+                [
+                    buildPerformanceTableCard('Contractual Carbon Savings', contractualCarbonRows),
+                    buildPerformanceTableCard('Contractual DUoS Savings', contractualDUoSRows),
+                    buildPerformanceTableCard('Contractual Guaranteed Savings', contractualGuaranteedRows),
+                    buildPerformanceTableCard(`${savingsLabel} Savings`, contractualDeemedRows)
+                ],
+                'financialPerformanceTables'
+            );
+
+    container.replaceChildren(fragment);
     container.style.display = 'block';
+
 }
 
 function buildFinancialModeButton(
@@ -15314,202 +20780,6 @@ function buildFinancialModeButton(
             ${label}
         </button>
     `;
-}
-
-function renderDashboardSection(site) {
-    const container = document.getElementById('excelDashboardSection');
-    if (!container) return;
-
-    // Tear down the previous site's charts before rebuilding the layout.
-    // Without this, charts whose canvas doesn't exist in the new layout keep
-    // the old site's title and data in chartRegistry.
-    destroyDashboardCharts();
-
-    const db = site.dashboardData;
-    if (!db) {
-        container.innerHTML = '';
-        container.style.display = 'none';
-        return;
-    }
-    container.style.display = 'block';
-
-    // TEMPORARY LEGACY SUPPORT
-    if (site.name === "The Christie") {
-        renderChristieDashboard(site);
-        return;
-    }
-
-    const fmt = (v, dec = 1) => v !== null && v !== undefined && !isNaN(v) ? Number(v).toFixed(dec) : 'N/A';
-    const fmtPct = (v) => v !== null && v !== undefined && !isNaN(v) ? (Number(v) * 100).toFixed(1) + '%' : 'N/A';
-    const fmtCurrency = (v) => {
-        if (v === null || v === undefined || isNaN(v)) return 'N/A';
-        const abs = Math.abs(v);
-        const sign = v < 0 ? '-' : '+';
-        return `${sign}£${abs.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
-    };
-    const valColor = (v) => v !== null && !isNaN(v) ? (v < 0 ? 'var(--danger)' : 'var(--success)') : 'white';
-
-    // Initialize or heal Dashboard Config to ensure all items are present and visible
-    const defaultKpis = [
-        { id: 'chpRunHrs', label: 'CHP Run Hours', visible: true },
-        { id: 'chpElecEff', label: 'CHP Electrical Efficiency', visible: true },
-        { id: 'chpThermalEff', label: 'CHP Thermal Efficiency', visible: true },
-        { id: 'boilerEff', label: 'Boiler Efficiency', visible: true },
-        { id: 'availability', label: 'Availability (Plan/Actual)', visible: true },
-        { id: 'chpElecGenerated', label: 'CHP Electricity Generated', visible: true },
-        { id: 'chpLthwGenerated', label: 'CHP LTHW Generated', visible: true },
-        { id: 'avgHourlyGen', label: 'Avg Hourly Generation', visible: true },
-        { id: 'chpSteam', label: 'CHP Steam', visible: true },
-        { id: 'chpLthwUtilised', label: 'CHP LTHW Utilised', visible: true },
-        { id: 'elecSiteLoad', label: 'Elec Site Load (Plan/Act)', visible: true },
-        { id: 'thermalSiteLoad', label: 'Thermal Site Load (Plan/Act)', visible: true },
-        { id: 'chpAvailYTD', label: 'CHP Avail YTD (Plan/Act)', visible: true }
-    ];
-
-    const defaultSavings = db.savingsBreakdown ? db.savingsBreakdown.map(s => ({ label: s.label, visible: true })) : [];
-    const defaultEnergy = db.energyBalance ? db.energyBalance.map(e => ({ label: e.label, visible: true })) : [];
-
-    if (!site.dashboardConfig) {
-        site.dashboardConfig = {
-            kpis: defaultKpis,
-            savings: defaultSavings,
-            energy: defaultEnergy
-        };
-    } else {
-        // Heal existing config by merging to ensure all items are present and set to visible: true
-        site.dashboardConfig.kpis = mergeDashboardConfigInSavedOrder(
-              site.dashboardConfig.kpis,
-              defaultKpis,
-              'id'
-          );
-
-        site.dashboardConfig.savings = mergeDashboardConfigInSavedOrder(
-              site.dashboardConfig.savings,
-              defaultSavings,
-              'label'
-          );
-
-        site.dashboardConfig.energy = mergeDashboardConfigInSavedOrder(
-              site.dashboardConfig.energy,
-              defaultEnergy,
-              'label'
-          );
-    }
-
-    const reportDateStr = db.reportDate ? new Date(db.reportDate + 'T00:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : 'Unknown';
-
-    // Map KPI values based on ID
-    const getKpiValue = (id) => {
-        switch(id) {
-            case 'chpRunHrs': return { value: `${fmt(db.chpRunHrsActual, 0)} / ${fmt(db.chpRunHrsPlan, 0)}`, sub: 'Actual / Plan' };
-            case 'chpElecEff': return { value: fmtPct(db.chpElecEff) };
-            case 'chpThermalEff': return { value: fmtPct(db.chpThermalEff) };
-            case 'boilerEff': return { value: fmtPct(db.boilerEff) };
-            case 'availability': return { value: `${fmtPct(db.availabilityActual)} / ${fmtPct(db.availabilityPlan)}` };
-            case 'chpElecGenerated': return { value: `${fmt(db.chpElecGenerated / 1000, 1)} MWh` };
-            case 'chpLthwGenerated': return { value: `${fmt(db.chpLthwGenerated / 1000, 1)} MWh` };
-            case 'avgHourlyGen': return { value: `${fmt(db.avgHourlyGen, 1)} kWh` };
-            case 'chpSteam': return { value: `${fmt(db.chpSteam / 1000, 1)} MWh` };
-            case 'chpLthwUtilised': return { value: fmtPct(db.chpLthwUtilised) };
-            case 'elecSiteLoad': return { value: `${fmt(db.elecSiteLoadActual / 1000, 1)} / ${fmt(db.elecSiteLoadPlan / 1000, 1)} MWh` };
-            case 'thermalSiteLoad': return { value: `${fmt(db.thermalSiteLoadActual / 1000, 1)} / ${fmt(db.thermalSiteLoadPlan / 1000, 1)} MWh` };
-            case 'chpAvailYTD': return { value: `${fmtPct(db.chpAvailActualYTD)} / ${fmtPct(db.chpAvailPlanYTD)}` };
-            default: return null;
-        }
-    };
-
-    let html = `
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem;">
-            <div>
-                <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 0.25rem;">
-                    <h2 class="section-title" style="margin: 0;">Financial Performance Dashboard</h2>
-                    <button class="btn" style="padding: 0.25rem 0.6rem; font-size: 0.7rem; background: rgba(129, 140, 248, 0.1); border: 1px solid rgba(129, 140, 248, 0.2); color: var(--primary); display: flex; align-items: center; gap: 0.3rem;" onclick="openDashboardSettings()">
-                        <i data-lucide="settings-2" style="width: 12px; height: 12px;"></i>
-                        Customise
-                    </button>
-                </div>
-                <p style="font-size: 0.8rem; color: var(--text-muted);">Imported from ${reportDateStr} Report — ${db.siteName || site.name}</p>
-            </div>
-            <div style="display: flex; gap: 1.5rem; text-align: right;">
-                <div>
-                    <div style="font-size: 0.65rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;">Monthly Savings Var.</div>
-                    <div style="font-size: 1.2rem; font-weight: 700; color: ${valColor(db.monthlySavingsVariance)};">${fmtCurrency(db.monthlySavingsVariance)}</div>
-                </div>
-                <div>
-                    <div style="font-size: 0.65rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;">YTD Savings Var.</div>
-                    <div style="font-size: 1.2rem; font-weight: 700; color: ${valColor(db.ytdSavingsVariance)};">${fmtCurrency(db.ytdSavingsVariance)}</div>
-                </div>
-            </div>
-        </div>`;
-
-    // KPI Grid
-    const visibleKpis = site.dashboardConfig.kpis.filter(k => k.visible);
-    if (visibleKpis.length > 0) {
-        html += `<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.75rem; margin-bottom: 2rem;">`;
-        visibleKpis.forEach(k => {
-            const data = getKpiValue(k.id);
-            if (data) {
-                html += `<div style="background: rgba(0,0,0,0.2); padding: 0.8rem; border-radius: 0.5rem; border: 1px solid rgba(255,255,255,0.05);">
-                    <p style="font-size: 0.65rem; color: var(--text-muted); margin-bottom: 0.3rem; text-transform: uppercase;">${k.label}</p>
-                    <p style="font-size: 1rem; font-weight: 600; color: white;">${data.value}</p>
-                    ${data.sub ? `<p style="font-size: 0.6rem; color: var(--text-muted);">${data.sub}</p>` : ''}
-                </div>`;
-            }
-        });
-        html += `</div>`;
-    }
-
-    // Tables Container
-    html += `<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 2rem;">`;
-
-    // Savings Variance Breakdown
-    const visibleSavings = site.dashboardConfig.savings.filter(s => s.visible);
-    if (visibleSavings.length > 0) {
-        html += `<div style="background: rgba(0,0,0,0.15); padding: 1.2rem; border-radius: 0.75rem; border: 1px solid rgba(255,255,255,0.05);">
-            <h3 style="font-size: 0.85rem; color: var(--primary); margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.05em;">Savings Variance Breakdown</h3>
-            <table style="width: 100%; font-size: 0.8rem;">`;
-        
-        visibleSavings.forEach(cfg => {
-            const item = db.savingsBreakdown.find(s => s.label === cfg.label);
-            if (item) {
-                const v = item.value;
-                const color = v !== null && !isNaN(v) ? (v < 0 ? 'var(--success)' : (v > 0 ? 'var(--danger)' : 'white')) : 'var(--text-muted)';
-                html += `<tr style="border-bottom: 1px solid rgba(255,255,255,0.03);">
-                    <td style="padding: 0.35rem 0; color: var(--text-muted);">${item.label}</td>
-                    <td style="text-align: right; font-weight: 600; color: ${color}; font-variant-numeric: tabular-nums;">${v !== null && !isNaN(v) ? fmtCurrency(v) : 'N/A'}</td>
-                </tr>`;
-            }
-        });
-        html += `</table></div>`;
-    } else {
-        html += `<div></div>`; // Spacer if hidden
-    }
-
-    // Energy Balance
-    const visibleEnergy = site.dashboardConfig.energy.filter(e => e.visible);
-    if (visibleEnergy.length > 0) {
-        html += `<div style="background: rgba(0,0,0,0.15); padding: 1.2rem; border-radius: 0.75rem; border: 1px solid rgba(255,255,255,0.05);">
-            <h3 style="font-size: 0.85rem; color: #fb7185; margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.05em;">Energy Balance</h3>
-            <table style="width: 100%; font-size: 0.8rem;">`;
-        
-        visibleEnergy.forEach(cfg => {
-            const item = db.energyBalance.find(e => e.label === cfg.label);
-            if (item) {
-                const valStr = typeof item.value === 'number' ? `${fmt(item.value, 1)} ${item.unit}` : 'N/A';
-                html += `<tr style="border-bottom: 1px solid rgba(255,255,255,0.03);">
-                    <td style="padding: 0.35rem 0; color: var(--text-muted);">${item.label}</td>
-                    <td style="text-align: right; font-weight: 600; color: white; font-variant-numeric: tabular-nums;">${valStr}</td>
-                </tr>`;
-            }
-        });
-        html += `</table></div>`;
-    } else {
-        html += `<div></div>`; // Spacer if hidden
-    }
-    
-    html += `</div>`;
-
-    container.innerHTML = html;
 }
 
 // 24h and custom times of a week and under groups telemetry by half-hour; other presets group by day.
@@ -17624,20 +22894,50 @@ function renderDashboardCharts(db, site) {
         Array.isArray(cd.heatPumpProfile)
     ) {
     
-        const heatPumpDatasets =
+        const heatPumpHeatDatasets =
+    (cd.heatPumpProfile || [])
+        .filter(series =>
+            Array.isArray(series.heatValues) &&
+            series.heatValues.some(
+                Number.isFinite
+            )
+        )
+        .map(series => ({
+            label:
+                `${series.label} Heat Output`,
+
+            data:
+                series.heatValues,
+
+            type: 'line',
+
+            borderColor:
+                thermalColours[series.key] ||
+                '#94a3b8',
+
+            backgroundColor:
+                'transparent',
+
+            tension: 0.3,
+            fill: false,
+            spanGaps: false,
+            yAxisID: 'y'
+        }));
+
+        const heatPumpCopDatasets =
             (cd.heatPumpProfile || [])
                 .filter(series =>
-                    Array.isArray(series.heatValues) &&
-                    series.heatValues.some(value =>
-                        Number.isFinite(value)
+                    Array.isArray(series.copValues) &&
+                    series.copValues.some(
+                        Number.isFinite
                     )
                 )
-                .map((series) => ({
+                .map(series => ({
                     label:
-                        `${series.label} Heat Output`,
+                        `${series.label} COP`,
 
                     data:
-                        series.heatValues,
+                        series.copValues,
 
                     type: 'line',
 
@@ -17648,11 +22948,20 @@ function renderDashboardCharts(db, site) {
                     backgroundColor:
                         'transparent',
 
+                    borderDash: [6, 4],
+                    pointRadius: 2,
+                    pointHoverRadius: 5,
+
                     tension: 0.3,
                     fill: false,
                     spanGaps: false,
-                    yAxisID: 'y'
+                    yAxisID: 'yCop'
                 }));
+
+        const heatPumpDatasets = [
+            ...heatPumpHeatDatasets,
+            ...heatPumpCopDatasets
+        ];
 
         if (heatPumpDatasets.length > 0) {
             dbHeatPumpChart =
@@ -17683,6 +22992,21 @@ function renderDashboardCharts(db, site) {
                                 title: {
                                     display: true,
                                     text: `Heat Pump ${profileValueType} (${profileUnit})`,
+                                    color: '#64748b'
+                                }
+                            },
+                            yCop: {
+                                ...chartDefaults.scales.y,
+                                beginAtZero: true,
+                                position: 'right',
+
+                                grid: {
+                                    drawOnChartArea: false
+                                },
+
+                                title: {
+                                    display: true,
+                                    text: 'COP',
                                     color: '#64748b'
                                 }
                             }
@@ -18325,49 +23649,94 @@ function calculateOverallContractualSavings(site) {
     return valid.reduce((sum, val) => sum + val, 0);
 }
 
-function calculateOverallActualTariffSavings(site) {
-    const generationComponents = [
-        calculateActualDisplacedElectricityDaySaving(site)?.actual,
-        calculateActualDisplacedElectricityNightSaving(site)?.actual,
-        calculateActualChpSteamSaving(site)?.actual,
-        calculateActualChpLthwSaving(site)?.actual,
-        calculateActualChpGasInputSaving(site)?.actual,
-        calculateActualCclSaving(site)?.actual,
-        calculateActualBoilerEfficiencySaving(site)?.actual,
-        calculateActualSolarPvSaving(site)?.actual,
-        calculateActualHeatPumpSaving(site)?.actual,
-        calculateActualHeatPumpCarbonSaving(site)?.actual
-    ];
-
-    const chpDuos = calculateActualChpDuosSaving(site)?.actual;
-    const hasOtherComponents = generationComponents.some(Number.isFinite);
-
-    if (Number.isFinite(chpDuos) && (chpDuos !== 0 || hasOtherComponents)) {
-        generationComponents.push(chpDuos);
-    }
-
-    const deemedSavingsBasis =
+function calculateOverallActualGuaranteedSavings(site) {
+    const tariffGetter =
         getSiteConfig(site.name)
             ?.supportingData
             ?.financialReporting
-            ?.deemedSavingsBasis ?? 'fixed';
+            ?.actualGuaranteedSavings === true
+            ? getActualYtdTariffs
+            : getActualTariffForDate;
 
-    const demandSide =
-        deemedSavingsBasis === 'percentage'
-            ? calculateTotalDemandSideSavings(site)?.actual
-            : calculateTotalActualDemandSideSavings(site);
+    const results = [
+        
+        calculateActualGuaranteedDisplacedElectricityDaySaving(site,tariffGetter),
+        calculateActualGuaranteedDisplacedElectricityNightSaving(site,tariffGetter),
+        calculateActualGuaranteedChpSteamSaving(site,tariffGetter),
+        calculateActualGuaranteedChpLthwSaving(site,tariffGetter),
+        calculateActualGuaranteedChpGasInputSaving(site,tariffGetter),
+        calculateActualGuaranteedCclSaving(site,tariffGetter),
+        calculateActualGuaranteedBoilerEfficiencySaving(site,tariffGetter),
+        calculateActualGuaranteedSolarPvSaving(site,tariffGetter),
+        calculateActualGuaranteedHeatPumpSaving(site,tariffGetter),
+        calculateActualGuaranteedHeatPumpCarbonSaving(site,tariffGetter),
+        calculateActualGuaranteedChpDuosSaving(site,tariffGetter)
+    ];
 
+    const sumAvailableValues = values => {
+        const validValues =
+            values.filter(Number.isFinite);
 
-    const valid = [
-        ...generationComponents,
-        demandSide
+        if (validValues.length === 0) {
+            return null;
+        }
+
+        return validValues.reduce(
+            (total, value) =>
+                total + value,
+            0
+        );
+    };
+
+    const forecast =
+        sumAvailableValues(
+            results.map(result =>
+                result?.forecast
+            )
+        );
+
+    const actual =
+        sumAvailableValues(
+            results.map(result =>
+                result?.actual
+            )
+        );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateOverallActualTariffSavings(site) {
+    const actualSavingsMethod =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.actualSavingsMethods
+            ?.displacedElectricity;
+
+    const energySavings =
+        actualSavingsMethod === 'interval'
+            ? calculateOverallActualSavings(site)
+            : calculateOverallEnergySavingsOnActualTariffs(site);
+
+    const demandSideSavings =
+        calculateTotalActualDemandSideSavings(site);
+
+    const components = [
+        energySavings,
+        demandSideSavings
     ].filter(Number.isFinite);
 
-    if (valid.length === 0) {
+    if (components.length === 0) {
         return null;
     }
 
-    return valid.reduce((sum, val) => sum + val, 0);
+    return components.reduce(
+        (total, value) =>
+            total + value,
+        0
+    );
 }
 
 function renderMetrics(filteredData) {
@@ -18442,7 +23811,10 @@ function renderMetrics(filteredData) {
 
     // 4. Actual Carbon Saved
     const actualCarbonTonnes = sumMetric(
-        site => calculateActualNetCarbonSaving(site)
+        site =>
+            calculateActualNetCarbonSaving(
+                site
+            )?.actual
     );
     const actualCarbonEl = document.getElementById('actualCarbonValue');
     if (actualCarbonEl) {
@@ -18455,6 +23827,32 @@ function renderMetrics(filteredData) {
         applySignColor(actualCarbonEl, actualCarbonTonnes);
     }
 
+    const selectedMetricSite =
+    filteredData.length === 1
+        ? filteredData[0]
+        : null;
+
+    const savingsLabel =
+        selectedMetricSite
+            ? getSiteConfig(
+                selectedMetricSite.name
+            )
+                ?.supportingData
+                ?.financialReporting
+                ?.savingsLabel ??
+                'Demand-Side'
+            : 'Demand-Side';
+
+    const contractualSavingsSubtitle =
+        document.getElementById(
+            'contractualSavingsSubtitle'
+        );
+
+    if (contractualSavingsSubtitle) {
+        contractualSavingsSubtitle.textContent =
+            `Guaranteed + ${savingsLabel}`;
+    }
+
     // 5. Contractual Savings
     const contractualSavings = sumMetric(
         site => calculateOverallContractualSavings(site)
@@ -18463,6 +23861,16 @@ function renderMetrics(filteredData) {
     if (contractualEl) {
         contractualEl.textContent = formatCurrency(contractualSavings);
         applySignColor(contractualEl, contractualSavings);
+    }
+
+    const actualSavingsSubtitle =
+        document.getElementById(
+            'actualSavingsSubtitle'
+        );
+
+    if (actualSavingsSubtitle) {
+        actualSavingsSubtitle.textContent =
+            `Actual Savings + ${savingsLabel}`;
     }
 
     // 6. Actual-Tariff Savings
@@ -18476,10 +23884,6 @@ function renderMetrics(filteredData) {
     }
 }
 
-
-// Builds the 48 expected half-hour positions for the rolling
-// Yesterday window ending at the dashboard's "as of" time.
-//
 // These are axis positions only. A position with no matching telemetry
 // will be plotted as null rather than being filled with invented data.
 function get24HourAxis() {
@@ -18753,8 +24157,10 @@ function setProfileAggregation(mode) {
     saveState();
 }
 
-function setTimeRange(range) {
+async function setTimeRange(range) {
     state.timeRange = range;
+    state.customDateStart = '';
+    state.customDateEnd = '';
 
     const dStart =
         document.getElementById('dateStart');
@@ -18768,6 +24174,43 @@ function setTimeRange(range) {
 
     if (dEnd) {
         dEnd.value = '';
+    }
+
+    saveState();
+
+    const selectedSite =
+        state.selectedSite;
+
+    if (
+        selectedSite &&
+        selectedSite !== 'all' &&
+        isRealDataSite(selectedSite)
+    ) {
+        try {
+            await loadSiteCSV(
+                selectedSite,
+                {
+                    exposeRawData: true
+                }
+            );
+        } catch (error) {
+            if (
+                error?.name !==
+                'AbortError'
+            ) {
+                console.error(
+                    'Could not reload CSV data for the selected range:',
+                    error
+                );
+            }
+        }
+    }
+
+    if (
+        state.selectedSite !==
+        selectedSite
+    ) {
+        return;
     }
 
     updateDashboard();
@@ -22091,24 +27534,49 @@ function openDashboardHome() {
 }
 
 function showDashboardPage(pageName) {
-    const standardPage = document.getElementById('standardDashboardPage');
-    const comparePage = document.getElementById('compareSitesPage');
+    const standardPage =
+        document.getElementById(
+            'standardDashboardPage'
+        );
+
+    const comparePage =
+        document.getElementById(
+            'compareSitesPage'
+        );
 
     if (standardPage) {
         standardPage.style.display =
-            pageName === 'compare' ? 'none' : 'block';
+            pageName === 'compare'
+                ? 'none'
+                : 'block';
     }
 
     if (comparePage) {
         comparePage.style.display =
-            pageName === 'compare' ? 'block' : 'none';
+            pageName === 'compare'
+                ? 'block'
+                : 'none';
     }
 
     const extractButton =
-        document.getElementById('extractDataButton');
+        document.getElementById(
+            'extractDataButton'
+        );
 
     if (extractButton) {
         extractButton.style.display =
+            pageName === 'site'
+                ? ''
+                : 'none';
+    }
+
+    const rawDataSection =
+        document.getElementById(
+            'rawDataSection'
+        );
+
+    if (rawDataSection) {
+        rawDataSection.style.display =
             pageName === 'site'
                 ? ''
                 : 'none';
@@ -22329,8 +27797,6 @@ async function exportPDF() {
                         'financialPerformanceSection' ||
                     child.id ===
                         'cefTrackerSection' ||
-                    child.id ===
-                        'financialSummaryContainer' ||
                     child.id ===
                         'optimizationResultsSection';
 
@@ -23892,33 +29358,12 @@ function renderRawDataTable() {
     });
 }
 
-function closeDeepDive() {
-    document.getElementById('deepDiveModal').style.display = 'none';
-}
-
-function formatMetricValue(val, type) {
-    switch (type) {
-        case 'energy':
-            return val.toFixed(1) + ' MWh';
-        case 'carbon':
-            return val.toFixed(1) + ' tCO2e';
-        case 'financial':
-        case 'deductions':
-        case 'savings':
-        case 'potential':
-            return '£' + (val / 1000).toFixed(1) + 'k';
-        default:
-            return val.toFixed(1);
-    }
-}
-
 window.drillDownToSite = async function(siteName) {
     state.selectedSite = siteName;
     const select = document.getElementById('siteSelect');
     if (select) {
         select.value = siteName;
     }
-    closeDeepDive();
     await loadSiteCSV(siteName, { exposeRawData: true });
     if (state.selectedSite !== siteName) {
         return;
@@ -23926,748 +29371,6 @@ window.drillDownToSite = async function(siteName) {
     updateDashboard();
     saveState();
 };
-
-function renderPortfolioDeepDive(type, title, content) {
-    let typeLabel = '';
-    switch (type) {
-        case 'energy': typeLabel = 'Total Energy Consumption'; break;
-        case 'carbon': typeLabel = 'Carbon Emissions'; break;
-        case 'financial': typeLabel = 'Financial Cost'; break;
-        case 'deductions': typeLabel = 'Availability Deductions'; break;
-        case 'savings': typeLabel = 'Avoided Costs (Savings)'; break;
-        case 'potential': typeLabel = 'Potential Savings'; break;
-    }
-    
-    title.innerHTML = `Portfolio Contribution: <span style="color: var(--primary)">${typeLabel}</span>`;
-
-    // Calculate site contributions
-    const siteStats = state.data.map(site => {
-        const stats = getSiteStats(site);
-        let val = 0;
-        let detailText = '';
-        switch (type) {
-            case 'energy':
-                val = stats.energyVal;
-                detailText = `Gas: ${stats.gasVol.toFixed(1)} MWh | Elec: ${(stats.elecDayVol + stats.elecNightVol).toFixed(1)} MWh`;
-                break;
-            case 'carbon': {
-                const gasCarbonFactor =
-                    site.metrics?.carbonFactorGas ??
-                    null;
-
-                const elecCarbonFactor =
-                    site.metrics?.carbonFactorElec ??
-                    null;
-
-                val = stats.carbonVal;
-
-                detailText =
-                    `Gas CO2: ${
-                        (
-                            stats.gasVol *
-                            gasCarbonFactor
-                        ).toFixed(1)
-                    }t | Elec CO2: ${
-                        (
-                            (
-                                stats.elecDayVol +
-                                stats.elecNightVol
-                            ) *
-                            elecCarbonFactor
-                        ).toFixed(1)
-                    }t`;
-
-                break;
-            }
-            case 'financial':
-                val = stats.costVal;
-                detailText = `Gas: £${(stats.gasCost / 1000).toFixed(1)}k | Elec: £${(stats.elecCost / 1000).toFixed(1)}k`;
-                break;
-            case 'deductions':
-                val = stats.deductionsVal;
-                detailText = `Points: ${stats.deductionPoints}`;
-                break;
-            case 'savings':
-                val = stats.savingsVal;
-                detailText = `CHP Self-Gen: £${(stats.savingsVal * 0.47 / 1000).toFixed(1)}k | Recovery: £${(stats.savingsVal * 0.29 / 1000).toFixed(1)}k`;
-                break;
-            case 'potential':
-                val = stats.potentialVal;
-                detailText = `CHP Mod: £${(stats.potentialVal * 0.3 / 1000).toFixed(1)}k | Storage: £${(stats.potentialVal * 0.2 / 1000).toFixed(1)}k`;
-                break;
-        }
-        return { site, val, detailText };
-    });
-
-    // Sort in descending order
-    siteStats.sort((a, b) => b.val - a.val);
-
-    const totalVal = siteStats.reduce((sum, item) => sum + item.val, 0);
-
-    // Dynamic Colors for top 5 contributors
-    const colors = [
-        '#6366f1', // indigo
-        '#f43f5e', // rose
-        '#10b981', // emerald
-        '#f59e0b', // amber
-        '#8b5cf6', // purple
-    ];
-    const otherColor = '#64748b'; // slate grey for other sites
-
-    // Grouping contributors for the visual stacked bar
-    const visualSegments = [];
-    let otherSum = 0;
-
-    siteStats.forEach(item => {
-        if (item.val <= 0) return;
-        if (visualSegments.length < 5) {
-            visualSegments.push({
-                name: item.site.name,
-                val: item.val,
-                color: colors[visualSegments.length]
-            });
-        } else {
-            otherSum += item.val;
-        }
-    });
-
-    if (otherSum > 0) {
-        visualSegments.push({
-            name: 'Other Sites',
-            val: otherSum,
-            color: otherColor
-        });
-    }
-
-    let segmentsHtml = '';
-    let legendHtml = '';
-
-    if (totalVal <= 0) {
-        segmentsHtml = `<div style="width: 100%; background: #475569; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; color: #cbd5e1;">No active data for this metric in selected period</div>`;
-    } else {
-        visualSegments.forEach(item => {
-            const pct = (item.val / totalVal) * 100;
-            segmentsHtml += `
-                <div style="width: ${pct}%; background-color: ${item.color}; height: 100%; transition: all 0.3s;" 
-                     title="${item.name}: ${pct.toFixed(1)}% (${formatMetricValue(item.val, type)})"></div>`;
-            
-            legendHtml += `
-                <div style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; background: rgba(255,255,255,0.03); border: 1px solid var(--border); padding: 0.3rem 0.6rem; border-radius: 9999px;">
-                    <div style="width: 8px; height: 8px; border-radius: 50%; background-color: ${item.color};"></div>
-                    <span style="color: var(--text-muted);">${item.name} <strong style="color: white; margin-left: 0.2rem;">${pct.toFixed(1)}%</strong></span>
-                </div>`;
-        });
-    }
-
-    let html = `
-        <div style="margin-bottom: 2rem; background: rgba(255, 255, 255, 0.02); border: 1px solid var(--border); padding: 1.5rem; border-radius: 1rem; backdrop-filter: blur(8px);">
-            <div style="display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.8rem; font-family: 'Outfit', sans-serif;">
-                <span>Metric Contribution Distribution</span>
-                <span>Portfolio Total: <strong style="color: white; font-size: 1rem;">${formatMetricValue(totalVal, type)}</strong></span>
-            </div>
-            <div style="display: flex; height: 16px; border-radius: 9999px; overflow: hidden; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.05); margin-bottom: 1.2rem; box-shadow: inset 0 2px 4px rgba(0,0,0,0.3);">
-                ${segmentsHtml}
-            </div>
-            <div style="display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: start;">
-                ${legendHtml}
-            </div>
-        </div>
-
-        <div class="table-container" style="padding: 1rem; max-height: 380px; overflow-y: auto; border: 1px solid var(--border); border-radius: 1rem; background: rgba(15, 23, 42, 0.2);">
-            <table style="width: 100%; border-collapse: collapse;">
-                <thead>
-                    <tr style="border-bottom: 1px solid var(--border);">
-                        <th style="width: 8%; text-align: left; padding: 0.8rem;">Rank</th>
-                        <th style="width: 32%; text-align: left; padding: 0.8rem;">Site</th>
-                        <th style="width: 25%; text-align: right; padding: 0.8rem;">Contribution</th>
-                        <th style="width: 15%; text-align: right; padding: 0.8rem;">% Share</th>
-                        <th style="width: 20%; text-align: right; padding: 0.8rem;">Explore</th>
-                    </tr>
-                </thead>
-                <tbody>`;
-
-    siteStats.forEach((item, idx) => {
-        const pct = totalVal > 0 ? (item.val / totalVal) * 100 : 0;
-        
-        // Find legend color if it was top 5
-        let pillColor = 'rgba(255, 255, 255, 0.15)';
-        const matchedSeg = visualSegments.find(vs => vs.name === item.site.name);
-        if (matchedSeg) {
-            pillColor = matchedSeg.color;
-        } else if (item.val > 0) {
-            pillColor = otherColor;
-        }
-
-        html += `
-            <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.02); transition: background-color 0.2s; cursor: pointer;" 
-                onclick="drillDownToSite('${item.site.name.replace(/'/g, "\\'")}')"
-                onmouseover="this.style.backgroundColor='rgba(255, 255, 255, 0.02)'" 
-                onmouseout="this.style.backgroundColor='transparent'">
-                <td style="padding: 0.8rem; font-weight: bold; color: var(--text-muted);">#${idx + 1}</td>
-                <td style="padding: 0.8rem; display: flex; align-items: center; gap: 0.5rem; font-weight: 600; color: white;">
-                    <div style="width: 6px; height: 6px; border-radius: 50%; background-color: ${pillColor};"></div>
-                    ${item.site.name}
-                </td>
-                <td style="padding: 0.8rem; text-align: right; font-weight: bold;">
-                    <div>${formatMetricValue(item.val, type)}</div>
-                    <div style="font-size: 0.75rem; color: var(--text-muted); font-weight: normal; margin-top: 0.1rem;">${item.detailText}</div>
-                </td>
-                <td style="padding: 0.8rem; text-align: right; font-weight: bold; color: ${pct > 0 ? 'var(--primary)' : 'var(--text-muted)'};">
-                    ${pct.toFixed(1)}%
-                </td>
-                <td style="padding: 0.8rem; text-align: right;">
-                    <button class="btn btn-outline" style="padding: 0.3rem 0.6rem; font-size: 0.75rem; border-radius: 0.5rem; transition: all 0.2s;" 
-                            onclick="event.stopPropagation(); drillDownToSite('${item.site.name.replace(/'/g, "\\'")}')">
-                        Drill Down
-                    </button>
-                </td>
-            </tr>`;
-    });
-
-    html += `
-                </tbody>
-            </table>
-        </div>`;
-
-    content.innerHTML = html;
-}
-
-function openDeepDive(type) {
-    const siteName = state.selectedSite;
-    const modal = document.getElementById('deepDiveModal');
-    const title = document.getElementById('deepDiveTitle');
-    const content = document.getElementById('deepDiveContent');
-
-    if (siteName === 'all') {
-        renderPortfolioDeepDive(
-            type,
-            title,
-            content
-        );
-        modal.style.display = 'flex';
-        return;
-    }
-
-    let site = state.data.find(
-        s => s.name === siteName
-    );
-
-    if (!site) {
-    site =
-        state.data.find(
-            s => s.name === DEFAULT_SITE
-        ) ||
-        state.data[0];
-}
-
-    if (!site) {
-        alert("Please select a site first.");
-        return;
-    }
-
-    modal.style.display = 'flex';
-    const loadingTemplate = document.getElementById('deepDiveLoadingTemplate');
-      if (!loadingTemplate) {
-          console.error('Missing deepDiveLoadingTemplate');
-          return;
-      }
-      content.replaceChildren(loadingTemplate.content.cloneNode(true));
-
-    switch(type) {
-        case 'energy':
-            renderEnergyDeepDive(site, title, content);
-            break;
-        case 'carbon':
-            renderCarbonDeepDive(site, title, content);
-            break;
-        case 'financial':
-            renderFinancialDeepDive(site, title, content);
-            break;
-        case 'deductions':
-            renderDeductionsDeepDive(site, title, content);
-            break;
-        case 'savings':
-            renderSavingsDeepDive(site, title, content);
-            break;
-        case 'potential':
-            renderPotentialDeepDive(site, title, content);
-            break;
-    }
-}
-
-function renderRemainingDeepDiveNoTelemetry(
-      content,
-      message,
-      iconName = 'info'
-  ) {
-      const template = document.getElementById(
-          'remainingDeepDiveNoTelemetryTemplate'
-      );
-      if (!template) {
-          console.error('Missing remainingDeepDiveNoTelemetryTemplate');
-          return;
-      }
-      const fragment = template.content.cloneNode(true);
-      const icon = fragment.querySelector('[data-lucide]');
-      const text = fragment.querySelector(
-          '.remaining-deep-dive-no-telemetry-message'
-      );
-      icon.setAttribute('data-lucide', iconName);
-      text.textContent = message;
-      content.replaceChildren(fragment);
-      if (window.lucide) lucide.createIcons();
-}
-
-function renderEnergyDeepDive(site, title, content) {
-    title.innerHTML = `Energy Consumption Deep Dive: <span style="color: var(--primary)">${site.name}</span>`;
-    
-    const stats = getSiteStats(site);
-    const segments = {
-        'Morning (06:00-12:00)': { actual: 0, exp: 0 },
-        'Afternoon (12:00-18:00)': { actual: 0, exp: 0 },
-        'Evening (18:00-00:00)': { actual: 0, exp: 0 },
-        'Night (00:00-06:00)': { actual: 0, exp: 0 }
-    };
-
-    if (!stats.rows || stats.rows.length === 0) {
-        const emptyTemplate = document.getElementById(
-              'deepDiveNoEnergyDataTemplate'
-          );
-          if (!emptyTemplate) {
-              console.error('Missing deepDiveNoEnergyDataTemplate');
-              return;
-          }
-          content.replaceChildren(emptyTemplate.content.cloneNode(true));
-        if (window.lucide) lucide.createIcons();
-        return;
-    }
-
-    stats.rows.forEach(h => {
-        if (!h.time) return;
-        const hour = parseInt(h.time.split(':')[0] || 0);
-        let seg = '';
-        if (hour >= 6 && hour < 12) seg = 'Morning (06:00-12:00)';
-        else if (hour >= 12 && hour < 18) seg = 'Afternoon (12:00-18:00)';
-        else if (hour >= 18 && hour < 24) seg = 'Evening (18:00-00:00)';
-        else seg = 'Night (00:00-06:00)';
-        
-        segments[seg].actual += (parseFloat(h.actualGas) || 0) + (parseFloat(h.actualElec) || 0);
-        segments[seg].exp += (parseFloat(h.expectedGas) || 0) + (parseFloat(h.expectedElec) || 0);
-    });
-
-    let html = `
-        <div class="table-container" style="padding: 1.5rem;">
-            <table style="width: 100%;">
-                <thead>
-                    <tr>
-                        <th style="text-align: left;">Time Segment</th>
-                        <th style="text-align: right;">Actual (MWh)</th>
-                        <th style="text-align: right;">Expected (MWh)</th>
-                        <th style="text-align: right;">Variance</th>
-                    </tr>
-                </thead>
-                <tbody>`;
-    
-    Object.keys(segments).forEach(seg => {
-        const s = segments[seg];
-        const exp = s.exp || 1; // Prevent division by zero
-        const varPct = ((s.actual / exp) - 1) * 100;
-        const color = varPct > 0 ? 'var(--danger)' : 'var(--success)';
-        html += `
-            <tr>
-                <td>${seg}</td>
-                <td style="text-align: right; font-weight: bold;">${s.actual.toFixed(1)}</td>
-                <td style="text-align: right;">${s.exp.toFixed(1)}</td>
-                <td style="text-align: right; color: ${color};">${varPct > 0 ? '+' : ''}${varPct.toFixed(1)}%</td>
-            </tr>`;
-    });
-
-    html += `</tbody>
-        <tfoot>
-            <tr style="border-top: 2px solid var(--border); font-weight: bold;">
-                <td>Total Energy</td>
-                <td style="text-align: right;">${stats.energyVal.toFixed(1)} MWh</td>
-                <td style="text-align: right;">${(stats.expGas + stats.expElec).toFixed(1)} MWh</td>
-                <td style="text-align: right; color: ${((stats.energyVal / (stats.expGas + stats.expElec)) - 1) > 0 ? 'var(--danger)' : 'var(--success)'};">
-                    ${(((stats.energyVal / (stats.expGas + stats.expElec || 1)) - 1) * 100).toFixed(1)}%
-                </td>
-            </tr>
-        </tfoot>
-    </table></div>`;
-    content.innerHTML = html;
-}
-
-function renderCarbonDeepDive(site, title, content) {
-    title.innerHTML = `Carbon Emissions Breakdown: <span style="color: #10b981">${site.name}</span>`;
-    
-    const stats = getSiteStats(site);
-      if (!stats.rows || stats.rows.length === 0) {
-          renderRemainingDeepDiveNoTelemetry(
-              content,
-              'No carbon data available for this site in the selected time range.',
-              'leaf'
-          );
-          return;
-      }
-
-    const gasCarbonFactor =
-        site.metrics?.carbonFactorGas ??
-        null;
-
-    const elecCarbonFactor =
-        site.metrics?.carbonFactorElec ??
-        null;
-
-    
-    const segments = {
-        'Morning (06:00-12:00)': { actual: 0, target: 0 },
-        'Day / Afternoon (12:00-18:00)': { actual: 0, target: 0 },
-        'Evening (18:00-00:00)': { actual: 0, target: 0 },
-        'Night (00:00-06:00)': { actual: 0, target: 0 }
-    };
-
-    stats.rows.forEach(h => {
-        if (!h.time) return;
-        const hour = parseInt(h.time.split(':')[0] || 0);
-        let segKey = 'Night (00:00-06:00)';
-        if (hour >= 6 && hour < 12) segKey = 'Morning (06:00-12:00)';
-        else if (hour >= 12 && hour < 18) segKey = 'Day / Afternoon (12:00-18:00)';
-        else if (hour >= 18 && hour < 24) segKey = 'Evening (18:00-00:00)';
-
-        const actualCarbon =
-            (h.actualGas * gasCarbonFactor) +
-            (h.actualElec * elecCarbonFactor);
-
-        const targetCarbon =
-            (h.expectedGas * gasCarbonFactor) +
-            (h.expectedElec * elecCarbonFactor);
-
-        segments[segKey].actual += actualCarbon;
-        segments[segKey].target += targetCarbon;
-    });
-
-    const fmt = (v) => v !== null && v !== undefined && !isNaN(v) ? v.toFixed(1) : '0.0';
-
-    let html = `
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem;">
-            <div class="table-container" style="padding: 1.5rem;">
-                <h3 style="margin-bottom: 1.5rem; color: #10b981; font-size: 1.1rem; display: flex; align-items: center; gap: 0.5rem;">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #10b981;"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-                    Emissions by Source
-                </h3>
-                <table style="width: 100%; border-collapse: collapse;">
-                    <tr style="border-bottom: 1px solid var(--border);">
-                        <td style="padding: 0.8rem 0;">Electricity (Grid)</td>
-                        <td style="text-align: right; font-weight: bold; padding: 0.8rem 0; color: white;">${(((stats.elecDayVol + stats.elecNightVol) * elecCarbonFactor).toFixed(1))} tCO2e</td>
-                    </tr>
-                    <tr style="border-bottom: 1px solid var(--border);">
-                        <td style="padding: 0.8rem 0;">Natural Gas</td>
-                        <td style="text-align: right; font-weight: bold; padding: 0.8rem 0; color: white;">${(stats.gasVol * gasCarbonFactor).toFixed(1)} tCO2e</td>
-                    </tr>
-                    <tr style="font-size: 1.1rem; font-weight: bold; color: #10b981;">
-                        <td style="padding: 1rem 0;">Total Emissions</td>
-                        <td style="text-align: right; padding: 1rem 0;">${stats.carbonVal.toFixed(1)} tCO2e</td>
-                    </tr>
-                </table>
-            </div>
-            <div class="table-container" style="padding: 1.5rem;">
-                <h3 style="margin-bottom: 1.5rem; color: #10b981; font-size: 1.1rem; display: flex; align-items: center; gap: 0.5rem;">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #10b981;"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                    Segmented Performance
-                </h3>
-                <table style="width: 100%; border-collapse: collapse;">
-                    <thead>
-                        <tr style="border-bottom: 2px solid rgba(255,255,255,0.1); color: var(--text-muted); font-size: 0.85rem; text-align: left;">
-                            <th style="padding: 0.6rem 0.5rem;">Time Period</th>
-                            <th style="padding: 0.6rem 0.5rem; text-align: right;">Actual (tCO2e)</th>
-                            <th style="padding: 0.6rem 0.5rem; text-align: right;">Target (tCO2e)</th>
-                        </tr>
-                    </thead>
-                    <tbody style="font-size: 0.85rem;">`;
-    
-    Object.keys(segments).forEach(key => {
-        html += `
-            <tr style="border-bottom: 1px solid rgba(255,255,255,0.05); color: var(--text-main);">
-                <td style="padding: 0.8rem 0.5rem; font-weight: 600; color: white;">${key}</td>
-                <td style="padding: 0.8rem 0.5rem; text-align: right; color: #10b981; font-weight: bold;">${fmt(segments[key].actual)}</td>
-                <td style="padding: 0.8rem 0.5rem; text-align: right; color: var(--text-muted);">${fmt(segments[key].target)}</td>
-            </tr>`;
-    });
-
-    html += `
-                    </tbody>
-                    <tfoot>
-                        <tr style="font-weight: bold; border-top: 2px solid rgba(255,255,255,0.15); color: #10b981;">
-                            <td style="padding: 0.8rem 0.5rem;">Total Sum</td>
-                            <td style="padding: 0.8rem 0.5rem; text-align: right;">${stats.carbonVal.toFixed(1)}</td>
-                            <td style="padding: 0.8rem 0.5rem; text-align: right; color: var(--text-muted);">${(Object.values(segments).reduce((sum, seg) => sum + seg.target, 0)).toFixed(1)}</td>
-                        </tr>
-                    </tfoot>
-                </table>
-            </div>
-        </div>`;
-    content.innerHTML = html;
-}
-
-function renderFinancialDeepDive(site, title, content) {
-    title.innerHTML = `Financial Deep Dive: <span style="color: #f59e0b">${site.name}</span>`;
-    
-    const stats = getSiteStats(site);
-    
-    if (!stats.rows || stats.rows.length === 0) {
-        content.innerHTML = `<div style="padding: 3rem; text-align: center; color: var(--text-muted);">
-            <i data-lucide="banknote" style="width: 48px; height: 48px; margin-bottom: 1rem; opacity: 0.5;"></i>
-            <p>No financial records available for this site in the selected time range.</p>
-        </div>`;
-        if (window.lucide) lucide.createIcons();
-        return;
-    }
-
-    const html = `
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem;">
-            <div class="table-container" style="padding: 1.5rem;">
-                <h3 style="margin-bottom: 1.5rem; color: #818cf8;">Electricity Consumption & Cost</h3>
-                <table style="width: 100%;">
-                    <tr><td>Day Volume (08:00 - 00:00)</td><td style="text-align: right; font-weight: bold;">${stats.elecDayVol.toFixed(1)} MWh</td></tr>
-                    <tr><td>Night Volume (00:00 - 08:00)</td><td style="text-align: right; font-weight: bold;">${stats.elecNightVol.toFixed(1)} MWh</td></tr>
-                    <tr style="border-top: 1px solid var(--border);"><td colspan="2" style="padding-top: 1rem; color: var(--text-muted);">Uplifted Actual Costs (Indexation Applied)</td></tr>
-                    <tr><td>Day/Night Supply Cost</td><td style="text-align: right; font-weight: bold;">£${((stats.elecCost - stats.totalCCL_Elec) / 1000).toFixed(1)}k</td></tr>
-                    <tr><td>CCL Charge (Total)</td><td style="text-align: right; font-weight: bold;">£${(stats.totalCCL_Elec / 1000).toFixed(1)}k</td></tr>
-                    <tr style="color: var(--primary); font-weight: bold;"><td>Total Electricity Cost</td><td style="text-align: right;">£${(stats.elecCost / 1000).toFixed(1)}k</td></tr>
-                </table>
-            </div>
-            <div class="table-container" style="padding: 1.5rem;">
-                <h3 style="margin-bottom: 1.5rem; color: #fb7185;">Gas Consumption & Cost</h3>
-                <table style="width: 100%;">
-                    <tr><td>Total Gas Volume</td><td style="text-align: right; font-weight: bold;">${stats.gasVol.toFixed(1)} MWh</td></tr>
-                    <tr style="border-top: 1px solid var(--border);"><td colspan="2" style="padding-top: 1rem; color: var(--text-muted);">Uplifted Actual Costs (Indexation Applied)</td></tr>
-                    <tr><td>Gas Supply Cost</td><td style="text-align: right; font-weight: bold;">£${((stats.gasCost - stats.totalCCL_Gas) / 1000).toFixed(1)}k</td></tr>
-                    <tr><td>CCL Charge (Gas)</td><td style="text-align: right; font-weight: bold;">£${(stats.totalCCL_Gas / 1000).toFixed(1)}k</td></tr>
-                    <tr style="color: #fb7185; font-weight: bold;"><td>Total Gas Cost</td><td style="text-align: right;">£${(stats.gasCost / 1000).toFixed(1)}k</td></tr>
-                </table>
-            </div>
-        </div>
-        <div style="margin-top: 2rem; background: rgba(99, 102, 241, 0.1); padding: 1.5rem; border-radius: 0.5rem; border: 1px solid var(--primary); text-align: center;">
-            <p style="font-size: 1.1rem; color: var(--primary);"><strong>Total Financial Expenditure: £${(stats.costVal / 1000).toFixed(1)}k</strong></p>
-            <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.5rem;">All values include Indexation Applied and CCL based on current settings.</p>
-        </div>`;
-    content.innerHTML = html;
-}
-
-function renderDeductionsDeepDive(site, title, content) {
-    const stats = getSiteStats(site);
-      if (!stats.rows || stats.rows.length === 0) {
-          renderRemainingDeepDiveNoTelemetry(
-              content,
-              'No availability data available for this site in the selected time range.',
-              'alert-triangle'
-          );
-          return;
-      }
-    title.innerHTML = `Availability Deductions: <span style="color: var(--danger)">${site.name}</span>`;
-    
-    let html = `
-        <div class="table-container" style="padding: 1.5rem;">
-            <h3 style="margin-bottom: 1.5rem; color: #fb7185; font-size: 1.1rem; display: flex; align-items: center; gap: 0.5rem;">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #fb7185;"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" x2="12" y1="9" y2="13"/><line x1="12" x2="12.01" y1="17" y2="17"/></svg>
-                Availability Incident Breakdown
-            </h3>`;
-    
-    if (stats.deductionIncidents && stats.deductionIncidents.length > 0) {
-        html += `
-            <table style="width: 100%; border-collapse: collapse; text-align: left;">
-                <thead>
-                    <tr style="border-bottom: 2px solid rgba(255,255,255,0.1); color: var(--text-muted); font-size: 0.85rem;">
-                        <th style="padding: 0.8rem 0.5rem; width: 25%;">Date/Time</th>
-                        <th style="padding: 0.8rem 0.5rem; width: 45%;">Incident Reason / Description</th>
-                        <th style="padding: 0.8rem 0.5rem; width: 15%; text-align: right;">Points Deducted</th>
-                        <th style="padding: 0.8rem 0.5rem; width: 15%; text-align: right;">Cost Impact</th>
-                    </tr>
-                </thead>
-                <tbody style="font-size: 0.85rem;">`;
-        
-        stats.deductionIncidents.forEach(inc => {
-            html += `
-                <tr style="border-bottom: 1px solid rgba(255,255,255,0.05); color: var(--text-main);">
-                    <td style="padding: 0.8rem 0.5rem; font-weight: 500; color: var(--text-muted);">${inc.date} ${inc.time}</td>
-                    <td style="padding: 0.8rem 0.5rem; font-weight: 600; color: white;">${inc.reason}</td>
-                    <td style="padding: 0.8rem 0.5rem; text-align: right; color: #fb7185; font-weight: bold;">${inc.points} pts</td>
-                    <td style="padding: 0.8rem 0.5rem; text-align: right; color: #fb7185; font-weight: bold;">£${inc.cost.toLocaleString()}</td>
-                </tr>`;
-        });
-        
-        html += `
-                </tbody>
-            </table>
-            <div style="margin-top: 1.5rem; padding: 1rem; background: rgba(251, 113, 133, 0.08); border: 1px solid rgba(251, 113, 133, 0.2); border-radius: 0.5rem; text-align: center; color: #fb7185; font-size: 0.9rem;">
-                <strong>Aggregate Penalty: ${stats.deductionPoints} Points (Financial Deduction: £${stats.deductionsVal.toLocaleString()})</strong>
-            </div>`;
-    } else {
-        html += `
-            <div style="padding: 3rem; text-align: center; color: var(--text-muted);">
-                <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom: 1rem; opacity: 0.5; color: var(--success);"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                <p style="font-size: 1rem; font-weight: 600; color: white;">No Availability Deductions Recorded</p>
-                <p style="font-size: 0.8rem; margin-top: 0.25rem;">This site has achieved 100% contractual availability for the selected range.</p>
-            </div>`;
-    }
-    
-    html += `</div>`;
-    content.innerHTML = html;
-}
-
-function renderSavingsDeepDive(site, title, content) {
-    const stats = getSiteStats(site);
-      if (!stats.rows || stats.rows.length === 0) {
-          renderRemainingDeepDiveNoTelemetry(
-              content,
-              'No avoided-cost data available for this site in the selected time range.',
-              'circle-dollar-sign'
-          );
-          return;
-      }
-    
-    const totalSavings = stats.savingsVal;
-    const chpSavings = totalSavings * 0.47; 
-    const lthwSavings = totalSavings * 0.29; 
-    const tariffSavings = totalSavings * 0.24; 
-
-    title.innerHTML = `Avoided Costs (Savings): <span style="color: var(--success)">${site.name}</span>`;
-    
-    let html = `
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; align-items: center;">
-            <div class="table-container" style="padding: 1.5rem;">
-                <h3 style="margin-bottom: 1.5rem; color: var(--success); font-size: 1.1rem; display: flex; align-items: center; gap: 0.5rem;">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--success);"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg>
-                    Savings by Category
-                </h3>
-                <table style="width: 100%; border-collapse: collapse;">
-                    <tr style="border-bottom: 1px solid var(--border);">
-                        <td style="padding: 0.8rem 0;">CHP Self-Generation</td>
-                        <td style="text-align: right; font-weight: bold; padding: 0.8rem 0; color: white;">£${(chpSavings / 1000).toFixed(1)}k</td>
-                    </tr>
-                    <tr style="border-bottom: 1px solid var(--border);">
-                        <td style="padding: 0.8rem 0;">LTHW Heat Recovery</td>
-                        <td style="text-align: right; font-weight: bold; padding: 0.8rem 0; color: white;">£${(lthwSavings / 1000).toFixed(1)}k</td>
-                    </tr>
-                    <tr style="border-bottom: 1px solid var(--border);">
-                        <td style="padding: 0.8rem 0;">Tariff Modelling</td>
-                        <td style="text-align: right; font-weight: bold; padding: 0.8rem 0; color: white;">£${(tariffSavings / 1000).toFixed(1)}k</td>
-                    </tr>
-                    <tr style="font-size: 1.1rem; font-weight: bold; color: var(--success);">
-                        <td style="padding: 1rem 0;">Total Net Gain</td>
-                        <td style="text-align: right; padding: 1rem 0;">£${(totalSavings / 1000).toFixed(1)}k</td>
-                    </tr>
-                </table>
-            </div>
-            <div class="table-container" style="padding: 1.5rem; display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 250px;">
-                <h3 style="margin-bottom: 1rem; color: var(--primary); font-size: 1.1rem; align-self: flex-start; display: flex; align-items: center; gap: 0.5rem;">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary);"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
-                    Savings Contribution
-                </h3>
-                <div style="position: relative; width: 100%; max-width: 220px; height: 180px;">
-                    <canvas id="savingsBreakdownChart"></canvas>
-                </div>
-            </div>
-        </div>`;
-    content.innerHTML = html;
-
-    // Instantiate Chart.js doughnut chart for the breakdown
-    const ctx = document.getElementById('savingsBreakdownChart');
-    if (ctx && typeof Chart !== 'undefined') {
-        new Chart(ctx, {
-            type: 'doughnut',
-            data: {
-                labels: ['CHP Self-Gen', 'LTHW Recovery', 'Tariff Model.'],
-                datasets: [{
-                    data: [chpSavings, lthwSavings, tariffSavings],
-                    backgroundColor: ['#4facfe', '#43e97b', '#f59e0b'],
-                    borderWidth: 1,
-                    borderColor: 'rgba(30, 41, 59, 0.8)'
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        display: true,
-                        position: 'bottom',
-                        labels: {
-                            color: '#94a3b8',
-                            font: { size: 10, family: "'Outfit', sans-serif" },
-                            boxWidth: 8,
-                            padding: 10,
-                            usePointStyle: true,
-                            generateLabels: getLegendLabelsWithDatasetStyles
-                        }
-                    },
-                    tooltip: {
-                        callbacks: {
-                            label: function(context) {
-                                const val = context.raw;
-                                return ` £${(val / 1000).toFixed(1)}k (${((val / totalSavings) * 100).toFixed(0)}%)`;
-                            }
-                        }
-                    }
-                },
-                cutout: '65%'
-            }
-        });
-    }
-}
-
-function renderPotentialDeepDive(site, title, content) {
-    const stats = getSiteStats(site);
-      if (!stats.rows || stats.rows.length === 0) {
-          renderRemainingDeepDiveNoTelemetry(
-              content,
-              'No telemetry is available to calculate potential savings for this site in the selected time range.',
-              'lightbulb'
-          );
-          return;
-      }
-    title.innerHTML = `Potential Savings: <span style="color: var(--primary)">Tariff Scenario Model</span>`;
-    
-    const chpPotential = stats.potentialVal * 0.3;
-    const thermalPotential = stats.potentialVal * 0.2;
-    const dsrPotential = stats.potentialVal * 0.5;
-
-    let html = `
-        <div class="table-container" style="padding: 1.5rem;">
-            <p style="margin-bottom: 1.5rem;">The following potential savings have been identified by the <strong>Tariff Scenario Model</strong> but have not yet been executed on site.</p>
-            <table style="width: 100%;">
-                <thead>
-                    <tr>
-                        <th>Modelled Scenario</th>
-                        <th>Opportunity</th>
-                        <th style="text-align: right;">Est. Monthly Saving</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td>CHP Modulation Shift</td>
-                        <td>Shift 1.2MW from 14:00 to 19:00</td>
-                        <td style="text-align: right; color: var(--success); font-weight: bold;">£${(chpPotential / 1000).toFixed(1)}k</td>
-                    </tr>
-                    <tr>
-                        <td>Thermal Storage Pre-Heat</td>
-                        <td>Charge buffer 2h earlier</td>
-                        <td style="text-align: right; color: var(--success); font-weight: bold;">£${(thermalPotential / 1000).toFixed(1)}k</td>
-                    </tr>
-                    <tr>
-                        <td>Demand Side Response</td>
-                        <td>Trim non-essential peak load</td>
-                        <td style="text-align: right; color: var(--success); font-weight: bold;">£${(dsrPotential / 1000).toFixed(1)}k</td>
-                    </tr>
-                    <tr style="border-top: 1px solid var(--border);">
-                        <td colspan="2"><strong>Total Potential Saving</strong></td>
-                        <td style="text-align: right; color: var(--success); font-weight: bold;">£${(stats.potentialVal / 1000).toFixed(1)}k</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>`;
-    content.innerHTML = html;
-}
 
 // --- Management Logic ---
 let currentConfirmAction = null;
@@ -24914,6 +29617,8 @@ function saveState() {
             explorerConfigs: state.explorerConfigs,
             profileAggregation: state.profileAggregation,
             timeRange: state.timeRange,
+            customDateStart: state.customDateStart,
+            customDateEnd: state.customDateEnd,
             liveModel: state.liveModel,
             actualTariffs: state.actualTariffs
         }));
@@ -24929,6 +29634,8 @@ function saveState() {
                 viewMode: state.viewMode,
                 explorerConfigs: state.explorerConfigs,
                 timeRange: state.timeRange,
+                customDateStart: state.customDateStart,
+                customDateEnd: state.customDateEnd,
                 profileAggregation: state.profileAggregation,
                 liveModel: state.liveModel,
                 actualTariffs: state.actualTariffs
@@ -24991,6 +29698,10 @@ function loadState() {
         state.viewMode = parsed.viewMode || 'home';
         state.explorerConfigs = parsed.explorerConfigs || [];
         state.timeRange = parsed.timeRange || 'year';
+        state.customDateStart =
+            parsed.customDateStart || '';
+        state.customDateEnd =
+            parsed.customDateEnd || '';
         state.profileAggregation =
             parsed.profileAggregation === 'average'
                 ? 'average'
@@ -25004,10 +29715,12 @@ function loadState() {
         // or synthetic. Do this before deciding whether to generate telemetry.
         site.isMock = isSyntheticSite(site.name);
 
-        // Metrics come from the registry defaults when they are missing.
-        if (!site.metrics) {
-            site.metrics = getSiteDefaultMetrics(site.name);
-        }
+        // Registry is the source of truth for configured site metrics.
+        // Preserve any additional persisted fields that are not in the registry.
+        site.metrics = {
+            ...(site.metrics || {}),
+            ...getSiteDefaultMetrics(site.name)
+        };
 
         // Synthetic sites regenerate their telemetry after reload.
         // Real sites remain empty until loadSiteCSV() loads genuine telemetry.
@@ -25020,153 +29733,6 @@ function loadState() {
         } else {
             site.hourly = [];
         }
-
-            // TEMPORARY LEGACY SUPPORT
-            if (site.name === "Cheltenham General Hospital") {
-                // Ensure historical data and metrics are present for Cheltenham
-                const reportCVs = {
-                    "2026-03": 38.88, "2026-02": 38.93, "2026-01": 39.11, "2025-12": 38.87, "2025-11": 38.95
-                };
-                site.calorificValues = site.calorificValues || {};
-                // Add report values if they are missing
-                Object.keys(reportCVs).forEach(key => {
-                    if (!site.calorificValues[key]) site.calorificValues[key] = reportCVs[key];
-                });
-
-                if (!site.indexationValues || Object.keys(site.indexationValues).length < 5) {
-                    site.indexationValues = {
-                        "2026": 0.0427, "2025": 0.0341, "2024": 0.0606, "2023": 0.1417, "2022": 0.0601, 
-                        "2021": 0.025, "2020": 0.025, "2019": 0.0334, "2018": 0.0396, "2017": 0.025, "2016": 0.025, "2015": 0.0
-                    };
-                }
-                if (!site.financialMetrics) {
-                    site.financialMetrics = {
-                        reportDate: "2026-03-31",
-                        monthlySavingsVariance: -5623.75,
-                        ytdSavingsVariance: -4769.09,
-                        chpRunHrsPlan: 672,
-                        chpRunHrsActual: 529,
-                        chpElecEff: 0.3731,
-                        chpThermalEff: 0.3781,
-                        boilerEff: 0.746,
-                        chpElecGen: 495128,
-                        chpLthwGen: 254382,
-                        chpAvailabilityPlan: 0.928,
-                        chpAvailabilityActual: 0.901
-                    };
-                    console.log("Migration: Applied Cheltenham Financial Metrics");
-                }
-
-                // TEMPORARY LEGACY SUPPORT
-                // Migrate financialMetrics → dashboardData for existing CGH data
-                if ((!site.dashboardData || !site.dashboardData.chartData || !site.dashboardData.hhProfiles) && site.financialMetrics) {
-                    const fm = site.financialMetrics;
-                    site.dashboardData = {
-                        siteName: 'Cheltenham General Hospital',
-                        reportDate: fm.reportDate,
-                        monthlySavingsVariance: fm.monthlySavingsVariance,
-                        ytdSavingsVariance: fm.ytdSavingsVariance,
-                        chpRunHrsPlan: fm.chpRunHrsPlan,
-                        chpRunHrsActual: fm.chpRunHrsActual,
-                        chpElecEff: fm.chpElecEff,
-                        chpThermalEff: fm.chpThermalEff,
-                        boilerEff: fm.boilerEff,
-                        availabilityPlan: 0.903,
-                        availabilityActual: 0.711,
-                        chpElecGenerated: fm.chpElecGen,
-                        chpLthwGenerated: fm.chpLthwGen,
-                        chpAvailPlanYTD: fm.chpAvailabilityPlan,
-                        chpAvailActualYTD: fm.chpAvailabilityActual,
-                        elecSiteLoadPlan: 760861,
-                        elecSiteLoadActual: 705928,
-                        avgHourlyGen: 936.0,
-                        chpSteam: 274921,
-                        thermalSiteLoadPlan: 1641819,
-                        thermalSiteLoadActual: 1245511,
-                        chpLthwUtilised: 0.892,
-                        savingsBreakdown: [
-                            { label: 'Displaced electricity day', value: -14707.79 },
-                            { label: 'Displaced electricity night', value: -3522.46 },
-                            { label: 'Export electricity day', value: 0 },
-                            { label: 'Export electricity night', value: 0 },
-                            { label: 'CHP steam from WHB', value: -4587.52 },
-                            { label: 'CHP LTHW', value: -7101.51 },
-                            { label: 'CHP gas input', value: 20810.67 },
-                            { label: 'CCL saving', value: -399.82 },
-                            { label: 'Boiler efficiency improvement', value: -1297.29 },
-                            { label: 'Carbon savings', value: -1195.07 },
-                            { label: 'DUoS savings', value: -771.55 },
-                            { label: 'CHP downtime Excusing Cause', value: 2966.05 },
-                            { label: 'Reduced thermal demand Excusing Cause', value: 4308.01 },
-                            { label: 'High return temp Excusing Cause', value: 1.39 },
-                            { label: 'Lighting upgrade savings', value: -126.86 },
-                            { label: 'Controls and BMS savings', value: 0 },
-                            { label: 'TNUoS savings', value: 0 },
-                            { label: 'Avoided costs', value: 0 }
-                        ],
-                        energyBalance: [
-                            { label: 'CHP parasitic electricity', unit: 'kWh', value: 10233 },
-                            { label: 'HRSG steam', unit: 'kWh', value: 274921 },
-                            { label: 'CHP LTHW generated', unit: 'kWh', value: 254382 },
-                            { label: 'Main gas', unit: 'kWh', value: 2324035 },
-                            { label: 'Exported Electricity', unit: 'kWh', value: 0 },
-                            { label: 'Fired boiler steam', unit: 'kWh', value: 743723 },
-                            { label: 'Utilised CHP LTHW', unit: 'kWh', value: 226868 },
-                            { label: 'CHP Gas', unit: 'kWh', value: 1327046 },
-                            { label: 'CHP Displaced electricity', unit: 'kWh', value: 484895 },
-                            { label: 'Total hospital steam', unit: 'kWh', value: 1018643 },
-                            { label: 'LTHW to DAC', unit: 'kWh', value: 27514 },
-                            { label: 'Boiler gas', unit: 'kWh', value: 996989 },
-                            { label: 'Imported Electricity', unit: 'kWh', value: 210800 },
-                            { label: 'Steam Shortfall', unit: 'kWh', value: -586 }
-                        ],
-                        tempLabels: {
-                            temp1: 'College Road E1 LTHW return',
-                            temp2: 'College Road E2 DHW return',
-                            temp3: 'Day Surgery LTHW return'
-                        },
-                        chartData: {
-                            labels: ["00:30","01:00","01:30","02:00","02:30","03:00","03:30","04:00","04:30","05:00","05:30","06:00","06:30","07:00","07:30","08:00","08:30","09:00","09:30","10:00","10:30","11:00","11:30","12:00","12:30","13:00","13:30","14:00","14:30","15:00","15:30","16:00","16:30","17:00","17:30","18:00","18:30","19:00","19:30","20:00","20:30","21:00","21:30","22:00","22:30","23:00","23:30","00:00"],
-                            electricalProfile: {
-                                generationKWh: [794,776,774,772,758,740,736,730,735,740,742,750,760,780,820,850,880,900,920,930,940,945,950,950,950,945,940,930,920,910,900,890,880,870,860,850,840,830,820,810,800,795,790,785,780,775,770,765],
-                                importKWh: [0,20,0,0,40,60,80,100,120,140,150,160,170,180,190,200,210,220,230,240,250,255,260,260,260,255,250,240,230,220,210,200,190,180,170,160,150,140,130,120,110,100,90,80,70,60,50,40],
-                                exportKWh: [20,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-                            },
-                            thermalProfile: {
-                                chpLthwUtilisedKWh: [372,368,364,368,356,350,345,340,342,345,348,350,355,360,370,380,390,400,410,415,420,422,425,425,425,422,420,415,410,405,400,395,390,385,380,375,370,365,360,355,350,345,340,335,330,325,320,315],
-                                chpSteamKWh: [468,470,471,468,466,464,462,460,462,464,466,468,470,475,480,485,490,495,500,505,510,512,515,515,515,512,510,505,500,495,490,485,480,475,470,465,460,455,450,445,440,435,430,425,420,415,410,405],
-                                boilerSteamKWh: [743,876,875,743,880,900,920,940,930,920,910,900,880,860,840,820,800,780,760,740,720,700,680,660,640,620,600,580,560,540,520,500,480,460,440,420,400,380,360,340,320,300,280,260,240,220,200,180]
-                            },
-                            steam: {
-                                chpSteamKWh: [468,470,471,468,466,464,462,460,462,464,466,468,470,475,480,485,490,495,500,505,510,512,515,515,515,512,510,505,500,495,490,485,480,475,470,465,460,455,450,445,440,435,430,425,420,415,410,405]
-                            },
-                            lthw: {
-                                chpLthwGenerated: [186,191,188,189,182,180,178,175,177,180,182,185,188,192,200,205,210,215,220,222,225,226,228,228,228,226,225,222,220,218,215,212,210,208,205,202,200,198,195,192,190,188,185,182,180,178,175,172]
-                            }
-                        },
-                        hhProfiles: { 
-                            times: ["00:30","01:00","01:30","02:00","02:30","03:00","03:30","04:00","04:30","05:00","05:30","06:00","06:30","07:00","07:30","08:00","08:30","09:00","09:30","10:00","10:30","11:00","11:30","12:00","12:30","13:00","13:30","14:00","14:30","15:00","15:30","16:00","16:30","17:00","17:30","18:00","18:30","19:00","19:30","20:00","20:30","21:00","21:30","22:00","22:30","23:00","23:30","00:00"], 
-                            steamPressure: [6.67,6.93,6.51,6.8,6.77,6.91,7,7,6.96,6.8,6.86,7.01,6.55,6.81,6.72,6.89,6.89,6.74,6.59,6.8,6.81,6.65,6.85,6.76,6.54,6.85,6.66,6.74,6.81,6.97,6.9,6.79,6.92,6.72,7.13,6.72,7.07,6.79,6.93,7.01,7.1,6.85,6.87,6.91,6.81,6.96,7.02,7.07], 
-                            mcrPct: [61.9,60.5,60.3,60.2,59.1,57.5,60.8,57.4,58.6,59.1,59.1,59.2,61.9,62.5,65.5,74.8,80.0,90.0,43.5,0,0,0,0,70.0,93.6,56.6,66.3,68.6,96.8,99.0,97.9,96.8,93.7,95.1,93.9,90.7,86.2,82.6,78.7,76.4,72.8,67.3,62.0,64.4,62.8,62.5,62.2,62.2], 
-                            importKWh: [0,20,0,0,40,20,20,0,0,20,20,0,0,20,0,0,20,20,0,640,1220,1220,1220,1220,380,60,520,420,360,20,40,20,0,20,0,0,20,0,0,20,0,20,0,0,20,0,0,20], 
-                            exportKWh: [20,0,0,0,0,20,0,0,0,20,0,0,0,20,0,0,20,20,20,20,20,20,20,20,20,40,20,20,20,20,40,20,20,40,20,20,20,20,20,20,20,20,20,20,20,20,20,20], 
-                            temp1: [70.2,70.7,70.7,69.4,70.7,70.7,70.7,67.9,67.8,62.7,58.9,56.4,57.2,67.6,69,67.1,69.8,70.3,70.3,70.1,69.1,70,70.2,69.8,70.7,72,72.4,72.6,72.9,73.7,74.4,74.7,74.6,74.9,74.9,75.2,74.4,74.7,71.9,70.8,72.2,72.4,71.5,71.5,70.8,71.1,71,71.2], 
-                            temp2: [62.7,62.6,62.8,62.6,62.7,62.7,62.7,62.6,62.7,62.6,62.4,62.2,62.4,63.3,63.3,63.1,62.6,61.7,61.4,57.1,54.2,53.2,50.5,61.2,69.7,64.8,61,62.5,61.9,62.7,63,63,62.9,62.4,62.6,62.7,62,61.9,60.5,63,62.5,62.7,62.3,62.8,62.6,62.9,62.9,62.4], 
-                            temp3: [66.4,66.4,66.2,66.2,65.9,65.2,65.5,65.5,65.2,64.7,63.6,63.2,62.8,62.7,63.5,63.9,64,63.7,64.4,62.8,63.1,62.7,63,63.5,66.6,69,71.4,71.3,74.5,75.7,75.7,76.2,76.2,77.1,76.7,77.2,76.9,76.2,75.9,75.1,75.4,76.1,75.7,75.7,74.9,74.5,73.9,73.1] 
-                        }
-                    };
-                    console.log("Migration: Created dashboardData from financialMetrics for CGH");
-                }
-                
-                // Force a one-time save if we just migrated
-                if (!site.financialMetrics || Object.keys(site.calorificValues).length < 2 || !site.dashboardData || !site.dashboardData.chartData) {
-                    console.log("Migration: Triggering state save for Cheltenham data");
-                    setTimeout(() => {
-                        saveState();
-                        updateDashboard();
-                    }, 500);
-                }
-            }
             // Resilient check: If it is a mock site and does not have dashboardData, sync its default values
             if (site.isMock && defaultSiteData[site.name] && (!site.dashboardData || !site.dashboardData.monthlySavingsVariance)) {
                 const defaults = defaultSiteData[site.name];
@@ -25748,395 +30314,14 @@ function renderChartInstance(id) {
     );
 }
 
-// --- Dashboard Customisation Logic ---
-let currentDashboardConfig = null;
-
-function openDashboardSettings() {
-    const site = state.data.find(s => s.name === state.selectedSite);
-    if (!site || !site.dashboardConfig) return;
-
-    // Deep clone the config so we can cancel changes
-    currentDashboardConfig = JSON.parse(JSON.stringify(site.dashboardConfig));
-    
-    document.getElementById('dashboardSettingsModal').style.display = 'flex';
-    renderAllConfigSections();
-}
-
-function closeDashboardSettings() {
-    document.getElementById('dashboardSettingsModal').style.display = 'none';
-    currentDashboardConfig = null;
-}
-
-const sectionTitles = {
-    kpis: 'KPI Cards',
-    savings: 'Savings Variance Breakdown',
-    energy: 'Energy Balance',
-    gasSteam: 'Gas Input & Steam Output',
-    solarHeatPumps: 'Solar & Heat Pumps'
-};
-
-function renderAllConfigSections() {
-    const container = document.getElementById('config-sections-container');
-    if (!container) return;
-    
-    container.innerHTML = '';
-    
-    if (!currentDashboardConfig) return;
-
-    Object.keys(currentDashboardConfig).forEach(key => {
-        const title = sectionTitles[key] || key;
-        const items = currentDashboardConfig[key];
-        
-        const template = document.getElementById(
-              'dashboardSettingsSectionTemplate'
-          );
-          if (!template) {
-              console.error('Missing dashboardSettingsSectionTemplate');
-              return;
-          }
-
-          const fragment = template.content.cloneNode(true);
-          const heading = fragment.querySelector(
-              '.dashboard-settings-section-title'
-          );
-          const itemsContainer = fragment.querySelector(
-              '.dashboard-settings-section-items'
-          );
-
-          heading.textContent = title;
-          itemsContainer.id = `config-${key}`;
-          container.appendChild(fragment);
-        
-        renderConfigSection(key, items, `config-${key}`);
-    });
-    
-    if (window.lucide) lucide.createIcons();
-}
-
-function renderConfigSection(type, items, containerId) {
-      const container = document.getElementById(containerId);
-      if (!container) return;
-
-      container.replaceChildren();
-      const template = document.getElementById('dashboardSettingsRowTemplate');
-      if (!template) {
-          console.error('Missing dashboardSettingsRowTemplate');
-          return;
-      }
-
-      items.forEach((item, index) => {
-          const fragment = template.content.cloneNode(true);
-          const row = fragment.querySelector('.dashboard-settings-row');
-          const checkbox = fragment.querySelector('.dashboard-settings-visible');
-          const label = fragment.querySelector('.dashboard-settings-label');
-          const moveUp = fragment.querySelector('.dashboard-settings-up');
-          const moveDown = fragment.querySelector('.dashboard-settings-down');
-
-          checkbox.checked = Boolean(item.visible);
-          checkbox.addEventListener('change', event => {
-              toggleDashboardConfigItem(type, index, event.target.checked);
-          });
-
-          label.textContent = item.label || item.id;
-          label.style.color = item.visible ? 'white' : 'var(--text-muted)';
-
-          moveUp.disabled = index === 0;
-          moveUp.style.opacity = moveUp.disabled ? '0.2' : '1';
-          moveUp.style.cursor = moveUp.disabled ? 'default' : 'pointer';
-          moveUp.addEventListener('click', () => {
-              if (!moveUp.disabled) {
-                  moveDashboardConfigItem(type, index, -1);
-              }
-          });
-
-          moveDown.disabled = index === items.length - 1;
-          moveDown.style.opacity = moveDown.disabled ? '0.2' : '1';
-          moveDown.style.cursor = moveDown.disabled ? 'default' : 'pointer';
-          moveDown.addEventListener('click', () => {
-              if (!moveDown.disabled) {
-                  moveDashboardConfigItem(type, index, 1);
-              }
-          });
-
-          container.appendChild(row);
-      });
-}
-
-  function toggleDashboardConfigItem(type, index, visible) {
-    if (currentDashboardConfig && currentDashboardConfig[type]) {
-        currentDashboardConfig[type][index].visible = visible;
-        renderAllConfigSections();
-    }
-}
-
-function moveDashboardConfigItem(type, index, direction) {
-    if (!currentDashboardConfig || !currentDashboardConfig[type]) return;
-    
-    const items = currentDashboardConfig[type];
-    const newIndex = index + direction;
-    
-    if (newIndex >= 0 && newIndex < items.length) {
-        const temp = items[index];
-        items[index] = items[newIndex];
-        items[newIndex] = temp;
-        renderAllConfigSections();
-    }
-}
-
-function saveDashboardSettings() {
-    const site = state.data.find(s => s.name === state.selectedSite);
-    if (!site || !currentDashboardConfig) return;
-    
-    site.dashboardConfig = currentDashboardConfig;
-    saveState();
-    updateDashboard();
-    closeDashboardSettings();
-}
-
 // Start App
 init();
-
-// TEMPORARY LEGACY SUPPORT
-function renderChristieDashboard(site) {
-    const container = document.getElementById('excelDashboardSection');
-
-    const db = site.dashboardData;
-    
-    const fmt = (v, dec = 1) => v !== null && v !== undefined && !isNaN(v) ? Number(v).toFixed(dec) : 'N/A';
-    const fmtPct = (v) => v !== null && v !== undefined && !isNaN(v) ? (Number(v) * 100).toFixed(1) + '%' : 'N/A';
-    const reportDateStr = db.reportDate ? new Date(db.reportDate + 'T00:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : 'Unknown';
-
-    // 1. Define Defaults for The Christie
-    const defaultKpis = [
-        { id: 'chpRunHrs', label: 'CHP Run Hours', visible: true },
-        { id: 'chpElecEff', label: 'Electrical Efficiency', visible: true },
-        { id: 'chpThermalEff', label: 'CHP Thermal Efficiency', visible: true },
-        { id: 'avgHourlyGen', label: 'Avg Hourly Generation', visible: true },
-        { id: 'chpElecGenerated', label: 'CHP Elec Generated', visible: true },
-        { id: 'chpLthwGenerated', label: 'CHP LTHW Generated', visible: true },
-        { id: 'ashp2Cons', label: 'ASHP 2 Consumption', visible: true },
-        { id: 'solarGen', label: 'Solar Generation', visible: true }
-    ];
-
-    const defaultGasSteam = [
-        { label: 'CHP', visible: true },
-        { label: 'Combi Boiler', visible: true },
-        { label: 'Boiler 1', visible: true },
-        { label: 'Boiler 2', visible: true },
-        { label: 'Boiler 3', visible: true }
-    ];
-
-    const defaultSolarHeatPumps = [
-        { label: 'ASHP 1', visible: true },
-        { label: 'ASHP 2', visible: true },
-        { label: 'WSHP', visible: true },
-        { label: 'Solar Generation', visible: true }
-    ];
-
-    // 2. Initialize or Heal Dashboard Config
-    if (!site.dashboardConfig) {
-        site.dashboardConfig = {
-            kpis: defaultKpis,
-            gasSteam: defaultGasSteam,
-            solarHeatPumps: defaultSolarHeatPumps
-        };
-    } else {
-        site.dashboardConfig.kpis = mergeDashboardConfigInSavedOrder(
-              site.dashboardConfig.kpis,
-              defaultKpis,
-              'id'
-          );
-        site.dashboardConfig.gasSteam = mergeDashboardConfigInSavedOrder(
-              site.dashboardConfig.gasSteam,
-              defaultGasSteam,
-              'label'
-          );
-        site.dashboardConfig.solarHeatPumps = mergeDashboardConfigInSavedOrder(
-              site.dashboardConfig.solarHeatPumps,
-              defaultSolarHeatPumps,
-              'label'
-          );
-    }
-
-    // Map KPI values based on ID
-    const getKpiValue = (id) => {
-        switch(id) {
-            case 'chpRunHrs': return { value: `${fmt(db.chpRunHrsActual, 0)} hours` };
-            case 'chpElecEff': return { value: fmtPct(db.chpElecEff) };
-            case 'chpThermalEff': return { value: fmtPct(db.chpThermalEff) };
-            case 'avgHourlyGen': return { value: `${fmt(db.avgHourlyGen, 1)} kWh` };
-            case 'chpElecGenerated': return { value: `${fmt(db.chpElecGenerated / 1000, 1)} MWh` };
-            case 'chpLthwGenerated': return { value: `${fmt(db.chpLthwGenerated / 1000, 1)} MWh` };
-            case 'ashp2Cons': return { value: `${fmt(db.ashp2Cons, 0)} kWh` };
-            case 'solarGen': return { value: `${fmt(db.solarGeneration, 0)} kWh` };
-            default: return null;
-        }
-    };
-
-    let html = `
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem;">
-            <div>
-                <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 0.25rem;">
-                    <h2 class="section-title" style="margin: 0;">Daily Dashboard — The Christie</h2>
-                    <button class="btn" style="padding: 0.25rem 0.6rem; font-size: 0.7rem; background: rgba(129, 140, 248, 0.1); border: 1px solid rgba(129, 140, 248, 0.2); color: var(--primary); display: flex; align-items: center; gap: 0.3rem;" onclick="openDashboardSettings()">
-                        <i data-lucide="settings-2" style="width: 12px; height: 12px;"></i>
-                        Customise
-                    </button>
-                </div>
-                <p style="font-size: 0.8rem; color: var(--text-muted);">Daily Operations Report — ${reportDateStr}</p>
-            </div>
-        </div>`;
-        
-    // KPI Grid
-    const visibleKpis = site.dashboardConfig.kpis.filter(k => k.visible);
-    if (visibleKpis.length > 0) {
-        html += `<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.75rem; margin-bottom: 2rem;">`;
-        visibleKpis.forEach(k => {
-            const data = getKpiValue(k.id);
-            if (data) {
-                html += `<div style="background: rgba(0,0,0,0.2); padding: 0.8rem; border-radius: 0.5rem; border: 1px solid rgba(255,255,255,0.05);">
-                    <p style="font-size: 0.65rem; color: var(--text-muted); margin-bottom: 0.3rem; text-transform: uppercase;">${k.label}</p>
-                    <p style="font-size: 1.2rem; font-weight: 600; color: white;">${data.value}</p>
-                </div>`;
-            }
-        });
-        html += `</div>`;
-    }
-
-    // Asset Performance Tables
-    html += `<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 2rem;">`;
-
-    // Gas Input & Steam Output
-    const visibleGasSteam = site.dashboardConfig.gasSteam.filter(s => s.visible);
-    if (visibleGasSteam.length > 0) {
-        html += `
-            <div style="background: rgba(0,0,0,0.15); padding: 1.2rem; border-radius: 0.75rem; border: 1px solid rgba(255,255,255,0.05);">
-                <h3 style="font-size: 0.85rem; color: var(--primary); margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.05em;">Gas Input & Steam Output</h3>
-                <table style="width: 100%; font-size: 0.8rem;">
-                    <thead>
-                        <tr style="border-bottom: 1px solid rgba(255,255,255,0.1); text-align: left;">
-                            <th style="padding: 0.35rem 0; color: var(--text-muted);">Asset</th>
-                            <th style="padding: 0.35rem 0; text-align: right; color: var(--text-muted);">Gas Input (kWh)</th>
-                            <th style="padding: 0.35rem 0; text-align: right; color: var(--text-muted);">Steam Output (kWh)</th>
-                        </tr>
-                    </thead>
-                    <tbody>`;
-        
-        const getGasSteamValues = (label) => {
-            switch(label) {
-                case 'CHP': return [db.chpGas, db.chpSteam, null];
-                case 'Combi Boiler': return [db.combiGas, db.fsCombiSteam, null];
-                case 'Boiler 1': return [db.boiler1Gas, db.boiler1Steam, `(Eff: ${fmtPct(db.boiler1Eff)})`];
-                case 'Boiler 2': return [db.boiler2Gas, db.boiler2Steam, `(Eff: ${fmtPct(db.boiler2Eff)})`];
-                case 'Boiler 3': return [db.boiler3Gas, db.boiler3Steam, null];
-                default: return [null, null, null];
-            }
-        };
-
-        visibleGasSteam.forEach(cfg => {
-            const [gas, steam, sub] = getGasSteamValues(cfg.label);
-            html += `
-                        <tr style="border-bottom: 1px solid rgba(255,255,255,0.03);">
-                            <td style="padding: 0.5rem 0; font-weight: 600; color: white;">${cfg.label} ${sub ? sub : ''}</td>
-                            <td style="text-align: right; color: white;">${fmt(gas, 0)}</td>
-                            <td style="text-align: right; color: white;">${fmt(steam, 0)}</td>
-                        </tr>`;
-        });
-        
-        html += `
-                    </tbody>
-                </table>
-            </div>`;
-    } else {
-        html += `<div></div>`;
-    }
-
-    // Solar & Heat Pumps
-    const visibleSolarHeatPumps = site.dashboardConfig.solarHeatPumps.filter(s => s.visible);
-    if (visibleSolarHeatPumps.length > 0) {
-        html += `
-            <div style="background: rgba(0,0,0,0.15); padding: 1.2rem; border-radius: 0.75rem; border: 1px solid rgba(255,255,255,0.05);">
-                <h3 style="font-size: 0.85rem; color: #fb7185; margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.05em;">Solar & Heat Pumps</h3>
-                <table style="width: 100%; font-size: 0.8rem;">
-                    <thead>
-                        <tr style="border-bottom: 1px solid rgba(255,255,255,0.1); text-align: left;">
-                            <th style="padding: 0.35rem 0; color: var(--text-muted);">Asset</th>
-                            <th style="padding: 0.35rem 0; text-align: right; color: var(--text-muted);">Elec Input (kWh)</th>
-                            <th style="padding: 0.35rem 0; text-align: right; color: var(--text-muted);">Heat Output (kWh)</th>
-                            <th style="padding: 0.35rem 0; text-align: right; color: var(--text-muted);">COP</th>
-                        </tr>
-                    </thead>
-                    <tbody>`;
-
-        const getSolarHpValues = (label) => {
-            switch(label) {
-                case 'ASHP 1': return [db.ashp1Cons, db.ashp1Output, db.ashp1Cop, false];
-                case 'ASHP 2': return [db.ashp2Cons, db.ashp2Output, db.ashp2Cop, false];
-                case 'WSHP': return [db.wshpCons, db.wshpOutput, db.wshpCop, false];
-                case 'Solar Generation': return [null, db.solarGeneration, null, true];
-                default: return [null, null, null, false];
-            }
-        };
-
-        visibleSolarHeatPumps.forEach(cfg => {
-            const [elec, heat, cop, isSolar] = getSolarHpValues(cfg.label);
-            if (isSolar) {
-                html += `
-                        <tr style="border-bottom: 1px solid rgba(255,255,255,0.03);">
-                            <td style="padding: 0.5rem 0; font-weight: 600; color: white;">${cfg.label}</td>
-                            <td style="text-align: right; color: white;">-</td>
-                            <td style="text-align: right; color: white;">${fmt(heat, 0)}</td>
-                            <td style="text-align: right; color: white;">-</td>
-                        </tr>
-                        <tr>
-                            <td colspan="4" style="padding: 0.2rem 0; font-size: 0.7rem; color: var(--text-muted);">
-                                <div style="display: flex; justify-content: space-between;">
-                                    <span>Inverter 1: ${fmt(db.inv1Gen, 0)} kWh</span>
-                                    <span>Inverter 2: ${fmt(db.inv2Gen, 0)} kWh</span>
-                                    <span>Inverter 3: ${fmt(db.inv3Gen, 0)} kWh</span>
-                                    <span>Inverter 4: ${fmt(db.inv4Gen, 0)} kWh</span>
-                                </div>
-                            </td>
-                        </tr>`;
-            } else {
-                html += `
-                        <tr style="border-bottom: 1px solid rgba(255,255,255,0.03);">
-                            <td style="padding: 0.5rem 0; font-weight: 600; color: white;">${cfg.label}</td>
-                            <td style="text-align: right; color: white;">${fmt(elec, 0)}</td>
-                            <td style="text-align: right; color: white;">${fmt(heat, 0)}</td>
-                            <td style="text-align: right; color: white;">${fmt(cop, 1)}</td>
-                        </tr>`;
-            }
-        });
-
-        html += `
-                    </tbody>
-                </table>
-            </div>`;
-    } else {
-        html += `<div></div>`;
-    }
-
-    html += `</div>`;
-    
-    container.innerHTML = html;
-}
 
 function renderDashboardComparisonSection() {
     const container = document.getElementById('excelDashboardSection');
     if (!container) return;
     destroyDashboardCharts();
     container.style.display = 'block';
-
-    // 1. Title section
-    let html = `
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem;">
-            <div>
-                <h2 class="section-title" style="margin: 0;"> Portfolio Reporting Overview</h2>
-                <p style="font-size: 0.8rem; color: var(--text-muted);">Portfolio-level financial, regional and operational reporting overview</p>
-            </div>
-        </div>
-    `;
 
     // Dynamic Regional savings data computed directly from state.data
     const regionalDetails = {
@@ -26227,130 +30412,70 @@ function renderDashboardComparisonSection() {
         return `${sign}£${abs.toLocaleString(undefined, {maximumFractionDigits: 0})}`;
     };
     const regValColor = (v) => v < 0 ? 'var(--danger)' : 'var(--text-main)';
-    
-    html += `
-        <div style="margin-top: 3rem; margin-bottom: 3rem; background: rgba(30, 41, 59, 0.25); border: 1px solid var(--border); border-radius: 1rem; padding: 2rem;">
-            <h2 class="section-title" style="margin-bottom: 1.5rem; text-align: left; background: linear-gradient(to right, var(--primary), var(--primary-alt)); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">
-                Financial Performance by Region: April 2026
-            </h2>
-            
-            <!-- Side-by-Side: Summary Table and Chart Container -->
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(450px, 1fr)); gap: 2rem; margin-bottom: 2rem; align-items: stretch;">
-                <!-- Summary Table Card -->
-                <div style="background: rgba(15, 23, 42, 0.4); border: 1px solid var(--border); border-radius: 0.75rem; padding: 1.5rem; backdrop-filter: blur(12px); display: flex; flex-direction: column; justify-content: center; height: 100%;">
-                    <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem; text-align: left;">
-                        <thead>
-                            <tr style="border-bottom: 2px solid rgba(255,255,255,0.1); color: var(--text-muted); font-weight: 600;">
-                                <th style="padding: 0.6rem 0.5rem; font-weight: 600; color: white;">All EPSx April 2026</th>
-                                <th style="padding: 0.6rem 0.5rem; text-align: right; font-weight: 600; color: white;">Monthly savings</th>
-                                <th style="padding: 0.6rem 0.5rem; text-align: right; font-weight: 600; color: white;">Contractual YTD savings</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-    `;
-    
-    regionalData.summary.forEach(row => {
-        const isTotal = row.isTotal;
-        const borderStyle = isTotal 
-            ? 'border-top: 2px solid rgba(255,255,255,0.25);' 
-            : 'border-bottom: 1px solid rgba(255,255,255,0.05);';
-        const fontWeight = isTotal ? '700' : 'normal';
-        const color = isTotal ? 'white' : 'var(--text-main)';
-        
-        html += `
-            <tr style="${borderStyle} font-weight: ${fontWeight}; color: ${color};">
-                <td style="padding: 0.6rem 0.5rem; font-weight: ${isTotal ? '700' : '600'};">${row.region}</td>
-                <td style="padding: 0.6rem 0.5rem; text-align: right; color: ${isTotal ? 'white' : regValColor(row.monthly)}; font-variant-numeric: tabular-nums;">${fmtRegCur(row.monthly)}</td>
-                <td style="padding: 0.6rem 0.5rem; text-align: right; color: ${isTotal ? 'white' : regValColor(row.ytd)}; font-variant-numeric: tabular-nums;">${fmtRegCur(row.ytd)}</td>
-            </tr>
-        `;
-    });
-    
-    html += `
-                        </tbody>
-                    </table>
-                </div>
-                
-                <!-- Regional Savings Chart Card -->
-                <div style="background: rgba(15, 23, 42, 0.4); border: 1px solid var(--border); border-radius: 0.75rem; padding: 1.5rem; backdrop-filter: blur(12px); display: flex; flex-direction: column; min-height: 320px; height: 100%;">
-                    <h3 style="font-size: 0.85rem; color: var(--primary); margin-top: 0; margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">
-                        Regional Savings Variance Overview
-                    </h3>
-                    <div style="flex: 1; position: relative; width: 100%; height: 100%;">
-                        <canvas id="regionalSavingsChart"></canvas>
-                    </div>
-                </div>
-            </div>
-            
-            <!-- Grid for Regional Sub-tables -->
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem;">
-                <!-- Column 1: North East, North West, London -->
-                <div style="display: flex; flex-direction: column; gap: 2rem;">
-    `;
-    
-    const renderSubTable = (regionName, rows) => {
-        let subHtml = `
-            <div style="background: rgba(15, 23, 42, 0.3); border: 1px solid var(--border); border-radius: 0.75rem; padding: 1.2rem; backdrop-filter: blur(12px);">
-                <table style="width: 100%; border-collapse: collapse; font-size: 0.8rem; text-align: left;">
-                    <thead>
-                        <tr style="border-bottom: 2px solid rgba(255,255,255,0.1); color: var(--text-muted);">
-                            <th style="padding: 0.5rem 0.4rem; font-weight: 700; color: var(--primary); font-size: 0.85rem; width: 45%;">${regionName}</th>
-                            <th style="padding: 0.5rem 0.4rem; text-align: right; font-weight: 600; color: white;">Monthly Guaranteed Savings<br><span style="font-size: 0.7rem; font-weight: normal; color: var(--text-muted);">variance</span></th>
-                            <th style="padding: 0.5rem 0.4rem; text-align: right; font-weight: 600; color: white;">Contractual YTD<br><span style="font-size: 0.7rem; font-weight: normal; color: var(--text-muted);">Guaranteed Savings variance</span></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-        `;
-        
-        rows.forEach(row => {
+
+    const overviewTpl = document.getElementById('portfolioRegionalOverviewTemplate');
+    const fragment = overviewTpl.content.cloneNode(true);
+
+    const summaryTbody = fragment.querySelector('.regional-summary-tbody');
+    summaryTbody.innerHTML = regionalData.summary
+        .map(row => {
             const isTotal = row.isTotal;
-            const borderStyle = isTotal 
-                ? 'border-top: 2px solid rgba(255,255,255,0.25);' 
-                : 'border-bottom: 1px solid rgba(255,255,255,0.03);';
+            const borderStyle = isTotal
+                ? 'border-top: 2px solid rgba(255,255,255,0.25);'
+                : 'border-bottom: 1px solid rgba(255,255,255,0.05);';
             const fontWeight = isTotal ? '700' : 'normal';
             const color = isTotal ? 'white' : 'var(--text-main)';
-            
-            subHtml += `
+
+            return `
                 <tr style="${borderStyle} font-weight: ${fontWeight}; color: ${color};">
-                    <td style="padding: 0.5rem 0.4rem; font-weight: ${isTotal ? '700' : 'normal'}; color: ${isTotal ? 'white' : 'var(--text-muted)'};">${row.site}</td>
-                    <td style="padding: 0.5rem 0.4rem; text-align: right; color: ${isTotal ? 'white' : regValColor(row.monthly)}; font-variant-numeric: tabular-nums;">${fmtRegCur(row.monthly)}</td>
-                    <td style="padding: 0.5rem 0.4rem; text-align: right; color: ${isTotal ? 'white' : regValColor(row.ytd)}; font-variant-numeric: tabular-nums;">${fmtRegCur(row.ytd)}</td>
+                    <td style="padding: 0.6rem 0.5rem; font-weight: ${isTotal ? '700' : '600'};">${row.region}</td>
+                    <td style="padding: 0.6rem 0.5rem; text-align: right; color: ${isTotal ? 'white' : regValColor(row.monthly)}; font-variant-numeric: tabular-nums;">${fmtRegCur(row.monthly)}</td>
+                    <td style="padding: 0.6rem 0.5rem; text-align: right; color: ${isTotal ? 'white' : regValColor(row.ytd)}; font-variant-numeric: tabular-nums;">${fmtRegCur(row.ytd)}</td>
                 </tr>
             `;
-        });
-        
-        subHtml += `
-                    </tbody>
-                </table>
-            </div>
-        `;
-        return subHtml;
+        })
+        .join('');
+
+    const buildSubTableFragment = (regionName, rows) => {
+        const subTpl = document.getElementById('regionalSubTableTemplate');
+        const subFragment = subTpl.content.cloneNode(true);
+        subFragment.querySelector('.regional-subtable-name').textContent = regionName;
+        subFragment.querySelector('.regional-subtable-tbody').innerHTML = rows
+            .map(row => {
+                const isTotal = row.isTotal;
+                const borderStyle = isTotal
+                    ? 'border-top: 2px solid rgba(255,255,255,0.25);'
+                    : 'border-bottom: 1px solid rgba(255,255,255,0.03);';
+                const fontWeight = isTotal ? '700' : 'normal';
+                const color = isTotal ? 'white' : 'var(--text-main)';
+
+                return `
+                    <tr style="${borderStyle} font-weight: ${fontWeight}; color: ${color};">
+                        <td style="padding: 0.5rem 0.4rem; font-weight: ${isTotal ? '700' : 'normal'}; color: ${isTotal ? 'white' : 'var(--text-muted)'};">${row.site}</td>
+                        <td style="padding: 0.5rem 0.4rem; text-align: right; color: ${isTotal ? 'white' : regValColor(row.monthly)}; font-variant-numeric: tabular-nums;">${fmtRegCur(row.monthly)}</td>
+                        <td style="padding: 0.5rem 0.4rem; text-align: right; color: ${isTotal ? 'white' : regValColor(row.ytd)}; font-variant-numeric: tabular-nums;">${fmtRegCur(row.ytd)}</td>
+                    </tr>
+                `;
+            })
+            .join('');
+        return subFragment;
     };
-    
-    html += renderSubTable("North East", regionalData.details["North East"]);
-    html += renderSubTable("North West", regionalData.details["North West"]);
-    html += renderSubTable("London", regionalData.details["London"]);
-    
-    html += `
-                </div>
-                
-                <!-- Column 2: Midlands/South West, Scotland -->
-                <div style="display: flex; flex-direction: column; gap: 2rem;">
-    `;
-    
-    html += renderSubTable("Midlands/South West", regionalData.details["Midlands/South West"]);
-    html += renderSubTable("Scotland", regionalData.details["Scotland"]);
-    
-    html += `
-                </div>
-            </div>
-        </div>
-    `;
 
-    container.innerHTML = html;
+    const leftCol = fragment.querySelector('.regional-col-left');
+    leftCol.append(
+        buildSubTableFragment('North East', regionalData.details['North East']),
+        buildSubTableFragment('North West', regionalData.details['North West']),
+        buildSubTableFragment('London', regionalData.details['London'])
+    );
+
+    const rightCol = fragment.querySelector('.regional-col-right');
+    rightCol.append(
+        buildSubTableFragment('Midlands/South West', regionalData.details['Midlands/South West']),
+        buildSubTableFragment('Scotland', regionalData.details['Scotland'])
+    );
+
+    container.replaceChildren(fragment);
     renderRegionalSavingsChart();
-
-
 }
 
 // --- Tariff Scenario Helpers & Modals ---
