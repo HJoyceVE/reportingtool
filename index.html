@@ -24,7 +24,7 @@
                 errorDiv.innerHTML = `
                     <div style="max-width: 1200px; margin: 0 auto; display: flex; justify-content: space-between; align-items: flex-start;">
                         <div>
-                            <strong style="font-size: 16px;">ðŸš¨ JavaScript Runtime Error Detected:</strong><br>
+                            <strong style="font-size: 16px;">🚨 JavaScript Runtime Error Detected:</strong><br>
                             <span style="opacity: 0.9;">${message}</span><br>
                             <small style="opacity: 0.7;">Location: ${source}:${lineno}:${colno}</small>
                         </div>
@@ -50,8 +50,238 @@
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
-.comparison-page,.comparison-section{width:100%;min-width:0;box-sizing:border-box;border:1px solid var(--border);border-radius:.75rem;padding:1.5rem;background:rgba(15,23,42,.3)}.comparison-page{padding:2rem;background:rgba(30,41,59,.4)}.comparison-page-header,.comparison-section-header,.comparison-site-controls,.comparison-site-chips,.explorer-card-controls{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}.comparison-page-header,.comparison-section-header{justify-content:space-between;align-items:flex-start}.comparison-section{margin-top:1.5rem}.comparison-site-controls{margin-top:.75rem;margin-bottom:1.25rem;align-items:center}.comparison-site-chips{display:contents}.comparison-add-site{display:inline-flex;align-items:center;gap:.5rem}.comparison-add-site .select-site{margin:0;width:260px;min-width:260px;max-width:260px;height:40px;min-height:40px;padding:0 2.5rem 0 .85rem;line-height:40px;box-sizing:border-box;flex:0 0 260px;white-space:nowrap}.comparison-add-site .btn{height:40px;white-space:nowrap}.comparison-site-chip{display:inline-flex;align-items:center;gap:.5rem;padding:.55rem .8rem;border-radius:999px;background:rgba(129,140,248,.12);border:1px solid rgba(129,140,248,.35)}.comparison-site-chip-remove{border:0;background:transparent;color:var(--text-muted);cursor:pointer;font-size:1rem}.comparison-empty-state{padding:1.25rem;text-align:center;color:var(--text-muted);border:1px dashed var(--border);border-radius:.75rem}.comparison-chart-grid,.comparison-operational-grid,.comparison-explorer-grid{display:grid;gap:1.5rem}.comparison-chart-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))}.comparison-operational-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr))}.comparison-explorer-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,600px),1fr))}.comparison-chart-large{height:420px}.comparison-chart-medium,.explorer-canvas-wrap{height:350px}.comparison-chart-small{height:300px}.comparison-chart-large,.comparison-chart-medium,.comparison-chart-small,.explorer-canvas-wrap{position:relative;width:100%;min-width:0}.comparison-explorer-card{padding:1.5rem;min-height:450px}.explorer-card-controls{margin-bottom:1rem;flex-wrap:nowrap}.explorer-card-controls .select-site{margin:0;height:40px;min-height:40px;padding:0 2.5rem 0 .85rem;line-height:40px;box-sizing:border-box;white-space:nowrap;font-size:.9rem}.explorer-card-controls select:first-child{flex:1}.explorer-card-controls select:nth-child(2){width:100px}.explorer-remove{width:38px;height:38px;padding:0;display:flex;align-items:center;justify-content:center;background:rgba(239,68,68,.1);color:#ef4444;border:1px solid rgba(239,68,68,.2)}
-</style>
+        .comparison-page,
+        .comparison-section {
+            width: 100%;
+            min-width: 0;
+            box-sizing: border-box;
+            border: 1px solid var(--border);
+            border-radius: 0.75rem;
+            padding: 1.5rem;
+            background: rgba(15, 23, 42, 0.3);
+        }
+
+        .comparison-page {
+            padding: 2rem;
+            background: rgba(30, 41, 59, 0.4);
+        }
+
+        .comparison-page-header,
+        .comparison-section-header,
+        .comparison-site-controls,
+        .comparison-site-chips,
+        .explorer-card-controls {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+        }
+
+        .comparison-page-header,
+        .comparison-section-header {
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+
+        .comparison-section {
+            margin-top: 1.5rem;
+        }
+
+        .comparison-site-controls {
+            margin-top: 0.75rem;
+            margin-bottom: 1.25rem;
+        }
+
+        .comparison-site-chips {
+            display: contents;
+        }
+
+        .comparison-add-site {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .comparison-add-site .select-site {
+            width: 260px;
+            min-width: 260px;
+            max-width: 260px;
+            height: 40px;
+            min-height: 40px;
+            margin: 0;
+            padding: 0 2.5rem 0 0.85rem;
+            box-sizing: border-box;
+            flex: 0 0 260px;
+            line-height: 40px;
+            white-space: nowrap;
+        }
+
+        .comparison-add-site .btn {
+            height: 40px;
+            white-space: nowrap;
+        }
+
+        .comparison-site-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.55rem 0.8rem;
+            border: 1px solid rgba(129, 140, 248, 0.35);
+            border-radius: 999px;
+            background: rgba(129, 140, 248, 0.12);
+        }
+
+        .comparison-site-chip-remove {
+            border: 0;
+            background: transparent;
+            color: var(--text-muted);
+            cursor: pointer;
+            font-size: 1rem;
+        }
+
+        .comparison-empty-state {
+            padding: 1.25rem;
+            border: 1px dashed var(--border);
+            border-radius: 0.75rem;
+            color: var(--text-muted);
+            text-align: center;
+        }
+
+        .comparison-chart-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 1.5rem;
+            margin-top: 1.25rem;
+        }
+
+        .comparison-kpi-header {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 1rem;
+            flex-wrap: wrap;
+        }
+
+        .comparison-kpi-copy {
+            min-width: 0;
+        }
+
+        .comparison-kpi-copy .section-title {
+            margin-bottom: 0.35rem;
+        }
+
+        .comparison-kpi-copy .text-muted {
+            max-width: 720px;
+            margin: 0;
+            line-height: 1.5;
+        }
+
+        .comparison-aggregation-controls {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.25rem;
+            border: 1px solid var(--border);
+            border-radius: 0.65rem;
+            background: rgba(15, 23, 42, 0.45);
+            flex: 0 0 auto;
+        }
+
+        .comparison-aggregation-controls .btn {
+            min-width: 116px;
+            height: 36px;
+            padding: 0 0.9rem;
+            border-radius: 0.45rem;
+            font-size: 0.75rem;
+            white-space: nowrap;
+        }
+
+        .comparison-chart-grid > .card {
+            min-width: 0;
+            padding: 1.25rem;
+        }
+
+        .comparison-chart-grid > .card > .metric-label {
+            margin-bottom: 0.9rem;
+            color: #cbd5e1;
+            font-size: 0.78rem;
+            line-height: 1.35;
+        }
+
+        .comparison-chart-description {
+            margin: 0.25rem 0 0.75rem;
+            color: #94a3b8;
+            font-size: 0.72rem;
+            line-height: 1.35;
+        }
+
+        .comparison-chart-medium,
+        .explorer-canvas-wrap {
+            position: relative;
+            width: 100%;
+            min-width: 0;
+            height: 350px;
+        }
+
+        .explorer-card-controls {
+            margin-bottom: 1rem;
+            flex-wrap: nowrap;
+        }
+
+        .explorer-card-controls .select-site {
+            height: 40px;
+            min-height: 40px;
+            margin: 0;
+            padding: 0 2.5rem 0 0.85rem;
+            box-sizing: border-box;
+            line-height: 40px;
+            white-space: nowrap;
+            font-size: 0.9rem;
+        }
+
+        .explorer-card-controls select:first-child {
+            flex: 1;
+        }
+
+        .explorer-card-controls select:nth-child(2) {
+            width: 100px;
+        }
+
+        .explorer-remove {
+            display: flex;
+            width: 38px;
+            height: 38px;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            border: 1px solid rgba(239, 68, 68, 0.2);
+            background: rgba(239, 68, 68, 0.1);
+            color: #ef4444;
+        }
+
+        @media (max-width: 1100px) {
+            .comparison-chart-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 720px) {
+            .comparison-kpi-header {
+                display: block;
+            }
+
+            .comparison-aggregation-controls {
+                display: flex !important;
+                width: 100%;
+                margin-top: 1rem;
+            }
+
+            .comparison-aggregation-controls .btn {
+                min-width: 0;
+                flex: 1;
+            }
+        }
+    </style>
     <style id="manageSiteItemTemplateStyles">
         .manage-site-item {
             flex-direction: column;
@@ -251,6 +481,7 @@
             <h2 class="logo-text">Vital Checker</h2>
         </div>
 
+        <nav>
         <div class="nav-section">
             <button
                 id="dashboardHomeBtn"
@@ -300,8 +531,29 @@
                     <button class="btn btn-outline time-range-btn" id="timeBtn-24h" onclick="setTimeRange('24h')">Yesterday</button>
                     <button class="btn btn-outline time-range-btn" id="timeBtn-month" onclick="setTimeRange('month')">Last 30 Days</button>
                     <button class="btn btn-outline time-range-btn" id="timeBtn-year" onclick="setTimeRange('year')">Current Financial Year</button>
-                    <input type="date" id="dateStart" class="select-site" style="margin-top: 0.5rem;" onchange="updateDashboard()" oninput="updateDashboard()">
-                    <input type="date" id="dateEnd" class="select-site" onchange="updateDashboard()" oninput="updateDashboard()">
+                    <p
+                        class="metric-label"
+                        style="margin-top: 0.75rem; margin-bottom: 0;"
+                    >
+                        CUSTOM TIME RANGE
+                    </p>
+
+                    <input
+                        type="date"
+                        id="dateStart"
+                        class="select-site"
+                        style="margin-top: 0;"
+                        onchange="updateDashboard()"
+                        oninput="updateDashboard()"
+                    >
+
+                    <input
+                        type="date"
+                        id="dateEnd"
+                        class="select-site"
+                        onchange="updateDashboard()"
+                        oninput="updateDashboard()"
+                    >
                 </div>
             </div>
 
@@ -339,8 +591,8 @@
                 <p class="text-muted" id="dateRangeSubtitle"></p>
             </div>
             <div style="display: flex; gap: 1rem;">
-<button class="btn btn-outline" onclick="extractData()">
-                    <i data-lucide="file-text"></i> Extract Daily Data
+                <button id="extractDataButton" class="btn btn-outline" onclick="extractData()">
+                    <i data-lucide="file-text"></i> Export Selected Period Data
                 </button>
             </div>
         </header>
@@ -413,46 +665,80 @@
                             </table>
                         </div>
                     </section>
-
-                    <section class="comparison-section"><h2 class="section-title">Consumption Trends</h2><p class="text-muted">Total gas and electricity consumption for each selected site.</p><div class="comparison-chart-large"><canvas id="comparisonConsumptionChart"></canvas></div></section>
-                    
-                    <div
-                        id="comparisonAggregationControls"
-                            style="
-                                display: flex;
-                                justify-content: flex-end;
-                                align-items: center;
-                                gap: 0.3rem;
-                                margin-bottom: 1rem;
-                            "
-                        >
-                            <button
-                                type="button"
-                                id="comparisonTotalsButton"
-                                class="btn"
-                                onclick="setComparisonAggregation('total')"
-                            >
-                                Daily Totals
-                            </button>
-
-                            <button
-                                type="button"
-                                id="comparisonAveragesButton"
-                                class="btn"
-                                onclick="setComparisonAggregation('average')"
-                            >
-                                Daily Averages
-                            </button>
+                    <section id="comparisonKpiChartsSection" class="comparison-section">
+                        <div class="comparison-kpi-header">
+                            <div class="comparison-kpi-copy">
+                                <h2 class="section-title">Detailed KPI Comparison</h2>
+                                <p class="text-muted">Compare the same operational metrics across the selected sites.</p>
+                            </div>
+                            <div id="comparisonAggregationControls" class="comparison-aggregation-controls">
+                                <button type="button" id="comparisonTotalsButton" class="btn" onclick="setComparisonAggregation('total')">Daily Totals</button>
+                                <button type="button" id="comparisonAveragesButton" class="btn" onclick="setComparisonAggregation('average')">Daily Averages</button>
+                            </div>
                         </div>
-                    <section id="comparisonKpiChartsSection" class="comparison-section"><h2 class="section-title">Detailed KPI Comparison</h2><p class="text-muted">Detailed electrical, thermal and operational profiles for the selected sites.</p><div class="comparison-chart-grid">
-                        <div class="card"><p class="metric-label">CHP Generated Electricity</p><div class="comparison-chart-medium"><canvas id="comparisonElectricalProfileChart"></canvas></div></div>
-                        <div class="card"><p class="metric-label">Thermal Profile Comparison (kWh)</p><div class="comparison-chart-medium"><canvas id="comparisonThermalProfileChart"></canvas></div></div>
-                        <div class="card"><p class="metric-label">Detailed Steam Output Comparison (kWh)</p><div class="comparison-chart-medium"><canvas id="comparisonSteamOutputChart"></canvas></div></div>
-                        <div class="card"><p class="metric-label">LTHW Generated and Utilised Comparison (kWh)</p><div class="comparison-chart-medium"><canvas id="comparisonLthwProfileChart"></canvas></div></div>
-                        <div class="card"><p class="metric-label">Temperature Profile Comparison (Â°C)</p><div class="comparison-chart-medium"><canvas id="comparisonTemperatureChart"></canvas></div></div>
-                        <div class="card"><p class="metric-label">% MCR and Steam Pressure Comparison</p><div class="comparison-chart-medium"><canvas id="comparisonMcrPressureChart"></canvas></div></div>
-                    </div></section>
-                    <section id="comparisonExplorerSection" class="comparison-section"><div class="comparison-section-header"><div><h2 class="section-title">Dynamic Data Explorer</h2><p class="text-muted">Use this tool to explore and compare shared metrics across multiple sites.</p></div><button type="button" class="btn btn-primary" onclick="addComparisonExplorerChart()"><i data-lucide="plus"></i> Add Graph</button></div><div id="comparisonExplorerEmptyState" class="comparison-empty-state">No graphs added yet. Click Add Graph.</div><div id="comparisonExplorerChartsContainer" class="comparison-explorer-grid"></div></section>
+                        <div class="comparison-chart-grid">
+                            <div class="card"><p class="metric-label">CHP Generated Electricity</p><div class="comparison-chart-medium"><canvas id="comparisonElectricalProfileChart"></canvas></div></div>
+                            <div class="card">
+                                <p class="metric-label">
+                                    CHP Run Time
+                                </p>
+                                <div class="comparison-chart-medium">
+                                    <canvas
+                                        id="comparisonChpRunTimeChart"
+                                    ></canvas>
+                                </div>
+                            </div>
+                            <div class="card">
+                                <p class="metric-label">
+                                    Solar Generation
+                                </p>
+
+                                <div class="comparison-chart-medium">
+                                    <canvas
+                                        id="comparisonSolarGenerationChart"
+                                    ></canvas>
+                                </div>
+                            </div>
+                            <div class="card">
+                                <p class="metric-label">
+                                    BESS State of Charge
+                                </p>
+                                <div class="comparison-chart-medium">
+                                    <canvas
+                                        id="comparisonBessProfileChart"
+                                    ></canvas>
+                                </div>
+                            </div>
+                            <div class="card">
+                                <p class="metric-label">
+                                    Heat Pump Output
+                                </p>
+
+                                <div class="comparison-chart-medium">
+                                    <canvas
+                                        id="comparisonHeatPumpProfileChart"
+                                    ></canvas>
+                                </div>
+                            </div>
+                            <div class="card"><p class="metric-label">Steam Output Comparison</p><div class="comparison-chart-medium"><canvas id="comparisonSteamOutputChart"></canvas></div></div>
+                            <div class="card"><p class="metric-label">LTHW Utilised Comparison</p><div class="comparison-chart-medium"><canvas id="comparisonLthwProfileChart"></canvas></div></div>
+                        
+                        <div class="card">
+                            <p class="metric-label">
+                                LTHW Utilised vs Rejected
+                            </p>
+                            <p class="comparison-chart-description">
+                                Bright = LTHW utilised • Muted = LTHW rejected / to DAC
+                            </p>
+
+                            <div class="comparison-chart-medium">
+                                <canvas
+                                    id="comparisonLthwSplitChart"
+                                ></canvas>
+                            </div>
+                        </div>
+                    </div>
+                    </section>
                 </div>
             </section>
         </div>
@@ -477,24 +763,24 @@
             </div>
             <div class="card animate-fade" style="animation-delay: 0.2s; cursor: pointer; transition: transform 0.2s; border: 1px solid var(--border);" onclick="openDeepDive('financial')" onmouseover="this.style.transform='translateY(-4px)'" onmouseout="this.style.transform='translateY(0)'">
                 <p class="metric-label">Financial Cost</p>
-                <div class="metric-value" id="totalCostValue">Â£0</div>
+                <div class="metric-value" id="totalCostValue">£0</div>
                 <div class="metric-diff" id="costDiff">
-                    <span class="diff-down">-Â£4.2k</span> vs Budget
+                    <span class="diff-down">-£4.2k</span> vs Budget
                 </div>
             </div>
             <div class="card animate-fade" style="animation-delay: 0.3s; cursor: pointer; transition: transform 0.2s; border: 1px solid var(--border);" onclick="openDeepDive('deductions')" onmouseover="this.style.transform='translateY(-4px)'" onmouseout="this.style.transform='translateY(0)'">
                 <p class="metric-label">Availability Deductions</p>
-                <div class="metric-value" id="deductionsValue">Â£0</div>
+                <div class="metric-value" id="deductionsValue">£0</div>
                 <div class="metric-diff" style="color: var(--danger);">Points: <span id="deductionPoints">0</span></div>
             </div>
             <div class="card animate-fade" style="animation-delay: 0.4s; cursor: pointer; transition: transform 0.2s; border: 1px solid var(--border);" onclick="openDeepDive('savings')" onmouseover="this.style.transform='translateY(-4px)'" onmouseout="this.style.transform='translateY(0)'">
                 <p class="metric-label">Avoided Costs (Savings)</p>
-                <div class="metric-value" id="avoidedCostsValue">Â£0</div>
+                <div class="metric-value" id="avoidedCostsValue">£0</div>
                 <div class="metric-diff" style="color: var(--success);">Net Gain</div>
             </div>
             <div class="card animate-fade" style="animation-delay: 0.5s; cursor: pointer; transition: transform 0.2s; border: 1px solid var(--border);" onclick="openDeepDive('potential')" onmouseover="this.style.transform='translateY(-4px)'" onmouseout="this.style.transform='translateY(0)'">
                 <p class="metric-label">Potential Savings</p>
-                <div class="metric-value" id="savingsValue">Â£0</div>
+                <div class="metric-value" id="savingsValue">£0</div>
                 <div class="metric-diff">From Flat Rate Tariff Model</div>
             </div>
         </div>
@@ -518,15 +804,15 @@
             <div class="card-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 2rem; gap: 1rem;">
                 <div class="card" style="background: rgba(30, 41, 59, 0.3); border-color: rgba(255,255,255,0.05);">
                     <p class="metric-label">Actual Cost (Tariff Baseline)</p>
-                    <div class="metric-value" id="optActualCost" style="font-size: 1.8rem; color: white;">Â£0</div>
+                    <div class="metric-value" id="optActualCost" style="font-size: 1.8rem; color: white;">£0</div>
                 </div>
                 <div class="card" style="background: rgba(30, 41, 59, 0.3); border-color: rgba(255,255,255,0.05);">
                     <p class="metric-label">Modelled Cost</p>
-                    <div class="metric-value" id="optOptimizedCost" style="font-size: 1.8rem; color: #34d399;">Â£0</div>
+                    <div class="metric-value" id="optOptimizedCost" style="font-size: 1.8rem; color: #34d399;">£0</div>
                 </div>
                 <div class="card" style="background: rgba(251, 191, 36, 0.05); border-color: rgba(251, 191, 36, 0.3);">
                     <p class="metric-label" style="color: #fbbf24;">Potential Savings</p>
-                    <div class="metric-value" id="optSavings" style="font-size: 1.8rem; color: #fbbf24; font-weight: 800;">Â£0</div>
+                    <div class="metric-value" id="optSavings" style="font-size: 1.8rem; color: #fbbf24; font-weight: 800;">£0</div>
                 </div>
             </div>
 
@@ -580,7 +866,7 @@
                 id="siteProfileChartsGrid"
                 style="
                     display: grid;
-                    grid-template-columns: 1fr 1fr;
+                    grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr));
                     gap: 1.5rem;
                 "
             ></div>
@@ -589,15 +875,6 @@
         <!-- Excel Financial Dashboard (per-site, dynamically populated) -->
         <div id="excelDashboardSection" style="display: none; margin-bottom: 2rem; background: rgba(30, 41, 59, 0.4); border: 1px solid var(--border); border-radius: 1rem; padding: 2rem; backdrop-filter: blur(12px);">
             <!-- Populated dynamically by renderDashboardSection() -->
-        </div>
-
-
-        <!-- Main Graph Area -->
-        <div id="graphSection">
-            <h2 class="section-title">Consumption Trends</h2>
-            <div class="chart-container">
-                <canvas id="mainChart"></canvas>
-            </div>
         </div>
 
         <!-- Dynamic Data Explorer -->
@@ -616,10 +893,11 @@
             </div>
             
             <p id="explorerExplanation" style="color: var(--text-muted); font-size: 0.875rem; margin-top: 0.5rem; margin-bottom: 1.5rem; line-height: 1.6; max-width: 90%;">
-                Use this tool to explore and compare telemetry metrics for the selected site or shared metrics across multiple sites in comparison mode. Data is shown half-hourly if 'Yesterday' is selected as the time range and is aggregated into daily values for 'Last 30 Days' and other longer reporting periods.
+                Create custom graphs from the telemetry fields available in the selected site’s CSV data. Use this section to inspect site-specific measurements beyond the standard dashboard charts. 
+                Time ranges of a week and under show raw half-hourly data, while longer reporting periods show daily average values. Daily totals are not available because the CSV fields represent different types of measurements and cannot all be meaningfully summed.
             </p>
             
-            <div id="explorerChartsContainer" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(600px, 1fr)); gap: 1.5rem;">
+            <div id="explorerChartsContainer" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 600px), 1fr)); gap: 1.5rem;">
                 <!-- Chart Cards injected by JS -->
             </div>
 
@@ -629,27 +907,9 @@
             </div>
         </div>
 
-        <!-- Operational Detailed Analysis -->
-        <div id="operationalSection" style="display: none;">
-            <h2 id="operationalSectionTitle" class="section-title">Operational Detailed Analysis</h2>
-            <div class="card-grid" style="grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));">
-                <div class="card">
-                    <p class="metric-label">Heat Demand Analysis (kW)</p>
-                    <div style="height: 300px;"><canvas id="heatChart"></canvas></div>
-                </div>
-                <div class="card">
-                    <p id="label-availabilityChart" class="metric-label">Monthly CHP Availability (Hours)</p>
-                    <div style="height: 300px;"><canvas id="availabilityChart"></canvas></div>
-                </div>
-                <div class="card">
-                    <p id="label-elecGenChart" class="metric-label">Monthly CHP Generated Electricity (MWh)</p>
-                    <div style="height: 300px;"><canvas id="elecGenChart"></canvas></div>
-                </div>
-                <div class="card">
-                    <p id="label-lthwChart" class="metric-label">Monthly CHP LTHW Utilisation (MWh)</p>
-                    <div style="height: 300px;"><canvas id="lthwChart"></canvas></div>
-                </div>
-            </div>
+        <!-- CEF Contract Guarantee & Savings Tracker -->
+        <div id="cefTrackerSection" style="margin-top: 3rem; margin-bottom: 2rem;">
+            <!-- Rendered dynamically by app.js depending on select mode -->
         </div>
 
         <!-- League Table / Site Breakdown -->
@@ -678,11 +938,6 @@
                     </tbody>
                 </table>
             </div>
-        </div>
-
-        <!-- CEF Contract Guarantee & Savings Tracker -->
-        <div id="cefTrackerSection" style="margin-top: 3rem; margin-bottom: 2rem;">
-            <!-- Rendered dynamically by app.js depending on select mode -->
         </div>
         
         <!-- Raw Data Section -->
@@ -919,7 +1174,6 @@
     </div>
 
     <template id="comparisonSiteChipTemplate"><div class="comparison-site-chip"><span class="comparison-site-chip-name"></span><button type="button" class="comparison-site-chip-remove">&times;</button></div></template>
-    <template id="comparisonExplorerCardTemplate"><div class="table-container comparison-explorer-card"><div class="explorer-card-controls"><select class="select-site comparison-explorer-metric"><option value="Actual Gas">Actual Gas</option><option value="Actual Electricity">Actual Electricity</option><option value="Heat Demand">Heat Demand</option></select><select class="select-site comparison-explorer-type"><option value="line">Line</option><option value="bar">Bar</option></select><button type="button" class="btn explorer-remove comparison-explorer-remove" title="Remove graph"><i data-lucide="trash-2"></i></button></div><div class="explorer-canvas-wrap"><canvas></canvas></div></div></template>
     <template id="siteExplorerCardTemplate"><div class="explorer-card-controls"><select class="select-site site-explorer-metric"></select><select class="select-site site-explorer-type"><option value="line">Line</option><option value="bar">Bar</option></select><button type="button" class="btn explorer-remove site-explorer-remove" title="Remove graph"><i data-lucide="trash-2"></i></button></div><div class="explorer-canvas-wrap"><canvas></canvas></div></template>
     
     <!-- Component 2: stable Manage Sites list-item shell -->
