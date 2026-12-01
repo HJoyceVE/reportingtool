@@ -876,43 +876,150 @@
 
         <!-- Metric Summary -->
         <div class="card-grid">
-            <div class="card animate-fade" style="cursor: pointer; transition: transform 0.2s; border: 1px solid var(--border);" onclick="openDeepDive('energy')" onmouseover="this.style.transform='translateY(-4px)'" onmouseout="this.style.transform='translateY(0)'">
-                <p class="metric-label">Total Energy Consumption</p>
-                <div class="metric-value" id="totalEnergyValue">0 MWh</div>
-                <div class="metric-diff" id="energyDiff">
-                    <span class="diff-down">-2.4%</span> vs Expected
+            <div
+                class="card animate-fade"
+                style="
+                    cursor: default;
+                    border: 1px solid var(--border);
+                "
+            >
+                <p class="metric-label">
+                    Electrical Load
+                </p>
+
+                <div
+                    class="metric-value"
+                    id="electricalLoadValue"
+                >
+                    —
+                </div>
+
+                <div class="metric-diff">
+                    Site Electrical Demand
                 </div>
             </div>
-            <div class="card animate-fade" style="animation-delay: 0.1s; cursor: pointer; transition: transform 0.2s; border: 1px solid var(--border);" onclick="openDeepDive('carbon')" onmouseover="this.style.transform='translateY(-4px)'" onmouseout="this.style.transform='translateY(0)'">
-                <p class="metric-label">Carbon Emissions</p>
-                <div class="metric-value" id="totalCarbonValue">0 tCO2e</div>
-                <div class="metric-diff" id="carbonDiff">
-                    <span class="diff-up">+1.2%</span> vs Expected
+
+            <div
+                class="card animate-fade"
+                style="
+                    animation-delay: 0.1s;
+                    cursor: default;
+                    border: 1px solid var(--border);
+                "
+            >
+                <p class="metric-label">
+                    Thermal Load
+                </p>
+
+                <div
+                    class="metric-value"
+                    id="thermalLoadValue"
+                >
+                    —
+                </div>
+
+                <div class="metric-diff">
+                    Site Thermal Demand
                 </div>
             </div>
-            <div class="card animate-fade" style="animation-delay: 0.2s; cursor: pointer; transition: transform 0.2s; border: 1px solid var(--border);" onclick="openDeepDive('financial')" onmouseover="this.style.transform='translateY(-4px)'" onmouseout="this.style.transform='translateY(0)'">
-                <p class="metric-label">Financial Cost</p>
-                <div class="metric-value" id="totalCostValue">£0</div>
-                <div class="metric-diff" id="costDiff">
-                    <span class="diff-down">-£4.2k</span> vs Budget
+
+                        <div
+                class="card animate-fade"
+                style="
+                    animation-delay: 0.2s;
+                    cursor: default;
+                    border: 1px solid var(--border);
+                "
+            >
+                <p class="metric-label">
+                    Contractual Carbon Saved
+                </p>
+
+                <div
+                    class="metric-value"
+                    id="totalCarbonValue"
+                >
+                    —
+                </div>
+
+                <div class="metric-diff">
+                    Contractual Baseline Factors
                 </div>
             </div>
-            <div class="card animate-fade" style="animation-delay: 0.3s; cursor: pointer; transition: transform 0.2s; border: 1px solid var(--border);" onclick="openDeepDive('deductions')" onmouseover="this.style.transform='translateY(-4px)'" onmouseout="this.style.transform='translateY(0)'">
-                <p class="metric-label">Availability Deductions</p>
-                <div class="metric-value" id="deductionsValue">£0</div>
-                <div class="metric-diff" style="color: var(--danger);">Points: <span id="deductionPoints">0</span></div>
+
+            <div
+                class="card animate-fade"
+                style="
+                    animation-delay: 0.25s;
+                    cursor: default;
+                    border: 1px solid var(--border);
+                "
+            >
+                <p class="metric-label">
+                    Actual Carbon Saved
+                </p>
+
+                <div
+                    class="metric-value"
+                    id="actualCarbonValue"
+                >
+                    —
+                </div>
+
+                <div class="metric-diff">
+                    Grid Carbon Factors
+                </div>
             </div>
-            <div class="card animate-fade" style="animation-delay: 0.4s; cursor: pointer; transition: transform 0.2s; border: 1px solid var(--border);" onclick="openDeepDive('savings')" onmouseover="this.style.transform='translateY(-4px)'" onmouseout="this.style.transform='translateY(0)'">
-                <p class="metric-label">Avoided Costs (Savings)</p>
-                <div class="metric-value" id="avoidedCostsValue">£0</div>
-                <div class="metric-diff" style="color: var(--success);">Net Gain</div>
+
+            <div
+                class="card animate-fade"
+                style="
+                    animation-delay: 0.3s;
+                    cursor: default;
+                    border: 1px solid var(--border);
+                "
+            >
+                <p class="metric-label">
+                    Contractual Savings
+                </p>
+
+                <div
+                    class="metric-value"
+                    id="contractualSavingsValue"
+                >
+                    —
+                </div>
+
+                <div class="metric-diff">
+                    Guaranteed + Demand Side
+                </div>
             </div>
-            <div class="card animate-fade" style="animation-delay: 0.5s; cursor: pointer; transition: transform 0.2s; border: 1px solid var(--border);" onclick="openDeepDive('potential')" onmouseover="this.style.transform='translateY(-4px)'" onmouseout="this.style.transform='translateY(0)'">
-                <p class="metric-label">Potential Savings</p>
-                <div class="metric-value" id="savingsValue">£0</div>
-                <div class="metric-diff">From Flat Rate Tariff Model</div>
+
+            <div
+                class="card animate-fade"
+                style="
+                    animation-delay: 0.4s;
+                    cursor: default;
+                    border: 1px solid var(--border);
+                "
+            >
+                <p class="metric-label">
+                    Actual-Tariff Savings
+                </p>
+
+                <div
+                    class="metric-value"
+                    id="actualSavingsValue"
+                >
+                    —
+                </div>
+
+                <div class="metric-diff">
+                    Guaranteed + Demand Side
+                </div>
             </div>
         </div>
+
 
         <!-- Model Results Section -->
         <div id="optimizationResultsSection" style="display: none; margin-bottom: 3rem; background: rgba(15, 23, 42, 0.5); border: 1px solid rgba(251, 191, 36, 0.3); border-radius: 1rem; padding: 2rem; backdrop-filter: blur(12px); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);">
@@ -1001,11 +1108,6 @@
             ></div>
         </section>
 
-        <!-- Excel Financial Dashboard (per-site, dynamically populated) -->
-        <div id="excelDashboardSection" style="display: none; margin-bottom: 2rem; background: rgba(30, 41, 59, 0.4); border: 1px solid var(--border); border-radius: 1rem; padding: 2rem; backdrop-filter: blur(12px);">
-            <!-- Populated dynamically by renderDashboardSection() -->
-        </div>
-
         <!-- Dynamic Data Explorer -->
         <div id="explorerSection" style="margin-top: 3rem; margin-bottom: 4rem; background: var(--bg-card); padding: 1.5rem; border-radius: 1rem; border: 1px solid var(--border);">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 1rem;">
@@ -1034,6 +1136,23 @@
                 <i data-lucide="bar-chart-3" style="width: 48px; height: 48px; opacity: 0.3; margin: 0 auto;"></i>
                 <p>No graphs added yet. Click "+ Add Graph" to begin exploring technical data.</p>
             </div>
+        </div>
+
+        <!-- Excel Financial Dashboard (per-site, dynamically populated) -->
+        <div id="excelDashboardSection" style="display: none; margin-bottom: 2rem; background: rgba(30, 41, 59, 0.4); border: 1px solid var(--border); border-radius: 1rem; padding: 2rem; backdrop-filter: blur(12px);">
+            <!-- Populated dynamically by renderDashboardSection() -->
+        </div>
+
+        <!-- Financial Performance Report -->
+        <div
+            id="financialPerformanceSection"
+            style="
+                display: none;
+                margin-top: 2.5rem;
+                margin-bottom: 2rem;
+            "
+        >
+            <!-- Populated dynamically by renderFinancialPerformanceTables() -->
         </div>
 
         <!-- CEF Contract Guarantee & Savings Tracker -->
