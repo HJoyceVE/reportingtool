@@ -1,4 +1,38 @@
 // --- Data & State Management ---
+
+// Adds space between top legends and the chart plotting area.
+const chartLegendGapPlugin = {
+    id: 'chartLegendGap',
+
+    beforeUpdate(chart) {
+        const legend = chart.legend;
+
+        if (
+            !legend ||
+            legend.options.position !== 'top' ||
+            legend._gapApplied
+        ) {
+            return;
+        }
+
+        const originalFit = legend.fit;
+
+        legend.fit = function() {
+            originalFit.call(this);
+            const legendGap =
+                chart.canvas.id === 'zoomChart'
+                    ? 22
+                    : 14;
+
+            this.height += legendGap;
+        };
+
+        legend._gapApplied = true;
+    }
+};
+
+Chart.register(chartLegendGapPlugin);
+
 // =====================================================================
 // CONSTANTS
 // --------------------------------------------------------------------
@@ -404,6 +438,17 @@ function generateHourlyTelemetry(expectedGas, expectedElec, siteName) {
                 // MOCK ONLY: extra operational values so synthetic sites can show dashboard graphs.
                 // These are demo values, not validated engineering calculations.
                 operationalMetrics: {
+                    chpRunHours:
+                        p % 2 === 0
+                            ? (
+                                (
+                                    i * 24 +
+                                    p / 2
+                                ) % 18 === 0
+                                    ? 0
+                                    : 1
+                            )
+                            : null,
                     generationKW: actualElec * 1000 * 0.65,
                     importKW: actualElec * 1000 * 0.35,
                     exportKW: 0,
@@ -707,19 +752,14 @@ function generateMockData() {
 // global variables any function can use
 // this section is chart management
 let dbElecProfileChart, dbChpGenerationChart, dbSolarProfileChart, dbThermalProfileChart, dbSteamChart, dbLthwChart, dbLthwSplitChart, dbHeatPumpChart, dbBatteryChart, dbChpRunTimeChart;
-let comparisonConsumptionChart = null;
-let comparisonHeatChart = null;
-let comparisonAvailabilityChart = null;
-let comparisonElectricityChart = null;
-let comparisonLthwChart = null;
 let comparisonElectricalProfileChart = null;
-let comparisonThermalProfileChart = null;
+let comparisonChpRunTimeChart = null;
+let comparisonSolarGenerationChart = null;
+let comparisonBessProfileChart = null;
+let comparisonHeatPumpProfileChart = null;
 let comparisonSteamOutputChart = null;
 let comparisonLthwProfileChart = null;
-let comparisonTemperatureChart = null;
-let comparisonMcrPressureChart = null;
-let comparisonExplorerCharts = {};
-let heatChart, availabilityChart, elecGenChart, lthwChart;
+let comparisonLthwSplitChart = null;
 let zoomChartInstance = null;
 let cefComparisonChart = null;
 
@@ -783,11 +823,31 @@ function destroyDashboardCharts() {
 // register a chart and record which site it belongs to
 // used bt zoom function which shows you what site chart belongs to
 function registerChart(canvasId, chartInstance, title, siteName) {
+    const detailsId =
+        canvasId === 'dbChpRunTimeChart'
+            ? 'dbChpRunTimeDetails'
+            : canvasId === 'dbLthwSplitChart'
+                ? 'dbLthwSplitDetails'
+                : null;
+
+    const detailsElement =
+        detailsId
+            ? document.getElementById(detailsId)
+            : null;
+
     chartRegistry[canvasId] = {
         instance: chartInstance,
-        title: title,
-        siteName: siteName !== undefined ? siteName : state.selectedSite,
-        config: chartInstance.config
+        title,
+        siteName:
+            siteName !== undefined
+                ? siteName
+                : state.selectedSite,
+        config: chartInstance.config,
+
+        zoomDetailsHtml:
+            detailsElement
+                ? detailsElement.innerHTML
+                : null
     };
     
     // Add click listener to canvas if not already present
@@ -806,7 +866,11 @@ function openZoomModal(canvasId) {
     if (!entry) return;
     // Refuse to open a chart that was drawn for a different site than the one
     // currently selected - that entry is stale.
-    if (entry.siteName && entry.siteName !== state.selectedSite) {
+    if (
+        state.viewMode !== 'compare' &&
+        entry.siteName &&
+        entry.siteName !== state.selectedSite
+    ) {
         console.warn(
             `Ignoring zoom for "${canvasId}": registered for "${entry.siteName}" ` +
             `but "${state.selectedSite}" is selected.`
@@ -819,10 +883,173 @@ function openZoomModal(canvasId) {
     const zoomCanvas = document.getElementById('zoomChart');
     const zoomTitle = document.getElementById('zoomModalTitle');
 
+    const zoomChartContainer =
+        zoomCanvas.parentElement;
+
+    let zoomChartLayout =
+        document.getElementById(
+            'zoomChartLayout'
+        );
+
+    if (!zoomChartLayout) {
+        zoomChartLayout =
+            document.createElement('div');
+
+        zoomChartLayout.id =
+            'zoomChartLayout';
+
+        zoomChartContainer
+            .parentElement
+            ?.insertBefore(
+                zoomChartLayout,
+                zoomChartContainer
+            );
+
+        zoomChartLayout.appendChild(
+            zoomChartContainer
+        );
+    }
+
+    let zoomDetails =
+        document.getElementById(
+            'zoomChartDetails'
+        );
+
+    if (!zoomDetails) {
+        zoomDetails =
+            document.createElement('div');
+
+        zoomDetails.id =
+            'zoomChartDetails';
+
+        zoomChartLayout.appendChild(
+            zoomDetails
+        );
+    }
+
+    zoomDetails.replaceChildren();
+    zoomDetails.style.display = 'none';
+
+    zoomChartLayout.style.display =
+        'block';
+
+    zoomChartContainer.style.width =
+        '100%';
+
+    zoomChartContainer.style.maxWidth =
+        '';
+
+    zoomChartContainer.style.height =
+        '';
+        
     // Title always names the site, so it can't silently disagree with the data
-    const baseTitle = entry.title || 'Chart Detail';
-    zoomTitle.textContent = entry.siteName ? `${baseTitle} — ${entry.siteName}` : baseTitle;
+    const baseTitle =
+        entry.title || 'Chart Detail';
+
+    const comparisonSiteCount =
+        getComparisonSiteData().length;
+
+    const plottedSiteCount =
+        Number.isFinite(
+            entry.instance?.plottedSiteCount
+        )
+            ? entry.instance.plottedSiteCount
+            : comparisonSiteCount;
+
+    const contextLabel =
+        state.viewMode === 'compare'
+            ? (
+                plottedSiteCount <
+                comparisonSiteCount
+                    ? `${plottedSiteCount} of ` +
+                    `${comparisonSiteCount} selected sites`
+                    : `${comparisonSiteCount} selected sites`
+            )
+            : entry.siteName;
+
+    zoomTitle.textContent =
+        contextLabel
+            ? `${baseTitle} — ${contextLabel}`
+            : baseTitle;
     modal.style.display = 'flex';
+
+    const capableSiteCount =
+        entry.instance?.capableSiteCount;
+
+    const sitesWithoutData =
+        entry.instance?.sitesWithoutData;
+
+    const zoomMessages = [];
+
+    if (
+        Number.isFinite(capableSiteCount) &&
+        capableSiteCount <
+            comparisonSiteCount
+    ) {
+        zoomMessages.push(
+            `Metric available for ` +
+            `${capableSiteCount} of ` +
+            `${comparisonSiteCount} selected sites.`
+        );
+    }
+
+    if (
+        Array.isArray(sitesWithoutData) &&
+        sitesWithoutData.length > 0
+    ) {
+        zoomMessages.push(
+            `No data for selected period: ` +
+            `${sitesWithoutData.join(', ')}.`
+        );
+    }
+
+    if (zoomMessages.length > 0) {
+        const zoomDataNote =
+            document.createElement('span');
+
+        zoomDataNote.id =
+            'zoomChartDataNote';
+
+        zoomDataNote.textContent =
+            zoomMessages.join(' ');
+
+        zoomDataNote.style.cssText = `
+            display: block;
+            margin-top: 0.4rem;
+            color: #fbbf24;
+            font-size: 0.8rem;
+            font-weight: 500;
+            line-height: 1.35;
+        `;
+
+        zoomTitle.appendChild(
+            zoomDataNote
+        );
+    }
+
+    const chartDescription =
+    entry.instance?.chartDescription;
+
+    if (chartDescription) {
+        const zoomDescription =
+            document.createElement('span');
+
+        zoomDescription.textContent =
+            chartDescription;
+
+        zoomDescription.style.cssText = `
+            display: block;
+            margin-top: 0.3rem;
+            color: #94a3b8;
+            font-size: 0.8rem;
+            font-weight: 400;
+            line-height: 1.35;
+        `;
+
+        zoomTitle.appendChild(
+            zoomDescription
+        );
+    }
 
     if (zoomChartInstance) zoomChartInstance.destroy();
 
@@ -834,6 +1061,61 @@ function openZoomModal(canvasId) {
             ...entry.config.options,
             maintainAspectRatio: false,
             responsive: true,
+            layout: {
+                padding: {
+                    left: 8,
+                    right: 8,
+                    bottom: 6
+                }
+            },
+
+            scales: Object.fromEntries(
+                Object.entries(
+                    entry.config.options?.scales || {}
+                ).map(([scaleId, scale]) => [
+                    scaleId,
+                    {
+                        ...scale,
+
+                        ticks: {
+                            ...(scale.ticks || {}),
+                            padding: 8,
+                            ...(scaleId === 'x'
+                                ? {
+                                    maxRotation: 45,
+                                    minRotation: 45
+                                }
+                                : {}),
+                            font: {
+                                ...(scale.ticks?.font || {}),
+                                family: 'Outfit',
+                                size: 12
+                            }
+                        },
+
+                        title: {
+                            ...(scale.title || {}),
+
+                            font: {
+                                ...(scale.title?.font || {}),
+                                family: 'Outfit',
+                                size: 12
+                            },
+
+                            padding:
+                                scaleId === 'x'
+                                    ? {
+                                        top: 10,
+                                        bottom: 0
+                                    }
+                                    : {
+                                        top: 0,
+                                        bottom: 10
+                                    }
+                        }
+                    }
+                ])
+            ),
             plugins: {
                 ...(entry.config.options ? entry.config.options.plugins : {}),
                 legend: {
@@ -844,27 +1126,239 @@ function openZoomModal(canvasId) {
                         : {}
                 ),
 
-                display: true,
+                display:
+                    entry.config.options
+                        ?.plugins
+                        ?.legend
+                        ?.display !== false,
 
                 labels: {
-                    ...(
-                        entry.config.options &&
-                        entry.config.options.plugins &&
-                        entry.config.options.plugins.legend
-                            ? entry.config.options.plugins.legend.labels
-                            : {}
-                    ),
+                        ...(
+                            entry.config.options &&
+                            entry.config.options.plugins &&
+                            entry.config.options.plugins.legend
+                                ? entry.config.options
+                                    .plugins.legend.labels
+                                : {}
+                        ),
 
-                    usePointStyle: true,
-                    generateLabels:
-                        getLegendLabelsWithDatasetStyles
-                }
+                        usePointStyle: true,
+                        padding: 16,
+
+                        font: {
+                            family: 'Outfit',
+                            size: 14
+                        },
+
+                        generateLabels:
+                            getLegendLabelsWithDatasetStyles
+                    }
             }
             }
         }
     };
+
+    if (entry.zoomDetailsHtml) {
+        zoomDetails.innerHTML =
+            entry.zoomDetailsHtml;
+
+        zoomDetails.style.display =
+            'block';
+    }
+
+    const isDetailDoughnut =
+        canvasId === 'dbChpRunTimeChart' ||
+        canvasId === 'dbLthwSplitChart';
+
+    const zoomModalContent =
+        modal.querySelector(
+            '.modal-content'
+        );
+
+    if (zoomModalContent) {
+        zoomModalContent.style.height = '';
+        zoomModalContent.style.minHeight = '';
+        zoomModalContent.style.maxHeight = '';
+    }
+
+    if (!isDetailDoughnut) {
+        zoomChartLayout.style.display =
+            'block';
+
+        zoomChartLayout.style.gridTemplateColumns =
+            '';
+
+        zoomChartLayout.style.alignItems =
+            '';
+
+        zoomChartLayout.style.justifyContent =
+            '';
+
+        zoomChartLayout.style.gap =
+            '';
+
+        zoomChartLayout.style.width =
+            '100%';
+
+        zoomChartLayout.style.maxWidth =
+            '';
+
+        zoomChartLayout.style.height =
+            'calc(100vh - 190px)';
+
+        zoomChartLayout.style.margin =
+            '0';
+
+        zoomChartContainer.style.width =
+            '100%';
+
+        zoomChartContainer.style.maxWidth =
+            '';
+
+        zoomChartContainer.style.height =
+            '100%';
+
+        zoomChartContainer.style.justifySelf =
+            '';
+
+        zoomDetails.style.display =
+            'none';
+
+        if (zoomModalContent) {
+            zoomModalContent.style.width =
+                'min(1400px, calc(100vw - 40px))';
+
+            zoomModalContent.style.height =
+                'calc(100vh - 64px)';
+
+            zoomModalContent.style.minHeight =
+                '600px';
+
+            zoomModalContent.style.maxHeight =
+                'calc(100vh - 64px)';
+
+            zoomModalContent.style.padding =
+                '2rem';
+        }
+    }
+    
+    if (isDetailDoughnut) {
+        zoomChartLayout.style.display =
+            'grid';
+
+        zoomChartLayout.style.gridTemplateColumns =
+            '560px 460px';
+
+        zoomChartLayout.style.alignItems =
+            'center';
+
+        zoomChartLayout.style.justifyContent =
+            'center';
+
+        zoomChartLayout.style.gap =
+            '2.5rem';
+
+        zoomChartLayout.style.width =
+            '100%';
+
+        zoomChartLayout.style.maxWidth =
+            '960px';
+
+        zoomChartLayout.style.margin =
+            '0 auto';
+
+        zoomChartContainer.style.width =
+            '460px';
+
+        zoomChartContainer.style.maxWidth =
+            '460px';
+
+        zoomChartContainer.style.height =
+            '420px';
+
+        zoomChartContainer.style.justifySelf =
+            'center';
+
+        if (zoomModalContent) {
+            zoomModalContent.style.width =
+                'min(1100px, calc(100vw - 64px))';
+
+            zoomModalContent.style.height =
+                'auto';
+
+            zoomModalContent.style.minHeight =
+                '0';
+
+            zoomModalContent.style.maxHeight =
+                'calc(100vh - 64px)';
+
+            zoomModalContent.style.padding =
+                '2rem';
+        }
+
+        zoomDetails.style.display =
+            entry.zoomDetailsHtml
+                ? 'flex'
+                : 'none';
+
+        zoomDetails.style.flexDirection =
+            'column';
+
+        zoomDetails.style.justifyContent =
+            'center';
+
+        zoomDetails.style.gap =
+            '1rem';
+
+        zoomDetails.style.width =
+            '460px';
+
+        zoomDetails.style.maxWidth =
+            '460px';
+
+        zoomDetails.style.boxSizing =
+            'border-box';
+
+        zoomDetails.style.marginTop =
+            '0';
+
+        zoomDetails.style.padding =
+            '1.5rem';
+
+        zoomDetails.style.borderTop =
+            'none';
+
+        zoomDetails.style.borderLeft =
+            '1px solid rgba(255,255,255,0.1)';
+
+        zoomDetails.style.fontSize =
+            '1rem';
+
+        zoomDetails.style.lineHeight =
+            '1.4';
+
+        zoomDetails.style.color =
+            '#cbd5e1';
+
+        config.options.cutout =
+            '60%';
+
+        config.options.maintainAspectRatio =
+            false;
+
+        config.options.layout = {
+            padding: 8
+        };
+
+        config.options.plugins.legend = {
+            ...config.options.plugins.legend,
+            display: false
+        };
+    }
+        
 zoomChartInstance = new Chart(zoomCanvas, config);
 }
+
 function closeZoomModal() {
     document.getElementById('zoomModal').style.display = 'none';
 }
@@ -2300,11 +2794,56 @@ function getActiveDateRange() {
     return range;
 }
 
+function shouldShowIntervalPoints() {
+    const range = getActiveDateRange();
+
+    // The Yesterday preset always shows the original interval readings.
+    if (
+        state.timeRange === '24h' &&
+        !range.custom
+    ) {
+        return true;
+    }
+
+    // A custom range only switches behaviour once both dates are known.
+    if (
+        !range.custom ||
+        !range.from ||
+        !range.to
+    ) {
+        return false;
+    }
+
+    const startDate = new Date(
+        `${range.from}T00:00:00`
+    );
+
+    const endDate = new Date(
+        `${range.to}T00:00:00`
+    );
+
+    if (
+        Number.isNaN(startDate.getTime()) ||
+        Number.isNaN(endDate.getTime()) ||
+        endDate < startDate
+    ) {
+        return false;
+    }
+
+    const durationDays =
+        Math.floor(
+            (endDate - startDate) /
+            (1000 * 60 * 60 * 24)
+        ) + 1;
+
+    return durationDays <= 7;
+}
+
 // Every date in the active window, so charts get a continuous axis and
 // missing days show as gaps, the 24h preset keeps a data-driven axis
 function getDateAxis(fallbackKeys) {
     const r = getActiveDateRange();
-    if (state.timeRange === '24h' && !r.custom) {
+    if (shouldShowIntervalPoints()) {
         return Array.from(new Set(fallbackKeys || [])).sort();
     }
     const out = [];
@@ -2778,6 +3317,57 @@ function getFilteredRows(hourlyData) {
 }
 
 function updateDashboard() {
+    document
+        .querySelectorAll('.time-range-btn')
+        .forEach(button => {
+            button.classList.remove('active');
+        });
+
+    const activeRange = getActiveDateRange();
+
+    if (!activeRange.custom) {
+        const activeButton =
+            document.getElementById(
+                `timeBtn-${state.timeRange}`
+            );
+
+        if (activeButton) {
+            activeButton.classList.add('active');
+        }
+    }
+
+    const dStart = document.getElementById('dateStart');
+    const dEnd = document.getElementById('dateEnd');
+
+    if (dStart && dEnd) {
+        const hasStart = dStart.value !== '';
+        const hasEnd = dEnd.value !== '';
+
+        dStart.style.backgroundColor =
+            hasStart
+                ? 'rgba(129, 140, 248, 0.3)'
+                : 'rgba(0,0,0,0.2)';
+
+        dEnd.style.backgroundColor =
+            hasEnd
+                ? 'rgba(129, 140, 248, 0.3)'
+                : 'rgba(0,0,0,0.2)';
+
+        dStart.style.borderColor =
+            hasStart
+                ? 'var(--primary)'
+                : 'var(--border)';
+
+        dEnd.style.borderColor =
+            hasEnd
+                ? 'var(--primary)'
+                : 'var(--border)';
+    }
+
+    if (state.viewMode === 'compare') {
+        renderCompareSitesPage();
+        return;
+    }
     resetNoDataStates();
     updateContractButton();
     const isAll = state.selectedSite === 'all';
@@ -2795,51 +3385,11 @@ function updateDashboard() {
         if (container) container.style.display = 'none';
     }
 
-    if (!isAll) {
-        renderChart(filteredData);
-    }
     renderTable();
 
-    // Highlight date fields if custom range is active
-    const dStart = document.getElementById('dateStart');
-    const dEnd = document.getElementById('dateEnd');
-    if (dStart && dEnd) {
-        const hasStart = dStart.value !== "";
-        const hasEnd = dEnd.value !== "";
-        dStart.style.backgroundColor = hasStart ? 'rgba(129, 140, 248, 0.3)' : 'rgba(0,0,0,0.2)';
-        dEnd.style.backgroundColor = hasEnd ? 'rgba(129, 140, 248, 0.3)' : 'rgba(0,0,0,0.2)';
-        dStart.style.borderColor = hasStart ? 'var(--primary)' : 'var(--border)';
-        dEnd.style.borderColor = hasEnd ? 'var(--primary)' : 'var(--border)';
-    }
-
-    // The site explorer is site-only. Compare mode has its own explorer renderer.
+    // Populate the Dynamic Data Explorer for a selected individual site.
     if (!isAll) {
         populateDataExplorer();
-    }
-
-    // Update button highlighting
-    document.querySelectorAll('.time-range-btn').forEach(btn => btn.classList.remove('active'));
-    const activeBtn = document.getElementById(`timeBtn-${state.timeRange}`);
-    if (activeBtn) activeBtn.classList.add('active');
-
-    const showOperational =
-        !isAll &&
-        isRealDataSite(state.selectedSite);
-
-    document.getElementById('operationalSection').style.display =
-        showOperational ? 'block' : 'none';
-
-    if (showOperational) {
-        const titleEl = document.getElementById(
-            'operationalSectionTitle'
-        );
-
-        if (titleEl) {
-            titleEl.textContent =
-                `Operational Detailed Analysis (${state.selectedSite})`;
-        }
-
-        renderOperationalCharts(filteredData[0]);
     }
 
     // Show Excel Dashboard section for any site with imported dashboard data, or comparison
@@ -2915,14 +3465,12 @@ function updateDashboard() {
         }
     }
     
-    // Dynamically update the date range subtitle to show the actual range of the displayed data
+    // update the date range subtitle to show the actual range of the displayed data
     renderCoverageSubtitle(filteredData);
     
     renderRawDataTable();
 
-    // These DOM sections belong to individual-site mode only.
-    // All Sites/Home does not call their renderers; Compare Sites has separate renderers.
-    document.getElementById('graphSection').style.display = isAll ? 'none' : 'block';
+    // single site dynamic explorer charts
     document.getElementById('explorerSection').style.display = isAll ? 'none' : 'block';
 
     if (window.lucide) lucide.createIcons();
@@ -3752,7 +4300,7 @@ function renderSiteProfileChartsSection(site) {
 
     aggregationControls.replaceChildren();
 
-    if (state.timeRange !== '24h') {
+    if (!shouldShowIntervalPoints()) {
         const makeAggregationButton = (
             label,
             mode
@@ -4113,15 +4661,27 @@ function renderDashboardSection(site) {
     container.innerHTML = html;
 }
 
-// 24h groups telemetry by half-hour; other presets group by day.
+// 24h and custom times of a week and under groups telemetry by half-hour; other presets group by day.
 function telemetryBucketKey(r) {
-    return state.timeRange === '24h' ? `${r.date} ${r.time || '00:00'}` : r.date;
+    return shouldShowIntervalPoints()
+        ? `${r.date} ${r.time || '00:00'}`
+        : r.date;
 }
+
 // takes internal bucket keys and turns into readable x-axis labels for charts
 function formatBucketLabel(key) {
-    if (key.includes(' ')) return key.split(' ')[1].substring(0, 5);
-    const p = key.split('-');
-    return `${p[2]}/${p[1]}`;
+    if (key.includes(' ')) {
+        const [date, time] = key.split(' ');
+        const [year, month, day] = date.split('-');
+
+        return getActiveDateRange().custom
+            ? `${day}/${month} ${time.substring(0, 5)}`
+            : time.substring(0, 5);
+    }
+
+    const [year, month, day] = key.split('-');
+
+    return `${day}/${month}`;
 }
 
 // When the selected period has no telemetry, show an explicit message in
@@ -4321,6 +4881,7 @@ function getDashboardChartDefaults() {
                     color: '#94a3b8',
                     boxWidth: 12,
                     usePointStyle: true,
+                    padding: 12,
                     generateLabels:
                         getLegendLabelsWithDatasetStyles,
                     font: {
@@ -4639,7 +5200,7 @@ function renderDashboardCharts(db, site) {
 
                 // In 24h mode each key is one half-hour period,
                 // so one reading is exactly what we expect.
-                if (state.timeRange === '24h') {
+                if (shouldShowIntervalPoints()) {
                     return dailyData[key].count > 0;
                 }
 
@@ -4656,7 +5217,7 @@ function renderDashboardCharts(db, site) {
                 }
 
                 // only one reading in bucket for yesterday
-                if (state.timeRange === '24h') {
+                if (shouldShowIntervalPoints()) {
                     return totalKW;
                 }
 
@@ -5107,7 +5668,7 @@ function renderDashboardCharts(db, site) {
         getDashboardChartDefaults();
 
         const profileUnit =
-            state.timeRange !== '24h' &&
+            !shouldShowIntervalPoints() &&
             state.profileAggregation === 'total'
                 ? 'kWh'
                 : 'kW';
@@ -5118,10 +5679,9 @@ function renderDashboardCharts(db, site) {
                 : 'Power';
 
         const outsideAirLabel =
-            state.timeRange !== '24h' &&
-            state.profileAggregation === 'total'
-                ? 'Average Outside Air Temperature'
-                : 'Outside Air Temperature';
+            shouldShowIntervalPoints()
+                ? 'Outside Air Temperature'
+                : 'Average Outside Air Temperature';
 
         const thermalColours = {
             chpLthw: '#5f31cc',
@@ -6855,467 +7415,15 @@ function get24HourAxis() {
     return axis;
 }
 
-function renderChart(filteredData) {
-    if (typeof Chart === 'undefined') {
-        console.error(
-            'Chart.js is not loaded. Skipping chart rendering.'
-        );
-        return;
-    }
-
-    if (state.charts.trends) {
-        state.charts.trends.destroy();
-        state.charts.trends = null;
-    }
-
-    const hasTelemetry = filteredData.some(site =>
-        getFilteredRows(site.hourly || []).length > 0
-    );
-
-    if (!hasTelemetry) {
-        renderNoDataCharts(
-            ['mainChart'],
-            filteredData[0] || null
-        );
-
-        return;
-    }
-
-    restoreChartCanvas('mainChart');
-
-    const canvas = document.getElementById('mainChart');
-
-    if (!canvas) {
-        return;
-    }
-
-    const ctx = canvas.getContext('2d');
-
-    let labels = [];
-    let datasets = [];
-    
-
-        
-
-    // Stacked = filled bands; Compare = plain lines
-    
-        if (state.timeRange === '24h') {
-        const axis = get24HourAxis();
-        labels = axis.map(p => p.label);
-
-        // Index a site's filtered rows by "date time" so each axis slot can find its reading
-        const indexByTime = site => {
-            const byTime = {};
-            getFilteredRows(site.hourly || []).forEach(h => {
-                byTime[`${h.date} ${h.time}`] = h;
-            });
-            return byTime;
-        };
-
-        
-            // Single site: gas and electricity as separate lines
-            const byTime = indexByTime(filteredData[0]);
-
-            datasets = [
-                {
-                    label: 'Actual Gas (MWh)',
-                    data: axis.map(p => byTime[p.key] ? byTime[p.key].actualGas : null),
-                    borderColor: '#fb7185',
-                    backgroundColor: 'rgba(251, 113, 133, 0.1)',
-                    fill: true,
-                    tension: 0.4,
-                    spanGaps: false
-                },
-                {
-                    label: 'Actual Electricity (MWh)',
-                    data: axis.map(p => byTime[p.key] ? byTime[p.key].actualElec : null),
-                    borderColor: '#818cf8',
-                    backgroundColor: 'rgba(129, 140, 248, 0.1)',
-                    fill: true,
-                    tension: 0.4,
-                    spanGaps: false
-                }
-            ];
-        
-    } else {
-        // Daily Aggregate mode
-        const dateMap = {};
-
-        filteredData.forEach(site => {
-            const periodRows = getFilteredRows(site.hourly);
-
-            const rowsByDate = {};
-
-            periodRows.forEach(h => {
-                if (!rowsByDate[h.date]) {
-                    rowsByDate[h.date] = [];
-                }
-
-                rowsByDate[h.date].push(h);
-            });
-
-            Object.keys(rowsByDate).forEach(date => {
-                // Keep the date on the shared axis even if there is not
-                // enough data for a daily total.
-                dateMap[date] = true;
-            });
-        });
-
-        labels = getDateAxis(Object.keys(dateMap));
-
-        
-            // In Single Site mode, show Gas vs Elec
-            const site = filteredData[0];
-            const gasMap = {}, elecMap = {}, expMap = {};
-            const rowsByDate = {};
-
-            getFilteredRows(site.hourly).forEach(h => {
-                if (!rowsByDate[h.date]) {
-                    rowsByDate[h.date] = [];
-                }
-
-                rowsByDate[h.date].push(h);
-            });
-
-            Object.entries(rowsByDate).forEach(([date, rows]) => {
-                if (!hasEnoughDailyReadings(rows)) {
-                    return;
-                }
-
-                gasMap[date] = 0;
-                elecMap[date] = 0;
-                expMap[date] = 0;
-
-                rows.forEach(h => {
-                    gasMap[date] += h.actualGas;
-                    elecMap[date] += h.actualElec;
-                    expMap[date] += h.expectedGas + h.expectedElec;
-                });
-            });
-
-            datasets = [
-                {
-                    label: 'Actual Gas',
-                    data: labels.map(l => (l in gasMap) ? gasMap[l] : null),
-                    borderColor: '#fb7185',
-                    backgroundColor: 'rgba(251, 113, 133, 0.2)',
-                    fill: true,
-                    tension: 0.4
-                },
-                {
-                    label: 'Actual Electricity',
-                    data: labels.map(l => (l in elecMap) ? elecMap[l] : null),
-                    borderColor: '#818cf8',
-                    backgroundColor: 'rgba(129, 140, 248, 0.2)',
-                    fill: true,
-                    tension: 0.4
-                },
-                {
-                    label: 'Expected Consumption',
-                    data: labels.map(l => (l in expMap) ? expMap[l] : null),
-                    borderColor: '#94a3b8',
-                    borderDash: [5, 5],
-                    pointRadius: 0,
-                    fill: false,
-                    tension: 0.4
-                }
-            ];
-            // Real sites: expected is a copy of actual, so don't draw it
-            if (!isSyntheticSite(site.name)) {
-                datasets = datasets.filter(d => d.label !== 'Expected Consumption');
-            }
-        
-    }
-    // Daily ranges: show dates as DD/MM (24h labels are already times)
-    if (state.timeRange !== '24h') {
-        labels = labels.map(formatBucketLabel);
-    }
-
-    state.charts.trends = new Chart(ctx, {
-        type: 'line',
-        data: { labels, datasets },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: {
-                    position: 'top',
-                    labels: { color: '#94a3b8', usePointStyle: true,
-                    generateLabels: getLegendLabelsWithDatasetStyles, font: { family: 'Outfit' } },
-                    onClick: (e, legendItem, legend) => {
-                        const index = legendItem.datasetIndex;
-                        const ci = legend.chart;
-                        if (ci.isDatasetVisible(index)) {
-                            ci.hide(index);
-                            legendItem.hidden = true;
-                        } else {
-                            ci.show(index);
-                            legendItem.hidden = false;
-                        }
-                    }
-                }
-            },
-            scales: {
-                y: {
-                    stacked: false,
-                    beginAtZero: true,
-                    grid: { color: 'rgba(255, 255, 255, 0.05)' },
-                    ticks: { color: '#94a3b8' }
-                },
-                x: {
-                    grid: { display: false },
-                    ticks: { color: '#94a3b8', autoSkip: true, maxTicksLimit: 20 },
-                    title: {
-                        display: true,
-                        text: getTimeAxisTitle(),
-                        color: '#64748b'
-                    }
-                }
-            }
-        }
-    });
-    registerChart('mainChart', state.charts.trends, 'Consumption Trends');
-}
-
-// Groups one site's readings for the selected period into buckets
-// (half-hours for 24h, days otherwise) and totals gas, electricity and heat.
-// Days with too few readings are left out so they show as gaps.
-// Shared by both Operational Detailed Analysis renderers.
-function groupOperationalBuckets(site) {
-    const rowsByBucket = {};
-    getFilteredRows(site.hourly || []).forEach(h => {
-        const key = telemetryBucketKey(h);
-        if (!rowsByBucket[key]) rowsByBucket[key] = [];
-        rowsByBucket[key].push(h);
-    });
-
-    const buckets = {};
-    Object.entries(rowsByBucket).forEach(([key, rows]) => {
-        if (state.timeRange !== '24h' && !hasEnoughDailyReadings(rows)) return;
-
-        buckets[key] = { gas: 0, elec: 0, heat: 0, count: rows.length };
-        rows.forEach(h => {
-            buckets[key].gas += h.actualGas || 0;
-            buckets[key].elec += h.actualElec || 0;
-            buckets[key].heat += h.heatDemand || 0;
-        });
-    });
-    return buckets;
-}
-
 function getTimeAxisTitle() {
-    return state.timeRange === '24h'
-        ? 'Time (hours)'
-        : 'Date (days)';
-}
-// Shared y-axis/options helper for both Operational Detailed Analysis
-// renderers (single site and All Sites).
-// Y-axis always starts at zero so bar heights are honest, and the top
-// includes any forecast/target line so it can't be cut off.
-function chartOpts(yLabel, dataArray, referenceArray = []) {
-    const values = [...dataArray, ...referenceArray]
-        .filter(v => typeof v === 'number' && !isNaN(v));
-
-    const max = values.length ? Math.max(...values) : 0;
-
-    return {
-        responsive: true,
-        maintainAspectRatio: false,
-
-        plugins: {
-            legend: {
-                labels: {
-                    color: '#94a3b8',
-                    boxWidth: 14,
-                    usePointStyle: true,
-                    generateLabels: getLegendLabelsWithDatasetStyles,
-                }
-            },
-            tooltip: {
-                mode: 'index',
-                intersect: false,
-                backgroundColor: 'rgba(15, 23, 42, 0.9)',
-                titleColor: '#94a3b8',
-                bodyColor: '#f8fafc',
-                borderColor: 'rgba(255,255,255,0.1)',
-                borderWidth: 1,
-                padding: 10,
-                bodyFont: {
-                    family: 'Outfit'
-                }
-            }
-        },
-
-        scales: {
-            x: {
-                ticks: {
-                    color: '#94a3b8',
-                    maxRotation: 45,
-                    autoSkip: true,
-                    maxTicksLimit: 14
-                },
-                grid: {
-                    color: 'rgba(255,255,255,0.05)'
-                },
-                title: {
-                        display: true,
-                        text: getTimeAxisTitle(),
-                        color: '#64748b'
-                }
-            },
-
-            xReference: {
-                display: false,
-                offset: false,
-                grid: {
-                    display: false
-                }
-            },
-
-            y: {
-                min: 0,
-                suggestedMax: max > 0 ? max * 1.1 : 10,
-                ticks: {
-                    color: '#94a3b8'
-                },
-                grid: {
-                    color: 'rgba(255,255,255,0.05)'
-                },
-                title: {
-                    display: true,
-                    text: yLabel,
-                    color: '#64748b'
-                }
-            }
-        }
-    };
-}
-
-function renderOperationalCharts(site) {
-    if (typeof Chart === 'undefined') return;
-    
-    // --- Filter hourly data using the global sidebar time range presets/custom dates ---
-    if (getFilteredRows(site.hourly).length === 0) {
-        renderNoDataCharts(
-            [
-                'heatChart',
-                'availabilityChart',
-                'elecGenChart',
-                'lthwChart'
-            ],
-            site
-        );
-
-        return;
+    if (shouldShowIntervalPoints()) {
+        return getActiveDateRange().custom
+            ? 'Date and Time'
+            : 'Time (hours)';
     }
 
-    const byDate = groupOperationalBuckets(site);
-
-    let dateKeys;
-    let labels;
-    if (state.timeRange === '24h') {
-        const axis = get24HourAxis();
-        dateKeys = axis.map(p => p.key);
-        labels = axis.map(p => p.label);
-    } else {
-        dateKeys = getDateAxis(Object.keys(byDate));
-        labels = dateKeys.map(formatBucketLabel);
-    }
-
-
-    // Update metric labels dynamically based on state.timeRange
-    const rangeText = state.timeRange === '24h' ? 'Half-Hourly' : 'Daily';
-    const labelAvail = document.getElementById('label-availabilityChart');
-    if (labelAvail) labelAvail.textContent = `${rangeText} CHP Availability (Hours)`;
-    const labelElec = document.getElementById('label-elecGenChart');
-    if (labelElec) labelElec.textContent = `${rangeText} CHP Generated Electricity (MWh)`;
-    const labelLthw = document.getElementById('label-lthwChart');
-    if (labelLthw) labelLthw.textContent = `${rangeText} CHP LTHW Utilisation (MWh)`;
-
-    // Data arrays for charts
-    const heatByDay = dateKeys.map(d => !byDate[d] ? null : parseFloat((byDate[d].heat).toFixed(1)));
-    // Each reading = half an hour. Daily: up to 24 hrs. 24h mode: 0.5 per slot.
-    const availHours = dateKeys.map(d => !byDate[d] ? null : parseFloat((byDate[d].count * 0.5).toFixed(1)));  // settlement periods → hours
-    const elecByDay = dateKeys.map(d => !byDate[d] ? null : parseFloat((byDate[d].elec).toFixed(3)));
-    const gasAsLTHW = dateKeys.map(d => !byDate[d] ? null : parseFloat((byDate[d].gas * 0.9).toFixed(3)));  // approx LTHW from gas
-
-    // Forecast baselines derived from site metrics
-    // Target: 24 hrs per day, or 0.5 hrs per half-hour slot in 24h mode
-    const forecastAvail = dateKeys.map(() => state.timeRange === '24h' ? 0.5 : 24);
-    const siteDefaults = getSiteDefaultMetrics(site.name);
-    const expElec = site.metrics ? site.metrics.expectedElec : siteDefaults.expectedElec;
-    const expGas = site.metrics ? site.metrics.expectedGas : siteDefaults.expectedGas;
-    const perBucket = state.timeRange === '24h' ? 30 * CONSTANTS.PERIODS_PER_DAY : 30;
-    const forecastElec = dateKeys.map(() => parseFloat((expElec / perBucket).toFixed(3)));
-    const forecastLTHW = dateKeys.map(() => parseFloat((expGas / perBucket * 0.9).toFixed(3)));
-
-     // 1. Heat Demand Chart
-    if (heatChart) heatChart.destroy();
-    heatChart = new Chart(document.getElementById('heatChart'), {
-        type: 'line',
-        data: {
-            labels,
-            datasets: [{
-                label: 'Heat Demand (kWh)',
-                data: heatByDay,
-                borderColor: '#43e97b',
-                backgroundColor: 'rgba(67, 233, 123, 0.15)',
-                fill: true,
-                tension: 0.3,
-                pointRadius: (state.timeRange === '24h' || dateKeys.length <= 20) ? 3 : 0
-            }]
-        },
-        options: chartOpts('kWh', heatByDay)
-    });
-    registerChart('heatChart', heatChart, 'Heat Demand Analysis (kWh)');
-
-    // 2. CHP Availability Chart
-    if (availabilityChart) availabilityChart.destroy();
-    availabilityChart = new Chart(document.getElementById('availabilityChart'), {
-        type: 'bar',
-        data: {
-            labels,
-            datasets: [
-                { label: 'Actual Hours', data: availHours, backgroundColor: '#4facfe', order: 1 },
-                { label: 'Target', data: forecastAvail, type: 'line', borderColor: '#f8fafc', borderWidth: 2, borderDash: [], pointRadius: 0, order: 0, xAxisID: 'xReference' }
-            ]
-        },
-        options: chartOpts('Hours', availHours, forecastAvail)
-    });
-    registerChart('availabilityChart', availabilityChart, 'CHP Availability (Hours)');
-
-    // 3. CHP Generated Electricity
-    if (elecGenChart) elecGenChart.destroy();
-    elecGenChart = new Chart(document.getElementById('elecGenChart'), {
-        type: 'bar',
-        data: {
-            labels,
-            datasets: [
-                { label: 'Actual MWh', data: elecByDay, backgroundColor: '#a18cd1', order: 1 },
-                { label: 'Forecast', data: forecastElec, type: 'line', borderColor: '#f8fafc', borderWidth: 2, borderDash: [], pointRadius: 0, order: 0, xAxisID: 'xReference' }
-            ]
-        },
-        options: chartOpts('MWh', elecByDay, forecastElec)
-    });
-    registerChart('elecGenChart', elecGenChart, 'CHP Generated Electricity (MWh)');
-
-    // 4. LTHW Utilisation
-    if (lthwChart) lthwChart.destroy();
-    lthwChart = new Chart(document.getElementById('lthwChart'), {
-        type: 'bar',
-        data: {
-            labels,
-            datasets: [
-                { label: 'Actual MWh', data: gasAsLTHW, backgroundColor: '#fb7185', order: 1 },
-                { label: 'Forecast', data: forecastLTHW, type: 'line', borderColor: '#f8fafc', borderWidth: 2, borderDash: [], pointRadius: 0, order: 0, xAxisID: 'xReference' }
-            ]
-        },
-        options: chartOpts('MWh', gasAsLTHW, forecastLTHW)
-    });
-    registerChart('lthwChart', lthwChart, 'LTHW Utilisation (MWh)');
+    return 'Date (days)';
 }
-
-
 
 function handleSort(column) {
     if (state.sortCol === column) {
@@ -7518,6 +7626,20 @@ function toggleHighPriorityFilter() {
     renderTable();
 }
 
+function setComparisonAggregation(mode) {
+    if (
+        mode !== 'total' &&
+        mode !== 'average'
+    ) {
+        return;
+    }
+
+    state.profileAggregation = mode;
+
+    renderCompareSitesPage();
+    saveState();
+}
+
 // --- Utilities ---
 function setProfileAggregation(mode) {
     if (
@@ -7536,8 +7658,11 @@ function setProfileAggregation(mode) {
 function setTimeRange(range) {
     state.timeRange = range;
 
-    const dStart = document.getElementById('dateStart');
-    const dEnd = document.getElementById('dateEnd');
+    const dStart =
+        document.getElementById('dateStart');
+
+    const dEnd =
+        document.getElementById('dateEnd');
 
     if (dStart) {
         dStart.value = '';
@@ -7547,26 +7672,8 @@ function setTimeRange(range) {
         dEnd.value = '';
     }
 
-    if (state.viewMode === 'compare') {
-        document
-            .querySelectorAll('.time-range-btn')
-            .forEach(button => {
-                button.classList.remove('active');
-            });
-
-        const activeButton =
-            document.getElementById(`timeBtn-${range}`);
-
-        if (activeButton) {
-            activeButton.classList.add('active');
-        }
-
-        renderCompareSitesPage();
-        saveState();
-        return;
-    }
-
     updateDashboard();
+    saveState();
 }
 
 function openCompareSites() {
@@ -7636,92 +7743,6 @@ function getComparisonSiteColor(site, fallbackIndex = 0) {
     ];
 }
 
-
-
-function renderComparisonExplorerCards() {
-    const container = document.getElementById('comparisonExplorerChartsContainer');
-    const emptyState = document.getElementById('comparisonExplorerEmptyState');
-    if (!container) return;
-
-    container.replaceChildren();
-    const configs = state.explorerConfigs || [];
-    if (emptyState) emptyState.style.display = configs.length ? 'none' : 'block';
-
-    configs.forEach(config => {
-        const template = document.getElementById('comparisonExplorerCardTemplate');
-        const fragment = template.content.cloneNode(true);
-        const card = fragment.querySelector('.comparison-explorer-card');
-        card.id = `comparisonExplorerCard_${config.id}`;
-
-        const metricSelect = fragment.querySelector('.comparison-explorer-metric');
-        metricSelect.value = config.colName;
-        metricSelect.addEventListener('change', event =>
-            updateComparisonExplorerConfig(config.id, 'colName', event.target.value)
-        );
-
-        const typeSelect = fragment.querySelector('.comparison-explorer-type');
-        typeSelect.value = config.type;
-        typeSelect.addEventListener('change', event =>
-            updateComparisonExplorerConfig(config.id, 'type', event.target.value)
-        );
-
-        fragment.querySelector('.comparison-explorer-remove')
-            .addEventListener('click', () => removeComparisonExplorerChart(config.id));
-        const canvas = fragment.querySelector('canvas');
-        canvas.id = `comparisonExplorerChart_${config.id}`;
-        container.appendChild(fragment);
-    });
-}
-
-
-
-
-function addComparisonExplorerChart() {
-    const id = 'exp_' + Date.now();
-
-    state.explorerConfigs.push({
-        id,
-        colName: 'Actual Gas',
-        type: 'line'
-    });
-
-    renderCompareSitesPage();
-    saveState();
-}
-
-function removeComparisonExplorerChart(id) {
-    state.explorerConfigs = state.explorerConfigs.filter(
-        config => config.id !== id
-    );
-
-    const chart = comparisonExplorerCharts[id];
-
-    if (chart) {
-        chart.destroy();
-        delete comparisonExplorerCharts[id];
-    }
-
-    renderCompareSitesPage();
-    saveState();
-}
-
-function updateComparisonExplorerConfig(id, key, value) {
-    const config = state.explorerConfigs.find(
-        item => item.id === id
-    );
-
-    if (!config) {
-        return;
-    }
-
-    config[key] = value;
-    renderComparisonExplorerChart(id);
-    saveState();
-}
-
-
-
-
 function getComparisonChartTitle(canvas) {
     const card = canvas.closest('.card, .table-container, .comparison-section');
     const label = card
@@ -7731,17 +7752,6 @@ function getComparisonChartTitle(canvas) {
     if (label && label.textContent.trim()) {
         return label.textContent.trim();
     }
-
-    if (canvas.id.startsWith('comparisonExplorerChart_')) {
-        const explorerCard = canvas.closest('.comparison-explorer-card');
-        const metricSelect = explorerCard
-            ? explorerCard.querySelector('.comparison-explorer-metric')
-            : null;
-        if (metricSelect && metricSelect.value) {
-            return `Comparison Explorer: ${metricSelect.value}`;
-        }
-    }
-
     return 'Comparison Chart';
 }
 
@@ -8185,7 +8195,76 @@ function renderCompareSitesPage() {
     if (emptyState) emptyState.style.display = canCompare ? 'none' : 'block';
     if (content) content.style.display = canCompare ? 'block' : 'none';
 
-    renderComparisonExplorerCards();
+    const aggregationControls =
+        document.getElementById(
+            'comparisonAggregationControls'
+        );
+
+    const totalsButton =
+        document.getElementById(
+            'comparisonTotalsButton'
+        );
+
+    const averagesButton =
+        document.getElementById(
+            'comparisonAveragesButton'
+        );
+
+    if (aggregationControls) {
+        aggregationControls.style.display =
+            shouldShowIntervalPoints()
+                ? 'none'
+                : 'flex';
+    }
+
+    const styleAggregationButton = (
+        button,
+        active
+    ) => {
+        if (!button) {
+            return;
+        }
+
+        button.style.padding =
+            '0.6rem 1rem';
+
+        button.style.minWidth =
+            '120px';
+
+        button.style.borderRadius =
+            '0.5rem';
+
+        button.style.border =
+            active
+                ? '1px solid rgba(129, 140, 248, 0.55)'
+                : '1px solid transparent';
+
+        button.style.background =
+            active
+                ? 'rgba(129, 140, 248, 0.18)'
+                : 'transparent';
+
+        button.style.color =
+            active
+                ? '#a5b4fc'
+                : 'var(--text-muted)';
+
+        button.style.fontSize =
+            '0.75rem';
+
+        button.style.fontWeight =
+            '600';
+    };
+
+    styleAggregationButton(
+        totalsButton,
+        state.profileAggregation === 'total'
+    );
+
+    styleAggregationButton(
+        averagesButton,
+        state.profileAggregation === 'average'
+    );
 
     const currentTitleEl = document.getElementById('currentSiteTitle');
     if (currentTitleEl) currentTitleEl.textContent = 'Site Comparison';
@@ -8199,489 +8278,155 @@ function renderCompareSitesPage() {
     if (canCompare) {
         renderComparisonFinancialSummary();
         renderComparisonKpiSummary();
-        renderComparisonConsumptionChart();
         renderSelectedKpiComparisonCharts();
-        renderComparisonDataExplorer();
-        renderSelectedOperationalComparisonCharts();
         enableAllComparisonChartZoom();
     }
     if (window.lucide) lucide.createIcons();
 }
 
-function renderComparisonDataExplorer() {
-    if (!state.explorerConfigs) {
+function setComparisonKpiChartHeights(
+    selectedSites,
+    maxSeriesPerSite = 2
+) {
+    const wrappers =
+        document.querySelectorAll(
+            '#comparisonKpiChartsSection ' +
+            '.comparison-chart-medium'
+        );
+
+    if (wrappers.length === 0) {
         return;
     }
 
-    state.explorerConfigs.forEach(config => {
-        renderComparisonExplorerChart(config.id);
+    const firstWrapper =
+        wrappers[0];
+
+    const availableWidth =
+        firstWrapper.clientWidth || 600;
+
+    // Allow more width for site names such as
+    // Cheltenham General Hospital.
+    const estimatedLegendItemWidth = 220;
+
+    const itemsPerRow =
+        Math.max(
+            1,
+            Math.floor(
+                availableWidth /
+                estimatedLegendItemWidth
+            )
+        );
+
+    // Size every chart for the busiest expected chart.
+    // At present that is up to two lines per site.
+    const maximumDatasetCount =
+        selectedSites.length *
+        maxSeriesPerSite;
+
+    const legendRows =
+        Math.max(
+            1,
+            Math.ceil(
+                maximumDatasetCount /
+                itemsPerRow
+            )
+        );
+
+    // Preserve roughly 330px for the actual plot.
+    const chartHeight =
+        370 +
+        Math.max(
+            0,
+            legendRows - 1
+        ) * 30;
+
+    wrappers.forEach(wrapper => {
+        wrapper.style.height =
+            `${chartHeight}px`;
     });
 }
 
-function renderComparisonExplorerChart(id) {
-    if (typeof Chart === 'undefined') {
-        return;
-    }
-
-    const config = state.explorerConfigs.find(
-        item => item.id === id
-    );
-
-    if (!config) {
-        return;
-    }
-
-    const canvas = document.getElementById(
-        `comparisonExplorerChart_${id}`
-    );
-
-    if (!canvas) {
-        return;
-    }
-
-    const selectedSites = getComparisonSiteData();
-
-    if (selectedSites.length < 2) {
-        return;
-    }
-
-    if (comparisonExplorerCharts[id]) {
-        comparisonExplorerCharts[id].destroy();
-        delete comparisonExplorerCharts[id];
-    }
-
-    const metricFields = {
-        'Actual Gas': {
-            field: 'actualGas',
-            unit: 'MWh'
-        },
-        'Actual Electricity': {
-            field: 'actualElec',
-            unit: 'MWh'
-        },
-        'Heat Demand': {
-            field: 'heatDemand',
-            unit: 'kWh'
-        }
-    };
-
-    const selectedMetric =
-        metricFields[config.colName] ||
-        metricFields['Actual Gas'];
-
-    let axisKeys;
-    let labels;
-
-    if (state.timeRange === '24h') {
-        const axis = get24HourAxis();
-
-        axisKeys = axis.map(point => point.key);
-        labels = axis.map(point => point.label);
-    } else {
-        axisKeys = getDateAxis([]);
-        labels = axisKeys.map(formatBucketLabel);
-    }
-
-    const datasets = selectedSites.map((site, index) => {
-        const color = getComparisonSiteColor(site, index);
-        let data;
-
-        if (state.timeRange === '24h') {
-            const readingsByTime = {};
-
-            getFilteredRows(site.hourly || []).forEach(row => {
-                const key =
-                    `${row.date} ${row.time || '00:00'}`;
-
-                readingsByTime[key] = row;
-            });
-
-            data = axisKeys.map(key => {
-                const row = readingsByTime[key];
-
-                if (!row) {
-                    return null;
-                }
-
-                const value = row[selectedMetric.field];
-
-                return Number.isFinite(value)
-                    ? value
-                    : null;
-            });
-        } else {
-            const rowsByDate = {};
-
-            getFilteredRows(site.hourly || []).forEach(row => {
-                if (!rowsByDate[row.date]) {
-                    rowsByDate[row.date] = [];
-                }
-
-                rowsByDate[row.date].push(row);
-            });
-
-            data = axisKeys.map(date => {
-                const rows = rowsByDate[date];
-
-                if (!hasEnoughDailyReadings(rows)) {
-                    return null;
-                }
-
-                const values = rows
-                    .map(row => row[selectedMetric.field])
-                    .filter(value => Number.isFinite(value));
-
-                if (values.length === 0) {
-                    return null;
-                }
-
-                return values.reduce(
-                    (total, value) => total + value,
-                    0
-                );
-            });
-        }
-
-        return {
-            label: site.name,
-            data,
-            borderColor: color,
-            backgroundColor:
-                config.type === 'bar'
-                    ? `${color}bb`
-                    : `${color}22`,
-            borderWidth: 2,
-            fill: false,
-            tension: 0.3,
-            pointRadius:
-                state.timeRange === '24h' ? 2 : 0,
-            spanGaps: false
-        };
-    });
-
-    comparisonExplorerCharts[id] = new Chart(
-        canvas.getContext('2d'),
-        {
-            type: config.type,
-            data: {
-                labels,
-                datasets
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                interaction: {
-                    mode: 'index',
-                    intersect: false
-                },
-                plugins: {
-                    legend: {
-                        position: 'top',
-                        align: 'start',
-                        labels: {
-                            color: '#94a3b8',
-                            boxWidth: 12,
-                            boxHeight: 12,
-                            padding: 14,
-                            usePointStyle: true,
-                            generateLabels: getLegendLabelsWithDatasetStyles,
-                            font: {
-                                family: 'Outfit',
-                                size: 11
-                            }
-                        }
-                    },
-                    tooltip: {
-                        backgroundColor:
-                            'rgba(15, 23, 42, 0.95)',
-                        titleColor: '#94a3b8',
-                        bodyColor: '#f8fafc',
-                        callbacks: {
-                            label(context) {
-                                if (context.parsed.y === null) {
-                                    return (
-                                        `${context.dataset.label}: ` +
-                                        'No data'
-                                    );
-                                }
-
-                                return (
-                                    `${context.dataset.label}: ` +
-                                    `${context.parsed.y.toFixed(2)} ` +
-                                    selectedMetric.unit
-                                );
-                            }
-                        }
-                    }
-                },
-                scales: {
-                    x: {
-                        ticks: {
-                            color: '#94a3b8',
-                            autoSkip:
-                                state.timeRange !== 'month',
-                            maxTicksLimit:
-                                state.timeRange === 'month'
-                                    ? 30
-                                    : 20,
-                            maxRotation:
-                                state.timeRange === 'month'
-                                    ? 45
-                                    : 0,
-                            minRotation:
-                                state.timeRange === 'month'
-                                    ? 45
-                                    : 0
-                        },
-                        grid: {
-                            display: false
-                        },
-                        title: {
-                            display: true,
-                            text: getTimeAxisTitle(),
-                            color: '#64748b'
-                        }
-                    },
-                    y: {
-                        beginAtZero: true,
-                        ticks: {
-                            color: '#94a3b8'
-                        },
-                        grid: {
-                            color: 'rgba(255,255,255,0.05)'
-                        },
-                        title: {
-                            display: true,
-                            text:
-                                `${config.colName} ` +
-                                `(${selectedMetric.unit})`,
-                            color: '#64748b'
-                        }
-                    }
-                }
-            }
-        }
-    );
-}
-
-function renderComparisonConsumptionChart() {
-    if (typeof Chart === 'undefined') {
-        return;
-    }
-
+function updateComparisonChartDataNote(
+    canvasId,
+    selectedSiteCount,
+    capableSiteCount,
+    sitesWithoutData
+) {
     const canvas =
-        document.getElementById('comparisonConsumptionChart');
+        document.getElementById(
+            canvasId
+        );
 
-    if (!canvas) {
+    const card =
+        canvas?.closest('.card');
+
+    if (!card) {
         return;
     }
 
-    const selectedSites = getComparisonSiteData();
+    let note =
+        card.querySelector(
+            '.comparison-data-note'
+        );
 
-    if (selectedSites.length < 2) {
+    if (!note) {
+        note =
+            document.createElement('p');
+
+        note.className =
+            'comparison-data-note';
+
+        note.style.cssText = `
+            margin: 0.35rem 0 0;
+            color: #fbbf24;
+            font-size: 0.72rem;
+            line-height: 1.35;
+        `;
+
+        const title =
+            card.querySelector(
+                '.metric-label'
+            );
+
+        title?.insertAdjacentElement(
+            'afterend',
+            note
+        );
+    }
+
+    const messages = [];
+
+    if (
+        capableSiteCount <
+        selectedSiteCount
+    ) {
+        messages.push(
+            `Metric available for ` +
+            `${capableSiteCount} of ` +
+            `${selectedSiteCount} selected sites.`
+        );
+    }
+
+    if (
+        Array.isArray(sitesWithoutData) &&
+        sitesWithoutData.length > 0
+    ) {
+        messages.push(
+            `No data for selected period: ` +
+            `${sitesWithoutData.join(', ')}.`
+        );
+    }
+
+    if (messages.length === 0) {
+        note.textContent = '';
+        note.style.display = 'none';
         return;
     }
 
-    if (comparisonConsumptionChart) {
-        comparisonConsumptionChart.destroy();
-        comparisonConsumptionChart = null;
-    }
+    note.textContent =
+        messages.join(' ');
 
-    let axisKeys = [];
-    let labels = [];
-
-    if (state.timeRange === '24h') {
-        const axis = get24HourAxis();
-
-        axisKeys = axis.map(point => point.key);
-        labels = axis.map(point => point.label);
-    } else {
-        axisKeys = getDateAxis([]);
-        labels = axisKeys.map(formatBucketLabel);
-    }
-
-    const datasets = selectedSites.map((site, index) => {
-        const color =
-            getComparisonSiteColor(site, index);
-
-        let data;
-
-        if (state.timeRange === '24h') {
-            const readingsByTime = {};
-
-            getFilteredRows(site.hourly || []).forEach(row => {
-                const key =
-                    `${row.date} ${row.time || '00:00'}`;
-
-                readingsByTime[key] = row;
-            });
-
-            data = axisKeys.map(key => {
-                const row = readingsByTime[key];
-
-                if (!row) {
-                    return null;
-                }
-
-                return (
-                    (row.actualGas || 0) +
-                    (row.actualElec || 0)
-                );
-            });
-        } else {
-            const rowsByDate = {};
-
-            getFilteredRows(site.hourly || []).forEach(row => {
-                if (!rowsByDate[row.date]) {
-                    rowsByDate[row.date] = [];
-                }
-
-                rowsByDate[row.date].push(row);
-            });
-
-            data = axisKeys.map(date => {
-                const rows = rowsByDate[date];
-
-                if (!hasEnoughDailyReadings(rows)) {
-                    return null;
-                }
-
-                return rows.reduce(
-                    (total, row) =>
-                        total +
-                        (row.actualGas || 0) +
-                        (row.actualElec || 0),
-                    0
-                );
-            });
-        }
-
-        return {
-            label: site.name,
-            data,
-            borderColor: color,
-            backgroundColor: `${color}22`,
-            borderWidth: 2,
-            fill: false,
-            tension: 0.3,
-            pointRadius:
-                state.timeRange === '24h' ? 2 : 0,
-            spanGaps: false
-        };
-    });
-
-    comparisonConsumptionChart = new Chart(
-        canvas.getContext('2d'),
-        {
-            type: 'line',
-
-            data: {
-                labels,
-                datasets
-            },
-
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-
-                interaction: {
-                    mode: 'index',
-                    intersect: false
-                },
-
-                plugins: {
-                    legend: {
-                        position: 'top',
-                        align: 'start',
-
-                        labels: {
-                            color: '#94a3b8',
-                            boxWidth: 12,
-                            boxHeight: 12,
-                            padding: 14,
-                            usePointStyle: true,
-                            generateLabels: getLegendLabelsWithDatasetStyles,
-
-                            font: {
-                                family: 'Outfit',
-                                size: 11
-                            }
-                        }
-                    },
-
-                    tooltip: {
-                        backgroundColor:
-                            'rgba(15, 23, 42, 0.95)',
-
-                        titleColor: '#94a3b8',
-                        bodyColor: '#f8fafc',
-
-                        callbacks: {
-                            label(context) {
-                                if (context.parsed.y === null) {
-                                    return `${context.dataset.label}: No data`;
-                                }
-
-                                return (
-                                    `${context.dataset.label}: ` +
-                                    `${context.parsed.y.toFixed(3)} MWh`
-                                );
-                            }
-                        }
-                    }
-                },
-
-                scales: {
-                    x: {
-                        ticks: {
-                            color: '#94a3b8',
-                            autoSkip: true,
-                            maxTicksLimit:
-                                state.timeRange === 'month'
-                                    ? 30
-                                    : 20,
-                            maxRotation:
-                                state.timeRange === 'month'
-                                    ? 45
-                                    : 0,
-                            minRotation:
-                                state.timeRange === 'month'
-                                    ? 45
-                                    : 0
-                        },
-
-                        grid: {
-                            display: false
-                        },
-                        title: {
-                            display: true,
-                            text: getTimeAxisTitle(),
-                            color: '#64748b'
-                        }
-                    },
-
-                    y: {
-                        beginAtZero: true,
-
-                        title: {
-                            display: true,
-                            text: 'Total consumption (MWh)',
-                            color: '#64748b'
-                        },
-
-                        ticks: {
-                            color: '#94a3b8'
-                        },
-
-                        grid: {
-                            color:
-                                'rgba(255, 255, 255, 0.05)'
-                        }
-                    }
-                }
-            }
-        }
-    );
+    note.style.display = 'block';
 }
 
 function renderSelectedKpiComparisonCharts() {
@@ -8695,13 +8440,22 @@ function renderSelectedKpiComparisonCharts() {
         return;
     }
 
+    resetNoDataStates();
+
+    setComparisonKpiChartHeights(
+        selectedSites,
+        2
+    );
+
     const oldCharts = [
         comparisonElectricalProfileChart,
-        comparisonThermalProfileChart,
+        comparisonChpRunTimeChart,
+        comparisonSolarGenerationChart,
+        comparisonBessProfileChart,
+        comparisonHeatPumpProfileChart,
         comparisonSteamOutputChart,
         comparisonLthwProfileChart,
-        comparisonTemperatureChart,
-        comparisonMcrPressureChart
+        comparisonLthwSplitChart
     ];
 
     oldCharts.forEach(chart => {
@@ -8711,31 +8465,38 @@ function renderSelectedKpiComparisonCharts() {
     });
 
     comparisonElectricalProfileChart = null;
-    comparisonThermalProfileChart = null;
+    comparisonChpRunTimeChart = null;
+    comparisonSolarGenerationChart = null;
+    comparisonBessProfileChart = null;
+    comparisonHeatPumpProfileChart = null;
     comparisonSteamOutputChart = null;
     comparisonLthwProfileChart = null;
-    comparisonTemperatureChart = null;
-    comparisonMcrPressureChart = null;
+    comparisonLthwSplitChart = null;
 
-    let axisKeys;
-    let labels;
+    const comparisonAxisKeys =
+        selectedSites.flatMap(site =>
+            getFilteredRows(site.hourly || [])
+                .map(row => telemetryBucketKey(row))
+        );
 
-    if (state.timeRange === '24h') {
-        const axis = get24HourAxis();
+    const axisKeys =
+        getDateAxis(comparisonAxisKeys);
 
-        axisKeys = axis.map(point => point.key);
-        labels = axis.map(point => point.label);
-    } else {
-        axisKeys = getDateAxis([]);
-        labels = axisKeys.map(formatBucketLabel);
-    }
+    const labels =
+        axisKeys.map(formatBucketLabel);
 
-    function buildSiteMetricSeries(site, field, aggregation = 'sum') {
+    function buildSiteMetricSeries(
+        site,
+        metricSource,
+        aggregationType = 'energy'
+    ) {
         const groups = {};
 
-        getFilteredRows(site.hourly || []).forEach(row => {
+        getFilteredRows(
+            site.hourly || []
+        ).forEach(row => {
             const key =
-                state.timeRange === '24h'
+                shouldShowIntervalPoints()
                     ? `${row.date} ${row.time || '00:00'}`
                     : row.date;
 
@@ -8754,7 +8515,7 @@ function renderSelectedKpiComparisonCharts() {
             }
 
             if (
-                state.timeRange !== '24h' &&
+                !shouldShowIntervalPoints() &&
                 !hasEnoughDailyReadings(rows)
             ) {
                 return null;
@@ -8762,12 +8523,17 @@ function renderSelectedKpiComparisonCharts() {
 
             const values = rows
                 .map(row => {
-                    if (!row.operationalMetrics) {
+                    const metrics =
+                        row.operationalMetrics;
+
+                    if (!metrics) {
                         return null;
                     }
 
                     const value =
-                        row.operationalMetrics[field];
+                        typeof metricSource === 'function'
+                            ? metricSource(metrics)
+                            : metrics[metricSource];
 
                     return Number.isFinite(value)
                         ? value
@@ -8779,51 +8545,48 @@ function renderSelectedKpiComparisonCharts() {
                 return null;
             }
 
-            if (aggregation === 'average') {
-                return values.reduce(
-                    (sum, value) => sum + value,
+            const total =
+                values.reduce(
+                    (sum, value) =>
+                        sum + value,
                     0
-                ) / values.length;
+                );
+
+            if (shouldShowIntervalPoints()) {
+                if (aggregationType === 'latest') {
+                    return values[
+                        values.length - 1
+                    ];
+                }
+
+                if (aggregationType === 'average') {
+                    return total / values.length;
+                }
+
+                return total;
             }
 
-            return values.reduce(
-                (sum, value) => sum + value,
-                0
-            );
+            if (aggregationType === 'power') {
+                return state.profileAggregation ===
+                    'total'
+                    ? total * 0.5
+                    : total / values.length;
+            }
+
+            if (aggregationType === 'average') {
+                return total / values.length;
+            }
+
+            if (aggregationType === 'latest') {
+                return values[
+                    values.length - 1
+                ];
+            }
+
+            // Energy and run-hours values
+            // are already quantities to sum.
+            return total;
         });
-    }
-
-    function siteDataset(
-        site,
-        index,
-        field,
-        labelSuffix,
-        options = {}
-    ) {
-        const color =
-            getComparisonSiteColor(site, index);
-
-        return {
-            label: `${site.name} ${labelSuffix}`,
-            data: buildSiteMetricSeries(
-                site,
-                field,
-                options.aggregation || 'sum'
-            ),
-            borderColor:
-                options.borderColor || color,
-            backgroundColor:
-                options.backgroundColor || `${color}18`,
-            borderDash:
-                options.borderDash || [],
-            borderWidth: 2,
-            fill: options.fill || false,
-            tension: 0.3,
-            pointRadius:
-                state.timeRange === '24h' ? 2 : 0,
-            spanGaps: false,
-            yAxisID: options.yAxisID || 'y'
-        };
     }
 
     const commonOptions = (unit, extraScales = {}) => ({
@@ -8844,13 +8607,13 @@ function renderSelectedKpiComparisonCharts() {
                     color: '#94a3b8',
                     boxWidth: 12,
                     boxHeight: 12,
-                    padding: 12,
+                    padding: 18,
                     usePointStyle: true,
                     generateLabels: getLegendLabelsWithDatasetStyles,
 
                     font: {
                         family: 'Outfit',
-                        size: 10
+                        size: 12
                     }
                 }
             },
@@ -8869,14 +8632,18 @@ function renderSelectedKpiComparisonCharts() {
                     color: '#94a3b8',
                     autoSkip: true,
                     maxTicksLimit:
-                        state.timeRange === 'month'
-                            ? 30
-                            : 14,
+                        shouldShowIntervalPoints()
+                            ? 14
+                            : state.timeRange === 'month'
+                                ? 30
+                                : 14,
                     maxRotation:
+                        shouldShowIntervalPoints() ||
                         state.timeRange === 'month'
                             ? 45
                             : 0,
                     minRotation:
+                        shouldShowIntervalPoints() ||
                         state.timeRange === 'month'
                             ? 45
                             : 0
@@ -8914,673 +8681,2213 @@ function renderSelectedKpiComparisonCharts() {
         }
     });
 
-    /*
-     * 1. Electrical Profile
-     *
-     * Solid line = generation
-     * Dashed line = imported electricity
-     */
-    const electricalDatasets = [];
-
-    selectedSites.forEach((site, index) => {
-        electricalDatasets.push(
-            siteDataset(
-                site,
-                index,
-                'generationKWh',
-                'Generation'
+    // Compare Chart 1: CHP Generated Electricity
+    const chpGenerationCapableSites =
+        selectedSites.filter(site =>
+            (site.hourly || []).some(row =>
+                Number.isFinite(
+                    row.operationalMetrics
+                        ?.generationKW
+                )
             )
         );
 
-        electricalDatasets.push(
-            siteDataset(
-                site,
-                index,
-                'importKWh',
-                'Import',
-                {
-                    borderDash: [5, 5]
-                }
+    const chpGenerationDatasets =
+        chpGenerationCapableSites.map(site => {
+            const index =
+                selectedSites.indexOf(site);
+            const colour =
+                getComparisonSiteColor(
+                    site,
+                    index
+                );
+
+            return {
+                label: site.name,
+
+                data: buildSiteMetricSeries(
+                    site,
+                    'generationKW',
+                    'power'
+                ),
+
+                borderColor: colour,
+                backgroundColor:
+                    `${colour}18`,
+
+                borderWidth: 2,
+                fill: false,
+                tension: 0.3,
+
+                pointRadius:
+                    state.timeRange === '24h'
+                        ? 2
+                        : 0,
+
+                spanGaps: false
+            };
+        });
+
+    const plottedChpGenerationDatasets =
+        chpGenerationDatasets.filter(dataset =>
+            dataset.data.some(value =>
+                Number.isFinite(value)
             )
         );
-    });
 
     const electricalCanvas =
         document.getElementById(
             'comparisonElectricalProfileChart'
         );
 
-    if (electricalCanvas) {
-        comparisonElectricalProfileChart =
-            new Chart(electricalCanvas, {
-                type: 'line',
-
-                data: {
-                    labels,
-                    datasets: electricalDatasets
-                },
-
-                options: commonOptions('kWh')
-            });
-    }
-
-    /*
-     * 2. Thermal Profile
-     *
-     * Solid line = CHP LTHW
-     * Dashed line = CHP steam
-     */
-    const thermalDatasets = [];
-
-    selectedSites.forEach((site, index) => {
-        thermalDatasets.push(
-            siteDataset(
-                site,
-                index,
-                'chpLthwUtilisedKWh',
-                'CHP LTHW'
+    const chpGenerationSitesWithoutData =
+        chpGenerationDatasets
+            .filter(dataset =>
+                !dataset.data.some(value =>
+                    Number.isFinite(value)
+                )
             )
-        );
+            .map(dataset =>
+                dataset.label
+            );
 
-        thermalDatasets.push(
-            siteDataset(
-                site,
-                index,
-                'chpSteamKWh',
-                'CHP Steam',
-                {
-                    borderDash: [5, 5]
-                }
-            )
-        );
-    });
-
-    const thermalCanvas =
-        document.getElementById(
-            'comparisonThermalProfileChart'
-        );
-
-    if (thermalCanvas) {
-        comparisonThermalProfileChart =
-            new Chart(thermalCanvas, {
-                type: 'line',
-
-                data: {
-                    labels,
-                    datasets: thermalDatasets
-                },
-
-                options: commonOptions('kWh')
-            });
-    }
-
-    /*
-     * 3. Detailed Steam Output
-     *
-     * One CHP steam line per selected site.
-     */
-    const steamDatasets = selectedSites.map(
-        (site, index) =>
-            siteDataset(
-                site,
-                index,
-                'chpSteamKWh',
-                'CHP Steam'
-            )
+    updateComparisonChartDataNote(
+        'comparisonElectricalProfileChart',
+        selectedSites.length,
+        chpGenerationCapableSites.length,
+        chpGenerationSitesWithoutData
     );
 
+    function renderComparisonChartEmptyState(
+        canvasId,
+        selectedSiteCount,
+        capableSiteCount,
+        sitesWithoutData
+    ) {
+        const canvas =
+            document.getElementById(canvasId);
+
+        if (!canvas?.parentElement) {
+            return;
+        }
+
+        const parent =
+            canvas.parentElement;
+
+        canvas.style.display = 'none';
+        canvas.style.cursor = 'default';
+        parent.style.cursor = 'default';
+
+        let emptyState =
+            parent.querySelector(
+                '.no-data-state'
+            );
+
+        if (!emptyState) {
+            const template =
+                document.getElementById(
+                    'chartNoDataStateTemplate'
+                );
+
+            if (!template) {
+                console.error(
+                    'Missing chartNoDataStateTemplate'
+                );
+                return;
+            }
+
+            emptyState =
+                template.content
+                    .cloneNode(true)
+                    .querySelector(
+                        '.no-data-state'
+                    );
+
+            parent.appendChild(emptyState);
+        }
+
+        const messages = [];
+
+        if (
+            capableSiteCount <
+            selectedSiteCount
+        ) {
+            messages.push(
+                `Metric available for ` +
+                `${capableSiteCount} of ` +
+                `${selectedSiteCount} selected sites.`
+            );
+        }
+
+        if (
+            Array.isArray(sitesWithoutData) &&
+            sitesWithoutData.length > 0
+        ) {
+            messages.push(
+                `No data for selected period: ` +
+                `${sitesWithoutData.join(', ')}.`
+            );
+        }
+
+        emptyState.textContent =
+            messages.length > 0
+                ? messages.join(' ')
+                : 'No data for the selected period.';
+    }
+ 
+    if (
+        electricalCanvas &&
+        plottedChpGenerationDatasets.length > 0
+    ) {
+        const unit =
+            state.timeRange !== '24h' &&
+            state.profileAggregation === 'total'
+                ? 'kWh'
+                : 'kW';
+
+        comparisonElectricalProfileChart =
+            new Chart(
+                electricalCanvas,
+                {
+                    type: 'line',
+
+                    data: {
+                        labels,
+                        datasets:
+                            plottedChpGenerationDatasets
+                    },
+
+                    options:
+                        commonOptions(
+                            `CHP Generated Electricity (${unit})`
+                        )
+                }
+            );
+
+        comparisonElectricalProfileChart
+            .plottedSiteCount =
+                plottedChpGenerationDatasets.length;
+
+        comparisonElectricalProfileChart.capableSiteCount =
+            chpGenerationCapableSites.length;
+
+        comparisonElectricalProfileChart
+            .sitesWithoutData =
+                chpGenerationSitesWithoutData;
+
+        registerChart(
+            'comparisonElectricalProfileChart',
+            comparisonElectricalProfileChart,
+            'CHP Generated Electricity',
+            null
+        );
+    } else if (electricalCanvas) {
+        renderComparisonChartEmptyState(
+            'comparisonElectricalProfileChart',
+            selectedSites.length,
+            chpGenerationCapableSites.length,
+            chpGenerationSitesWithoutData
+        );
+    }
+
+    // Compare Chart 2: CHP Run Time
+    const chpRunTimeCanvas =
+        document.getElementById(
+            'comparisonChpRunTimeChart'
+        );
+
+    if (chpRunTimeCanvas) {
+        const runTimeCapableSites =
+            selectedSites
+                .map((site, index) => {
+                    const supportsRunTime =
+                        (site.hourly || []).some(row =>
+                            Number.isFinite(
+                                row.operationalMetrics
+                                    ?.chpRunHours
+                            )
+                        );
+
+                    if (!supportsRunTime) {
+                        return null;
+                    }
+
+                    return {
+                        site,
+                        index
+                    };
+                })
+                .filter(Boolean);
+
+        const runTimeSites =
+            runTimeCapableSites
+                .map(({ site, index }) => {
+                    const periodRows =
+                        getFilteredRows(
+                            site.hourly || []
+                        );
+
+                    const rowsByDate = {};
+
+                    periodRows.forEach(row => {
+                        if (!rowsByDate[row.date]) {
+                            rowsByDate[row.date] = [];
+                        }
+
+                        rowsByDate[row.date].push(row);
+                    });
+
+                    const validDates =
+                        Object.keys(rowsByDate)
+                            .filter(date =>
+                                state.timeRange === '24h' ||
+                                hasEnoughDailyReadings(
+                                    rowsByDate[date]
+                                )
+                            );
+
+                    const validRows =
+                        validDates.flatMap(date =>
+                            rowsByDate[date]
+                        );
+
+                    const runHourValues =
+                        validRows
+                            .map(row =>
+                                row.operationalMetrics
+                                    ?.chpRunHours
+                            )
+                            .filter(value =>
+                                Number.isFinite(value)
+                            );
+
+                    if (runHourValues.length === 0) {
+                        return {
+                            name: site.name,
+
+                            colour:
+                                getComparisonSiteColor(
+                                    site,
+                                    index
+                                ),
+
+                            runningHours: null,
+                            coveredHours: null,
+                            runningPercentage: null
+                        };
+                    }
+
+                    const runningHours =
+                        runHourValues.reduce(
+                            (total, value) =>
+                                total + value,
+                            0
+                        );
+
+                    const coveredHours =
+                        state.timeRange === '24h'
+                            ? 24
+                            : validDates.length * 24;
+
+                    const runningPercentage =
+                        coveredHours > 0
+                            ? runningHours /
+                            coveredHours *
+                            100
+                            : null;
+
+                    if (
+                        !Number.isFinite(
+                            runningPercentage
+                        )
+                    ) {
+                        return null;
+                    }
+
+                    return {
+                        name: site.name,
+                        colour:
+                            getComparisonSiteColor(
+                                site,
+                                index
+                            ),
+                        runningHours,
+                        coveredHours,
+                        runningPercentage
+                    };
+                });
+        
+            const chpRunTimeCard =
+                chpRunTimeCanvas.closest('.card');
+
+            if (runTimeCapableSites.length === 0) {
+                if (chpRunTimeCard) {
+                    chpRunTimeCard.style.display =
+                        'none';
+                }
+            } else {
+                if (chpRunTimeCard) {
+                    chpRunTimeCard.style.display =
+                        '';
+                }
+            }
+        updateComparisonChartDataNote(
+            'comparisonChpRunTimeChart',
+            selectedSites.length,
+            runTimeCapableSites.length,
+
+            runTimeSites
+                .filter(item =>
+                    !Number.isFinite(
+                        item.runningPercentage
+                    )
+                )
+                .map(item => item.name)
+        );
+
+        const sitesWithRunTimeData =
+                        runTimeSites.filter(item =>
+                            Number.isFinite(
+                                item.runningPercentage
+                            )
+                        );
+
+        if (sitesWithRunTimeData.length > 0) {
+            comparisonChpRunTimeChart =
+                new Chart(
+                    chpRunTimeCanvas,
+                    {
+                        type: 'bar',
+
+                        data: {
+                            labels:
+                                sitesWithRunTimeData.map(item => {
+                                    const words =
+                                        item.name.split(' ');
+
+                                    const lines = [];
+                                    let currentLine = '';
+
+                                    words.forEach(word => {
+                                        const proposedLine =
+                                            currentLine
+                                                ? `${currentLine} ${word}`
+                                                : word;
+
+                                        if (
+                                            proposedLine.length > 18 &&
+                                            currentLine
+                                        ) {
+                                            lines.push(currentLine);
+                                            currentLine = word;
+                                        } else {
+                                            currentLine =
+                                                proposedLine;
+                                        }
+                                    });
+
+                                    if (currentLine) {
+                                        lines.push(currentLine);
+                                    }
+
+                                    return lines;
+                                }),
+
+                            datasets: [{
+                                label: 'CHP Running',
+
+                                data:
+                                    sitesWithRunTimeData.map(
+                                        item =>
+                                            item
+                                                .runningPercentage
+                                    ),
+
+                                backgroundColor:
+                                    sitesWithRunTimeData.map(item =>
+                                        Number.isFinite(
+                                            item.runningPercentage
+                                        )
+                                            ? item.colour
+                                            : '#475569'
+                                    ),
+
+                                borderWidth: 0,
+                                borderRadius: 4,
+                                maxBarThickness: 90,
+                                categoryPercentage: 0.72,
+                                barPercentage: 0.8
+                            }]
+                        },
+
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+
+                            layout: {
+                                padding: {
+                                    top: 14,
+                                }
+                            },
+
+                            plugins: {
+                                legend: {
+                                    display: false
+                                },
+
+                                tooltip: {
+                                    callbacks: {
+                                        label(context) {
+                                            const item =
+                                                sitesWithRunTimeData[
+                                                    context.dataIndex
+                                                ];
+                                                if (
+                                                    !Number.isFinite(
+                                                        item.runningPercentage
+                                                    )
+                                                ) {
+                                                    return 'No CHP run-hours data';
+                                                }
+
+                                            return [
+                                                `Running: ${
+                                                    item
+                                                        .runningPercentage
+                                                        .toFixed(1)
+                                                }%`,
+                                                `${
+                                                    item.runningHours
+                                                        .toLocaleString(
+                                                            'en-GB',
+                                                            {
+                                                                maximumFractionDigits: 1
+                                                            }
+                                                        )
+                                                } of ${
+                                                    item.coveredHours
+                                                        .toLocaleString(
+                                                            'en-GB',
+                                                            {
+                                                                maximumFractionDigits: 1
+                                                            }
+                                                        )
+                                                } hours`
+                                            ];
+                                        }
+                                    }
+                                }
+                            },
+
+                            scales: {
+                                x: {
+                                    ticks: {
+                                        color: '#94a3b8',
+
+                                        font: {
+                                            family: 'Outfit',
+                                            size: 10
+                                        },
+
+                                        autoSkip: false,
+                                        minRotation: 0,
+                                        maxRotation: 0,
+                                        padding: 8
+                                    },
+                                },
+
+                            y: {
+                                beginAtZero: true,
+                                max: 100,
+
+                                ticks: {
+                                    color: '#94a3b8',
+                                    callback(value) {
+                                        return `${value}%`;
+                                    }
+                                },
+
+                                grid: {
+                                    color:
+                                        'rgba(255,255,255,0.05)'
+                                },
+
+                                title: {
+                                    display: true,
+                                    text: 'CHP Running Time (%)',
+                                    color: '#64748b'
+                                }
+                            }
+                        }
+                    }
+                }
+            );
+
+            comparisonChpRunTimeChart.sitesWithoutData =
+                runTimeSites
+                    .filter(item =>
+                        !Number.isFinite(
+                            item.runningPercentage
+                        )
+                    )
+                    .map(item => item.name);
+
+            comparisonChpRunTimeChart.plottedSiteCount =
+                sitesWithRunTimeData.length;
+            
+            comparisonChpRunTimeChart.capableSiteCount =
+                runTimeCapableSites.length;
+
+            registerChart(
+                'comparisonChpRunTimeChart',
+                comparisonChpRunTimeChart,
+                'CHP Run Time',
+                null
+            );
+        } else {
+            const missingSiteNames =
+                runTimeSites
+                    .filter(item =>
+                        !Number.isFinite(
+                            item.runningPercentage
+                        )
+                    )
+                    .map(item => item.name);
+
+            renderComparisonChartEmptyState(
+                'comparisonChpRunTimeChart',
+                selectedSites.length,
+                runTimeCapableSites.length,
+                missingSiteNames
+            );
+        }
+    }
+
+    // Compare Chart 3: Solar Generation
+    const solarGenerationCanvas =
+        document.getElementById(
+            'comparisonSolarGenerationChart'
+        );
+
+    if (solarGenerationCanvas) {
+        const solarGenerationCard =
+            solarGenerationCanvas.closest('.card');
+
+        const solarCapableSites =
+            selectedSites
+                .map((site, index) => {
+                    const hasSolarProfile =
+                        (site.hourly || []).some(row =>
+                            Array.isArray(
+                                row.operationalMetrics
+                                    ?.solarProfile
+                            ) &&
+                            row.operationalMetrics
+                                .solarProfile
+                                .some(series =>
+                                    Number.isFinite(
+                                        series?.valueKW
+                                    )
+                                )
+                        );
+
+                    if (!hasSolarProfile) {
+                        return null;
+                    }
+
+                    return {
+                        site,
+                        index
+                    };
+                })
+                .filter(Boolean);
+
+        if (solarCapableSites.length === 0) {
+            if (solarGenerationCard) {
+                solarGenerationCard.style.display =
+                    'none';
+            }
+        } else {
+            if (solarGenerationCard) {
+                solarGenerationCard.style.display =
+                    '';
+            }
+
+            const solarGenerationDatasets =
+                solarCapableSites.map(
+                    ({ site, index }) => {
+                        const colour =
+                            getComparisonSiteColor(
+                                site,
+                                index
+                            );
+
+                        const data =
+                            buildSiteMetricSeries(
+                                site,
+
+                                metrics => {
+                                    const solarProfile =
+                                        metrics.solarProfile;
+
+                                    if (
+                                        !Array.isArray(
+                                            solarProfile
+                                        )
+                                    ) {
+                                        return null;
+                                    }
+
+                                    const values =
+                                        solarProfile
+                                            .map(series =>
+                                                series?.valueKW
+                                            )
+                                            .filter(value =>
+                                                Number.isFinite(
+                                                    value
+                                                )
+                                            );
+
+                                    if (
+                                        values.length === 0
+                                    ) {
+                                        return null;
+                                    }
+
+                                    return values.reduce(
+                                        (total, value) =>
+                                            total + value,
+                                        0
+                                    );
+                                },
+
+                                'power'
+                            );
+
+                        return {
+                            label: site.name,
+                            data,
+                            borderColor: colour,
+
+                            backgroundColor:
+                                `${colour}18`,
+
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.3,
+
+                            pointRadius:
+                                state.timeRange === '24h'
+                                    ? 2
+                                    : 0,
+
+                            spanGaps: false
+                        };
+                    }
+                );
+
+            const solarSitesWithoutPeriodData =
+                solarGenerationDatasets
+                    .filter(dataset =>
+                        !dataset.data.some(value =>
+                            Number.isFinite(value)
+                        )
+                    )
+                    .map(dataset =>
+                        dataset.label
+                    );
+
+            updateComparisonChartDataNote(
+                'comparisonSolarGenerationChart',
+                selectedSites.length,
+                solarCapableSites.length,
+                solarSitesWithoutPeriodData
+            );
+
+            const plottedSolarDatasets =
+                solarGenerationDatasets.filter(
+                    dataset =>
+                        dataset.data.some(value =>
+                            Number.isFinite(value)
+                        )
+                );
+
+            if (plottedSolarDatasets.length > 0) {
+                const solarUnit =
+                    state.timeRange !== '24h' &&
+                    state.profileAggregation ===
+                        'total'
+                        ? 'kWh'
+                        : 'kW';
+
+                comparisonSolarGenerationChart =
+                    new Chart(
+                        solarGenerationCanvas,
+                        {
+                            type: 'line',
+
+                            data: {
+                                labels,
+                                datasets:
+                                    plottedSolarDatasets
+                            },
+
+                            options:
+                                commonOptions(
+                                    `Solar Generation (${solarUnit})`
+                                )
+                        }
+                    );
+
+                comparisonSolarGenerationChart
+                    .sitesWithoutData =
+                        solarSitesWithoutPeriodData;
+
+                comparisonSolarGenerationChart.capableSiteCount =
+                    solarCapableSites.length;
+
+                comparisonSolarGenerationChart.plottedSiteCount =
+                    plottedSolarDatasets.length;
+
+                registerChart(
+                    'comparisonSolarGenerationChart',
+                    comparisonSolarGenerationChart,
+                    'Solar Generation',
+                    null
+                );
+            } else {
+                renderComparisonChartEmptyState(
+                    'comparisonSolarGenerationChart',
+                    selectedSites.length,
+                    solarCapableSites.length,
+                    solarSitesWithoutPeriodData
+                );
+            }
+        }
+    }
+
+    // Compare Chart 4: BESS State of Charge
+    const bessProfileCanvas =
+        document.getElementById(
+            'comparisonBessProfileChart'
+        );
+
+    if (bessProfileCanvas) {
+        const bessProfileCard =
+            bessProfileCanvas.closest('.card');
+
+        // Include only sites whose telemetry source actually
+        // supplies State of Charge somewhere.
+        const stateOfChargeCapableSites =
+            selectedSites
+                .map((site, index) => {
+                    const supportsStateOfCharge =
+                        (site.hourly || []).some(row =>
+                            Number.isFinite(
+                                row.operationalMetrics
+                                    ?.batteryProfile
+                                    ?.stateOfCharge
+                            )
+                        );
+
+                    if (!supportsStateOfCharge) {
+                        return null;
+                    }
+
+                    return {
+                        site,
+                        index
+                    };
+                })
+                .filter(Boolean);
+
+        if (
+            stateOfChargeCapableSites.length === 0
+        ) {
+            if (bessProfileCard) {
+                bessProfileCard.style.display =
+                    'none';
+            }
+        } else {
+            if (bessProfileCard) {
+                bessProfileCard.style.display =
+                    '';
+            }
+
+            const stateOfChargeDatasets =
+                stateOfChargeCapableSites.map(
+                    ({ site, index }) => {
+                        const colour =
+                            getComparisonSiteColor(
+                                site,
+                                index
+                            );
+
+                        return {
+                            label: site.name,
+
+                            data:
+                                buildSiteMetricSeries(
+                                    site,
+
+                                    metrics =>
+                                        metrics
+                                            .batteryProfile
+                                            ?.stateOfCharge,
+
+                                    'latest'
+                                ),
+
+                            borderColor: colour,
+
+                            backgroundColor:
+                                `${colour}18`,
+
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.3,
+                            spanGaps: false,
+
+                            pointRadius:
+                                state.timeRange === '24h'
+                                    ? 2
+                                    : 0
+                        };
+                    }
+                );
+
+            const stateOfChargeSitesWithoutData =
+                stateOfChargeDatasets
+                    .filter(dataset =>
+                        !dataset.data.some(value =>
+                            Number.isFinite(value)
+                        )
+                    )
+                    .map(dataset =>
+                        dataset.label
+                    );
+
+            updateComparisonChartDataNote(
+                'comparisonBessProfileChart',
+                selectedSites.length,
+                stateOfChargeCapableSites.length,
+                stateOfChargeSitesWithoutData
+            );
+
+            const plottedStateOfChargeDatasets =
+                stateOfChargeDatasets.filter(
+                    dataset =>
+                        dataset.data.some(value =>
+                            Number.isFinite(value)
+                        )
+                );
+
+            if (
+                plottedStateOfChargeDatasets.length > 0
+            ) {
+                comparisonBessProfileChart =
+                    new Chart(
+                        bessProfileCanvas,
+                        {
+                            type: 'line',
+
+                            data: {
+                                labels,
+
+                                datasets:
+                                    plottedStateOfChargeDatasets
+                            },
+
+                            options: {
+                                ...commonOptions(
+                                    'BESS State of Charge (%)'
+                                ),
+
+                                scales: {
+                                    ...commonOptions(
+                                        'BESS State of Charge (%)'
+                                    ).scales,
+
+                                    y: {
+                                        ...commonOptions(
+                                            'BESS State of Charge (%)'
+                                        ).scales.y,
+
+                                        min: 0,
+                                        max: 100,
+
+                                        ticks: {
+                                            color: '#94a3b8',
+
+                                            callback(value) {
+                                                return `${value}%`;
+                                            }
+                                        },
+
+                                        title: {
+                                            display: true,
+                                            text:
+                                                'BESS State of Charge (%)',
+                                            color: '#64748b'
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    );
+
+                comparisonBessProfileChart
+                    .sitesWithoutData =
+                        stateOfChargeSitesWithoutData;
+
+                comparisonBessProfileChart.capableSiteCount =
+                    stateOfChargeCapableSites.length;
+
+                comparisonBessProfileChart
+                    .plottedSiteCount =
+                        plottedStateOfChargeDatasets
+                            .length;
+
+                registerChart(
+                    'comparisonBessProfileChart',
+                    comparisonBessProfileChart,
+                    'BESS State of Charge',
+                    null
+                );
+            } else {
+                renderComparisonChartEmptyState(
+                    'comparisonBessProfileChart',
+                    selectedSites.length,
+                    stateOfChargeCapableSites.length,
+                    stateOfChargeSitesWithoutData
+                );
+            }
+        }
+    }
+
+    // Compare Chart 5: Combined Heat Pump Output
+    const heatPumpProfileCanvas =
+        document.getElementById(
+            'comparisonHeatPumpProfileChart'
+        );
+
+    if (heatPumpProfileCanvas) {
+        const heatPumpProfileCard =
+            heatPumpProfileCanvas.closest('.card');
+
+        // A site supports this chart when its telemetry
+        // contains at least one heat-pump heat-output field.
+        const heatPumpCapableSites =
+            selectedSites
+                .map((site, index) => {
+                    const supportsHeatPumps =
+                        (site.hourly || []).some(row => {
+                            const heatPumps =
+                                row.operationalMetrics
+                                    ?.heatPumpProfile;
+
+                            return (
+                                Array.isArray(heatPumps) &&
+                                heatPumps.some(heatPump =>
+                                    Number.isFinite(
+                                        heatPump?.heatKW
+                                    )
+                                )
+                            );
+                        });
+
+                    if (!supportsHeatPumps) {
+                        return null;
+                    }
+
+                    return {
+                        site,
+                        index
+                    };
+                })
+                .filter(Boolean);
+
+        if (heatPumpCapableSites.length === 0) {
+            if (heatPumpProfileCard) {
+                heatPumpProfileCard.style.display =
+                    'none';
+            }
+        } else {
+            if (heatPumpProfileCard) {
+                heatPumpProfileCard.style.display =
+                    '';
+            }
+
+            const heatPumpDatasets =
+                heatPumpCapableSites.map(
+                    ({ site, index }) => {
+                        const colour =
+                            getComparisonSiteColor(
+                                site,
+                                index
+                            );
+
+                        const data =
+                            buildSiteMetricSeries(
+                                site,
+
+                                metrics => {
+                                    const heatPumps =
+                                        metrics.heatPumpProfile;
+
+                                    if (
+                                        !Array.isArray(
+                                            heatPumps
+                                        )
+                                    ) {
+                                        return null;
+                                    }
+
+                                    const heatValues =
+                                        heatPumps
+                                            .map(heatPump =>
+                                                heatPump?.heatKW
+                                            )
+                                            .filter(value =>
+                                                Number.isFinite(
+                                                    value
+                                                )
+                                            );
+
+                                    // All heat-pump readings are missing.
+                                    if (
+                                        heatValues.length === 0
+                                    ) {
+                                        return null;
+                                    }
+
+                                    // Genuine zeroes remain part of the sum.
+                                    return heatValues.reduce(
+                                        (total, value) =>
+                                            total + value,
+                                        0
+                                    );
+                                },
+
+                                'power'
+                            );
+
+                        return {
+                            label: site.name,
+                            data,
+                            borderColor: colour,
+
+                            backgroundColor:
+                                `${colour}18`,
+
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.3,
+                            spanGaps: false,
+
+                            pointRadius:
+                                state.timeRange === '24h'
+                                    ? 2
+                                    : 0
+                        };
+                    }
+                );
+
+            const heatPumpSitesWithoutData =
+                heatPumpDatasets
+                    .filter(dataset =>
+                        !dataset.data.some(value =>
+                            Number.isFinite(value)
+                        )
+                    )
+                    .map(dataset =>
+                        dataset.label
+                    );
+
+            updateComparisonChartDataNote(
+                'comparisonHeatPumpProfileChart',
+                selectedSites.length,
+                heatPumpCapableSites.length,
+                heatPumpSitesWithoutData
+            );
+
+            const plottedHeatPumpDatasets =
+                heatPumpDatasets.filter(dataset =>
+                    dataset.data.some(value =>
+                        Number.isFinite(value)
+                    )
+                );
+
+            if (
+                plottedHeatPumpDatasets.length > 0
+            ) {
+                const heatPumpUnit =
+                    state.timeRange !== '24h' &&
+                    state.profileAggregation ===
+                        'total'
+                        ? 'kWh'
+                        : 'kW';
+
+                comparisonHeatPumpProfileChart =
+                    new Chart(
+                        heatPumpProfileCanvas,
+                        {
+                            type: 'line',
+
+                            data: {
+                                labels,
+
+                                datasets:
+                                    plottedHeatPumpDatasets
+                            },
+
+                            options:
+                                commonOptions(
+                                    `Combined Heat Pump Output (${heatPumpUnit})`
+                                )
+                        }
+                    );
+
+                comparisonHeatPumpProfileChart
+                    .sitesWithoutData =
+                        heatPumpSitesWithoutData;
+
+                comparisonHeatPumpProfileChart.capableSiteCount =
+                    heatPumpCapableSites.length;
+
+                comparisonHeatPumpProfileChart
+                    .plottedSiteCount =
+                        plottedHeatPumpDatasets.length;
+
+                registerChart(
+                    'comparisonHeatPumpProfileChart',
+                    comparisonHeatPumpProfileChart,
+                    'Heat Pump Output',
+                    null
+                );
+            } else {
+                renderComparisonChartEmptyState(
+                    'comparisonHeatPumpProfileChart',
+                    selectedSites.length,
+                    heatPumpCapableSites.length,
+                    heatPumpSitesWithoutData
+                );
+            }
+        }
+    }
+
+    // Compare Chart 6: Steam Output
     const steamCanvas =
         document.getElementById(
             'comparisonSteamOutputChart'
         );
 
     if (steamCanvas) {
-        comparisonSteamOutputChart =
-            new Chart(steamCanvas, {
-                type: 'line',
+        const steamCard =
+            steamCanvas.closest('.card');
 
-                data: {
-                    labels,
-                    datasets: steamDatasets
-                },
+        const steamCapableSites =
+            selectedSites
+                .map((site, index) => {
+                    const supportsSteam =
+                        (site.hourly || []).some(row => {
+                            const steamProfile =
+                                row.operationalMetrics
+                                    ?.steamProfile;
 
-                options: commonOptions('kWh')
+                            return (
+                                Array.isArray(
+                                    steamProfile
+                                ) &&
+                                steamProfile.some(series =>
+                                    Number.isFinite(
+                                        series?.valueKW
+                                    )
+                                )
+                            );
+                        });
+
+                    if (!supportsSteam) {
+                        return null;
+                    }
+
+                    return {
+                        site,
+                        index
+                    };
+                })
+                .filter(Boolean);
+
+        if (steamCapableSites.length === 0) {
+            if (steamCard) {
+                steamCard.style.display =
+                    'none';
+            }
+        } else {
+            if (steamCard) {
+                steamCard.style.display =
+                    '';
+            }
+
+            const steamSiteSeries =
+                steamCapableSites.map(
+                    ({ site, index }) => {
+                        const colour =
+                            getComparisonSiteColor(
+                                site,
+                                index
+                            );
+
+                        const chpSteamData =
+                            buildSiteMetricSeries(
+                                site,
+
+                                metrics => {
+                                    const steamProfile =
+                                        metrics.steamProfile;
+
+                                    if (
+                                        !Array.isArray(
+                                            steamProfile
+                                        )
+                                    ) {
+                                        return null;
+                                    }
+
+                                    const chpSteam =
+                                        steamProfile.find(
+                                            series =>
+                                                series?.key ===
+                                                    'chpSteam'
+                                        );
+
+                                    return Number.isFinite(
+                                        chpSteam?.valueKW
+                                    )
+                                        ? chpSteam.valueKW
+                                        : null;
+                                },
+
+                                'power'
+                            );
+
+                        const nonChpSteamData =
+                            buildSiteMetricSeries(
+                                site,
+
+                                metrics => {
+                                    const steamProfile =
+                                        metrics.steamProfile;
+
+                                    if (
+                                        !Array.isArray(
+                                            steamProfile
+                                        )
+                                    ) {
+                                        return null;
+                                    }
+
+                                    const nonChpValues =
+                                        steamProfile
+                                            .filter(series =>
+                                                series?.key !==
+                                                    'chpSteam'
+                                            )
+                                            .map(series =>
+                                                series?.valueKW
+                                            )
+                                            .filter(value =>
+                                                Number.isFinite(
+                                                    value
+                                                )
+                                            );
+
+                                    if (
+                                        nonChpValues.length === 0
+                                    ) {
+                                        return null;
+                                    }
+
+                                    return nonChpValues.reduce(
+                                        (total, value) =>
+                                            total + value,
+                                        0
+                                    );
+                                },
+
+                                'power'
+                            );
+
+                        const hasChpSteamData =
+                            chpSteamData.some(value =>
+                                Number.isFinite(value)
+                            );
+
+                        const hasNonChpSteamData =
+                            nonChpSteamData.some(value =>
+                                Number.isFinite(value)
+                            );
+
+                        return {
+                            name: site.name,
+                            colour,
+                            chpSteamData,
+                            nonChpSteamData,
+                            hasChpSteamData,
+                            hasNonChpSteamData,
+
+                            hasPeriodData:
+                                hasChpSteamData ||
+                                hasNonChpSteamData
+                        };
+                    }
+                );
+
+            const steamSitesWithoutData =
+                steamSiteSeries
+                    .filter(item =>
+                        !item.hasPeriodData
+                    )
+                    .map(item =>
+                        item.name
+                    );
+
+            updateComparisonChartDataNote(
+                'comparisonSteamOutputChart',
+                selectedSites.length,
+                steamCapableSites.length,
+                steamSitesWithoutData
+            );
+
+            const plottedSteamSites =
+                steamSiteSeries.filter(item =>
+                    item.hasPeriodData
+                );
+
+            const steamDatasets = [];
+
+            plottedSteamSites.forEach(item => {
+                if (item.hasChpSteamData) {
+                    steamDatasets.push({
+                        label:
+                            `${item.name} CHP Steam`,
+
+                        data:
+                            item.chpSteamData,
+
+                        borderColor:
+                            item.colour,
+
+                        backgroundColor:
+                            `${item.colour}18`,
+
+                        borderWidth: 2,
+                        borderDash: [],
+                        fill: false,
+                        tension: 0.3,
+                        spanGaps: false,
+
+                        pointRadius:
+                            state.timeRange === '24h'
+                                ? 2
+                                : 0
+                    });
+                }
+
+                if (item.hasNonChpSteamData) {
+                    steamDatasets.push({
+                        label:
+                            `${item.name} Boiler Steam`,
+
+                        data:
+                            item.nonChpSteamData,
+
+                        borderColor:
+                            item.colour,
+
+                        backgroundColor:
+                            'transparent',
+
+                        borderWidth: 2,
+                        borderDash: [5, 5],
+                        fill: false,
+                        tension: 0.3,
+                        spanGaps: false,
+
+                        pointRadius:
+                            state.timeRange === '24h'
+                                ? 2
+                                : 0
+                    });
+                }
             });
+
+            if (
+                plottedSteamSites.length > 0 &&
+                steamDatasets.length > 0
+            ) {
+                const steamUnit =
+                    state.timeRange !== '24h' &&
+                    state.profileAggregation ===
+                        'total'
+                        ? 'kWh'
+                        : 'kW';
+
+                comparisonSteamOutputChart =
+                    new Chart(
+                        steamCanvas,
+                        {
+                            type: 'line',
+
+                            data: {
+                                labels,
+                                datasets:
+                                    steamDatasets
+                            },
+
+                            options:
+                                commonOptions(
+                                    `Steam Output (${steamUnit})`
+                                )
+                        }
+                    );
+
+                comparisonSteamOutputChart
+                    .sitesWithoutData =
+                        steamSitesWithoutData;
+
+                comparisonSteamOutputChart.capableSiteCount =
+                    steamCapableSites.length;
+
+                comparisonSteamOutputChart
+                    .plottedSiteCount =
+                        plottedSteamSites.length;
+
+                registerChart(
+                    'comparisonSteamOutputChart',
+                    comparisonSteamOutputChart,
+                    'Steam Output',
+                    null
+                );
+            } else {
+                renderComparisonChartEmptyState(
+                    'comparisonSteamOutputChart',
+                    selectedSites.length,
+                    steamCapableSites.length,
+                    steamSitesWithoutData
+                );
+            }
+        }
     }
 
-    /*
-     * 4. LTHW Generated and Utilised
-     *
-     * Solid line = generated
-     * Dashed line = utilised
-     */
-    const lthwDatasets = [];
-
-    selectedSites.forEach((site, index) => {
-        lthwDatasets.push(
-            siteDataset(
-                site,
-                index,
-                'chpLthwGenerated',
-                'LTHW Generated'
-            )
-        );
-
-        lthwDatasets.push(
-            siteDataset(
-                site,
-                index,
-                'chpLthwUtilised',
-                'LTHW Utilised',
-                {
-                    borderDash: [5, 5]
-                }
-            )
-        );
-    });
-
+    // Compare Chart 7: LTHW Utilised
     const lthwCanvas =
         document.getElementById(
             'comparisonLthwProfileChart'
         );
 
     if (lthwCanvas) {
-        comparisonLthwProfileChart =
-            new Chart(lthwCanvas, {
-                type: 'line',
+        const lthwCard =
+            lthwCanvas.closest('.card');
 
-                data: {
-                    labels,
-                    datasets: lthwDatasets
-                },
-
-                options: commonOptions('kWh')
-            });
-    }
-
-    /*
-     * 5. Temperature Profile
-     *
-     * Uses the first standardised temperature field available
-     * for each site. Missing site metrics remain gaps.
-     */
-    const temperatureDatasets =
-        selectedSites.map((site, index) =>
-            siteDataset(
-                site,
-                index,
-                'returnTemp1',
-                'Temperature',
-                {
-                    aggregation: 'average'
+        const getLthwUtilisedKW =
+            metrics => {
+                if (
+                    Number.isFinite(
+                        metrics
+                            ?.chpLthwUtilisedKW
+                    )
+                ) {
+                    return metrics
+                        .chpLthwUtilisedKW;
                 }
-            )
-        );
 
-    const temperatureCanvas =
-        document.getElementById(
-            'comparisonTemperatureChart'
-        );
+                // Temporary support for synthetic sites,
+                // whose utilised value is half-hour energy.
+                if (
+                    Number.isFinite(
+                        metrics
+                            ?.chpLthwUtilised
+                    )
+                ) {
+                    return (
+                        metrics
+                            .chpLthwUtilised *
+                        2
+                    );
+                }
 
-    if (temperatureCanvas) {
-        comparisonTemperatureChart =
-            new Chart(temperatureCanvas, {
-                type: 'line',
+                return null;
+            };
 
-                data: {
-                    labels,
-                    datasets: temperatureDatasets
-                },
+        const lthwCapableSites =
+            selectedSites
+                .map((site, index) => {
+                    const supportsLthwUtilised =
+                        (site.hourly || [])
+                            .some(row =>
+                                Number.isFinite(
+                                    getLthwUtilisedKW(
+                                        row.operationalMetrics
+                                    )
+                                )
+                            );
 
-                options: commonOptions('°C')
-            });
+                    if (!supportsLthwUtilised) {
+                        return null;
+                    }
+
+                    return {
+                        site,
+                        index
+                    };
+                })
+                .filter(Boolean);
+
+        if (lthwCapableSites.length === 0) {
+            if (lthwCard) {
+                lthwCard.style.display =
+                    'none';
+            }
+        } else {
+            if (lthwCard) {
+                lthwCard.style.display =
+                    '';
+            }
+
+            const lthwDatasets =
+                lthwCapableSites.map(
+                    ({ site, index }) => {
+                        const colour =
+                            getComparisonSiteColor(
+                                site,
+                                index
+                            );
+
+                        return {
+                            label: site.name,
+
+                            data:
+                                buildSiteMetricSeries(
+                                    site,
+                                    getLthwUtilisedKW,
+                                    'power'
+                                ),
+
+                            borderColor: colour,
+
+                            backgroundColor:
+                                `${colour}18`,
+
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.3,
+                            spanGaps: false,
+
+                            pointRadius:
+                                state.timeRange === '24h'
+                                    ? 2
+                                    : 0
+                        };
+                    }
+                );
+
+            const lthwSitesWithoutData =
+                lthwDatasets
+                    .filter(dataset =>
+                        !dataset.data.some(value =>
+                            Number.isFinite(value)
+                        )
+                    )
+                    .map(dataset =>
+                        dataset.label
+                    );
+
+            updateComparisonChartDataNote(
+                'comparisonLthwProfileChart',
+                selectedSites.length,
+                lthwCapableSites.length,
+                lthwSitesWithoutData
+            );
+
+            const plottedLthwDatasets =
+                lthwDatasets.filter(dataset =>
+                    dataset.data.some(value =>
+                        Number.isFinite(value)
+                    )
+                );
+
+            if (
+                plottedLthwDatasets.length > 0
+            ) {
+                const lthwUnit =
+                    state.timeRange !== '24h' &&
+                    state.profileAggregation ===
+                        'total'
+                        ? 'kWh'
+                        : 'kW';
+
+                comparisonLthwProfileChart =
+                    new Chart(
+                        lthwCanvas,
+                        {
+                            type: 'line',
+
+                            data: {
+                                labels,
+
+                                datasets:
+                                    plottedLthwDatasets
+                            },
+
+                            options:
+                                commonOptions(
+                                    `LTHW Utilised (${lthwUnit})`
+                                )
+                        }
+                    );
+
+                comparisonLthwProfileChart
+                    .sitesWithoutData =
+                        lthwSitesWithoutData;
+
+                comparisonLthwProfileChart
+                    .capableSiteCount =
+                        lthwCapableSites.length;
+
+                comparisonLthwProfileChart
+                    .plottedSiteCount =
+                        plottedLthwDatasets.length;
+
+                registerChart(
+                    'comparisonLthwProfileChart',
+                    comparisonLthwProfileChart,
+                    'LTHW Utilised',
+                    null
+                );
+            } else {
+                renderComparisonChartEmptyState(
+                    'comparisonLthwProfileChart',
+                    selectedSites.length,
+                    lthwCapableSites.length,
+                    lthwSitesWithoutData
+                );
+            }
+        }
     }
 
-    /*
-     * 6. % MCR and Steam Pressure
-     *
-     * Steam pressure is read from operationalMetrics.
-     * % MCR remains the existing temporary pressure × 10
-     * approximation and should be replaced when the real
-     * definition is agreed.
-     */
-    const mcrPressureDatasets = [];
-
-    selectedSites.forEach((site, index) => {
-        const color =
-            getComparisonSiteColor(site, index);
-
-        const steamPressure =
-            buildSiteMetricSeries(
-                site,
-                'steamPressure',
-                'average'
-            );
-
-        const mcrApproximation =
-            steamPressure.map(value =>
-                value === null
-                    ? null
-                    : value * 10
-            );
-
-        mcrPressureDatasets.push({
-            label: `${site.name} % MCR`,
-            data: mcrApproximation,
-            borderColor: color,
-            backgroundColor: `${color}18`,
-            borderWidth: 2,
-            fill: false,
-            tension: 0.3,
-            pointRadius:
-                state.timeRange === '24h' ? 2 : 0,
-            spanGaps: false,
-            yAxisID: 'y'
-        });
-
-        mcrPressureDatasets.push({
-            label: `${site.name} Steam Pressure`,
-            data: steamPressure,
-            borderColor: color,
-            backgroundColor: 'transparent',
-            borderDash: [5, 5],
-            borderWidth: 2,
-            fill: false,
-            tension: 0.3,
-            pointRadius:
-                state.timeRange === '24h' ? 2 : 0,
-            spanGaps: false,
-            yAxisID: 'y1'
-        });
-    });
-
-    const mcrPressureCanvas =
+    // Compare Chart 8: LTHW Utilised vs Rejected
+    const lthwSplitCanvas =
         document.getElementById(
-            'comparisonMcrPressureChart'
+            'comparisonLthwSplitChart'
         );
 
-    if (mcrPressureCanvas) {
-        comparisonMcrPressureChart =
-            new Chart(mcrPressureCanvas, {
-                type: 'line',
+    if (lthwSplitCanvas) {
+        const lthwSplitCard =
+            lthwSplitCanvas.closest('.card');
 
-                data: {
-                    labels,
-                    datasets: mcrPressureDatasets
-                },
+        const lthwSplitCapableSites =
+            selectedSites
+                .map((site, index) => {
+                    const supportsLthwSplit =
+                        (site.hourly || []).some(row => {
+                            const metrics =
+                                row.operationalMetrics;
 
-                options: commonOptions(
-                    '% MCR',
-                    {
-                        y1: {
-                            beginAtZero: true,
-                            position: 'right',
+                            return (
+                                Number.isFinite(
+                                    metrics
+                                        ?.chpLthwUtilised
+                                ) &&
+                                Number.isFinite(
+                                    metrics
+                                        ?.chpLthwRejected
+                                )
+                            );
+                        });
 
-                            ticks: {
-                                color: '#fbbf24'
+                    if (!supportsLthwSplit) {
+                        return null;
+                    }
+
+                    return {
+                        site,
+                        index
+                    };
+                })
+                .filter(Boolean);
+
+        if (
+            lthwSplitCapableSites.length === 0
+        ) {
+            if (lthwSplitCard) {
+                lthwSplitCard.style.display =
+                    'none';
+            }
+        } else {
+            if (lthwSplitCard) {
+                lthwSplitCard.style.display =
+                    '';
+            }
+
+            const lthwSplitSites =
+                lthwSplitCapableSites.map(
+                    ({ site, index }) => {
+                        const periodRows =
+                            getFilteredRows(
+                                site.hourly || []
+                            );
+
+                        const rowsByDate = {};
+
+                        periodRows.forEach(row => {
+                            if (!rowsByDate[row.date]) {
+                                rowsByDate[row.date] = [];
+                            }
+
+                            rowsByDate[row.date].push(
+                                row
+                            );
+                        });
+
+                        const validRows =
+                            state.timeRange === '24h'
+                                ? periodRows
+                                : Object.values(
+                                    rowsByDate
+                                )
+                                    .filter(rows =>
+                                        hasEnoughDailyReadings(
+                                            rows
+                                        )
+                                    )
+                                    .flat();
+
+                        let utilisedKWh = 0;
+                        let rejectedKWh = 0;
+
+                        let hasUtilisedData =
+                            false;
+
+                        let hasRejectedData =
+                            false;
+
+                        validRows.forEach(row => {
+                            const metrics =
+                                row.operationalMetrics;
+
+                            const utilised =
+                                metrics
+                                    ?.chpLthwUtilised;
+
+                            const rejected =
+                                metrics
+                                    ?.chpLthwRejected;
+
+                            if (
+                                Number.isFinite(
+                                    utilised
+                                )
+                            ) {
+                                utilisedKWh +=
+                                    utilised;
+
+                                hasUtilisedData =
+                                    true;
+                            }
+
+                            if (
+                                Number.isFinite(
+                                    rejected
+                                )
+                            ) {
+                                rejectedKWh +=
+                                    rejected;
+
+                                hasRejectedData =
+                                    true;
+                            }
+                        });
+
+                        const generatedKWh =
+                            utilisedKWh +
+                            rejectedKWh;
+
+                        const hasPeriodData =
+                            hasUtilisedData &&
+                            hasRejectedData &&
+                            generatedKWh > 0;
+
+                        return {
+                            name: site.name,
+
+                            colour:
+                                getComparisonSiteColor(
+                                    site,
+                                    index
+                                ),
+
+                            utilisedPercentage:
+                                hasPeriodData
+                                    ? (
+                                        utilisedKWh /
+                                        generatedKWh
+                                    ) * 100
+                                    : null,
+
+                            rejectedPercentage:
+                                hasPeriodData
+                                    ? (
+                                        rejectedKWh /
+                                        generatedKWh
+                                    ) * 100
+                                    : null,
+
+                            utilisedKWh:
+                                hasPeriodData
+                                    ? utilisedKWh
+                                    : null,
+
+                            rejectedKWh:
+                                hasPeriodData
+                                    ? rejectedKWh
+                                    : null,
+
+                            generatedKWh:
+                                hasPeriodData
+                                    ? generatedKWh
+                                    : null,
+
+                            hasPeriodData
+                        };
+                    }
+                );
+
+            const lthwSplitSitesWithoutData =
+                lthwSplitSites
+                    .filter(item =>
+                        !item.hasPeriodData
+                    )
+                    .map(item =>
+                        item.name
+                    );
+
+            updateComparisonChartDataNote(
+                'comparisonLthwSplitChart',
+                selectedSites.length,
+                lthwSplitCapableSites.length,
+                lthwSplitSitesWithoutData
+            );
+
+            const plottedLthwSplitSites =
+                lthwSplitSites.filter(item =>
+                    item.hasPeriodData
+                );
+
+            if (
+                plottedLthwSplitSites.length > 0
+            ) {
+                const wrappedSiteLabels =
+                    plottedLthwSplitSites.map(
+                        item => {
+                            const words =
+                                item.name.split(' ');
+
+                            const lines = [];
+                            let currentLine = '';
+
+                            words.forEach(word => {
+                                const proposedLine =
+                                    currentLine
+                                        ? (
+                                            `${currentLine} ` +
+                                            word
+                                        )
+                                        : word;
+
+                                if (
+                                    proposedLine.length >
+                                        18 &&
+                                    currentLine
+                                ) {
+                                    lines.push(
+                                        currentLine
+                                    );
+
+                                    currentLine =
+                                        word;
+                                } else {
+                                    currentLine =
+                                        proposedLine;
+                                }
+                            });
+
+                            if (currentLine) {
+                                lines.push(
+                                    currentLine
+                                );
+                            }
+
+                            return lines;
+                        }
+                    );
+
+                const lthwSplitBarThickness =
+                    Math.min(
+                        90,
+                        Math.max(
+                            24,
+                            180 /
+                                plottedLthwSplitSites.length
+                        )
+                    );
+
+                comparisonLthwSplitChart =
+                    new Chart(
+                        lthwSplitCanvas,
+                        {
+                            type: 'bar',
+
+                            data: {
+                                labels:
+                                    wrappedSiteLabels,
+
+                                datasets: [
+                                    {
+                                        label:
+                                            'LTHW Utilised',
+
+                                        data:
+                                            plottedLthwSplitSites
+                                                .map(item =>
+                                                    item
+                                                        .utilisedPercentage
+                                                ),
+
+                                        backgroundColor:
+                                            plottedLthwSplitSites.map(
+                                                item => item.colour
+                                            ),
+
+                                        borderWidth: 0,
+                                        stack: 'lthw',
+                                        barThickness:
+                                            lthwSplitBarThickness,
+                                        maxBarThickness: 90
+                                    },
+                                    {
+                                        label:
+                                            'LTHW Rejected / to DAC',
+
+                                        data:
+                                            plottedLthwSplitSites
+                                                .map(item =>
+                                                    item
+                                                        .rejectedPercentage
+                                                ),
+
+                                        backgroundColor:
+                                            plottedLthwSplitSites.map(
+                                                item => `${item.colour}66`
+                                            ),
+
+
+                                        borderWidth: 0,
+                                        stack: 'lthw',
+                                        borderRadius: 3,
+                                        barThickness:
+                                            lthwSplitBarThickness,
+                                        maxBarThickness: 90
+                                    }
+                                ]
                             },
 
-                            grid: {
-                                drawOnChartArea: false
-                            },
+                            options: {
+                                responsive: true,
 
-                            title: {
-                                display: true,
-                                text: 'Steam pressure',
-                                color: '#fbbf24'
+                                maintainAspectRatio:
+                                    false,
+
+                                interaction: {
+                                    mode: 'index',
+                                    intersect: false
+                                },
+
+                                plugins: {
+                                    legend: {
+                                        display: false
+                                    },
+
+                                    tooltip: {
+                                        backgroundColor:
+                                            'rgba(15, 23, 42, 0.95)',
+
+                                        titleColor:
+                                            '#94a3b8',
+
+                                        bodyColor:
+                                            '#f8fafc',
+
+                                        callbacks: {
+                                            title(context) {
+                                                const item =
+                                                    plottedLthwSplitSites[
+                                                        context[0]
+                                                            .dataIndex
+                                                    ];
+
+                                                return item.name;
+                                            },
+
+                                            label(context) {
+                                                const item =
+                                                    plottedLthwSplitSites[
+                                                        context
+                                                            .dataIndex
+                                                    ];
+
+                                                const isUtilised =
+                                                    context
+                                                        .datasetIndex ===
+                                                    0;
+
+                                                const energy =
+                                                    isUtilised
+                                                        ? item
+                                                            .utilisedKWh
+                                                        : item
+                                                            .rejectedKWh;
+
+                                                return (
+                                                    `${context.dataset.label}: ` +
+                                                    `${context.raw.toFixed(1)}% ` +
+                                                    `(${energy.toLocaleString(
+                                                        'en-GB',
+                                                        {
+                                                            maximumFractionDigits:
+                                                                1
+                                                        }
+                                                    )} kWh)`
+                                                );
+                                            },
+
+                                            afterBody(context) {
+                                                const item =
+                                                    plottedLthwSplitSites[
+                                                        context[0]
+                                                            .dataIndex
+                                                    ];
+
+                                                return (
+                                                    `Total generated: ` +
+                                                    `${item.generatedKWh.toLocaleString(
+                                                        'en-GB',
+                                                        {
+                                                            maximumFractionDigits:
+                                                                1
+                                                        }
+                                                    )} kWh`
+                                                );
+                                            }
+                                        }
+                                    }
+                                },
+
+                                scales: {
+                                    x: {
+                                        stacked: true,
+
+                                        ticks: {
+                                            color:
+                                                '#94a3b8',
+
+                                            autoSkip: false,
+
+                                            minRotation: 0,
+                                            maxRotation: 0,
+                                            padding: 8,
+
+                                            font: {
+                                                family:
+                                                    'Outfit',
+
+                                                size: 10
+                                            }
+                                        },
+
+                                        grid: {
+                                            display: false
+                                        }
+                                    },
+
+                                    y: {
+                                        stacked: true,
+                                        beginAtZero: true,
+                                        min: 0,
+                                        max: 100,
+
+                                        ticks: {
+                                            color:
+                                                '#94a3b8',
+
+                                            callback(value) {
+                                                return `${value}%`;
+                                            }
+                                        },
+
+                                        grid: {
+                                            color:
+                                                'rgba(255,255,255,0.05)'
+                                        },
+
+                                        title: {
+                                            display: true,
+
+                                            text:
+                                                'LTHW Generated (%)',
+
+                                            color:
+                                                '#64748b'
+                                        }
+                                    }
+                                }
                             }
                         }
-                    }
-                )
-            });
+                    );
+
+                comparisonLthwSplitChart
+                    .sitesWithoutData =
+                        lthwSplitSitesWithoutData;
+
+                comparisonLthwSplitChart
+                    .capableSiteCount =
+                        lthwSplitCapableSites.length;
+
+                comparisonLthwSplitChart
+                    .plottedSiteCount =
+                        plottedLthwSplitSites.length;
+
+                comparisonLthwSplitChart.chartDescription =
+                    'Bright = LTHW utilised • Muted = LTHW rejected / to DAC';
+
+                registerChart(
+                    'comparisonLthwSplitChart',
+                    comparisonLthwSplitChart,
+                    'LTHW Utilised vs Rejected',
+                    null
+                );
+            } else {
+                renderComparisonChartEmptyState(
+                    'comparisonLthwSplitChart',
+                    selectedSites.length,
+                    lthwSplitCapableSites.length,
+                    lthwSplitSitesWithoutData
+                );
+            }
+        }
     }
 }
-
-function renderSelectedOperationalComparisonCharts() {
-    if (typeof Chart === 'undefined') {
-        return;
-    }
-
-    const selectedSites = getComparisonSiteData();
-
-    if (selectedSites.length < 2) {
-        return;
-    }
-
-    const siteDataGrouped = {};
-
-    selectedSites.forEach(site => {
-        siteDataGrouped[site.name] =
-            groupOperationalBuckets(site);
-    });
-
-    let dateKeys;
-    let labels;
-
-    if (state.timeRange === '24h') {
-        const axis = get24HourAxis();
-
-        dateKeys = axis.map(point => point.key);
-        labels = axis.map(point => point.label);
-    } else {
-        dateKeys = getDateAxis([]);
-        labels = dateKeys.map(formatBucketLabel);
-    }
-
-    const rangeText =
-        state.timeRange === '24h'
-            ? 'Half-Hourly'
-            : 'Daily';
-
-    const availabilityLabel =
-        document.getElementById(
-            'comparisonLabelAvailability'
-        );
-
-    const electricityLabel =
-        document.getElementById(
-            'comparisonLabelElectricity'
-        );
-
-    const lthwLabel =
-        document.getElementById(
-            'comparisonLabelLthw'
-        );
-
-    if (availabilityLabel) {
-        availabilityLabel.textContent =
-            `${rangeText} CHP Availability (Hours)`;
-    }
-
-    if (electricityLabel) {
-        electricityLabel.textContent =
-            `${rangeText} CHP Generated Electricity (MWh)`;
-    }
-
-    if (lthwLabel) {
-        lthwLabel.textContent =
-            `${rangeText} CHP LTHW Utilisation (MWh)`;
-    }
-
-    const allHeatValues = [];
-    const allAvailabilityValues = [];
-    const allElectricityValues = [];
-    const allLthwValues = [];
-
-    const heatDatasets = selectedSites.map(
-        (site, index) => {
-            const color = getComparisonSiteColor(site, index)
-
-            const data = dateKeys.map(key => {
-                const bucket =
-                    siteDataGrouped[site.name][key];
-
-                if (!bucket) {
-                    return null;
-                }
-
-                const value = Number(
-                    bucket.heat.toFixed(1)
-                );
-
-                allHeatValues.push(value);
-
-                return value;
-            });
-
-            return {
-                label: site.name,
-                data,
-                borderColor: color,
-                backgroundColor: `${color}22`,
-                fill: false,
-                tension: 0.3,
-                pointRadius:
-                    state.timeRange === '24h' ||
-                    dateKeys.length <= 20
-                        ? 3
-                        : 0,
-                spanGaps: false
-            };
-        }
-    );
-
-    const availabilityDatasets = selectedSites.map(
-        (site, index) => {
-            const color = getComparisonSiteColor(site, index)
-
-            const data = dateKeys.map(key => {
-                const bucket =
-                    siteDataGrouped[site.name][key];
-
-                if (!bucket) {
-                    return null;
-                }
-
-                const value = Number(
-                    (bucket.count * 0.5).toFixed(1)
-                );
-
-                allAvailabilityValues.push(value);
-
-                return value;
-            });
-
-            return {
-                label: site.name,
-                data,
-                borderColor: color,
-                backgroundColor: `${color}22`,
-                fill: false,
-                tension: 0.3,
-                pointRadius:
-                    state.timeRange === '24h' ||
-                    dateKeys.length <= 20
-                        ? 3
-                        : 0,
-                spanGaps: false
-            };
-        }
-    );
-
-    const availabilityTarget = dateKeys.map(() =>
-        state.timeRange === '24h' ? 0.5 : 24
-    );
-
-    availabilityDatasets.push({
-        label: 'Target',
-        data: availabilityTarget,
-        borderColor: '#f8fafc',
-        borderDash: [4, 4],
-        borderWidth: 2,
-        pointRadius: 0,
-        fill: false,
-        tension: 0
-    });
-
-    const electricityDatasets = selectedSites.map(
-        (site, index) => {
-            const color = getComparisonSiteColor(site, index)
-
-            const data = dateKeys.map(key => {
-                const bucket =
-                    siteDataGrouped[site.name][key];
-
-                if (!bucket) {
-                    return null;
-                }
-
-                const value = Number(
-                    bucket.elec.toFixed(3)
-                );
-
-                allElectricityValues.push(value);
-
-                return value;
-            });
-
-            return {
-                label: site.name,
-                data,
-                borderColor: color,
-                backgroundColor: `${color}22`,
-                fill: false,
-                tension: 0.3,
-                pointRadius:
-                    state.timeRange === '24h' ||
-                    dateKeys.length <= 20
-                        ? 3
-                        : 0,
-                spanGaps: false
-            };
-        }
-    );
-
-    const lthwDatasets = selectedSites.map(
-        (site, index) => {
-            const color = getComparisonSiteColor(site, index)
-
-            const data = dateKeys.map(key => {
-                const bucket =
-                    siteDataGrouped[site.name][key];
-
-                if (!bucket) {
-                    return null;
-                }
-
-                // Existing approximation retained temporarily.
-                const value = Number(
-                    (bucket.gas * 0.9).toFixed(3)
-                );
-
-                allLthwValues.push(value);
-
-                return value;
-            });
-
-            return {
-                label: site.name,
-                data,
-                borderColor: color,
-                backgroundColor: `${color}22`,
-                fill: false,
-                tension: 0.3,
-                pointRadius:
-                    state.timeRange === '24h' ||
-                    dateKeys.length <= 20
-                        ? 3
-                        : 0,
-                spanGaps: false
-            };
-        }
-    );
-
-    if (comparisonHeatChart) {
-        comparisonHeatChart.destroy();
-    }
-
-    if (comparisonAvailabilityChart) {
-        comparisonAvailabilityChart.destroy();
-    }
-
-    if (comparisonElectricityChart) {
-        comparisonElectricityChart.destroy();
-    }
-
-    if (comparisonLthwChart) {
-        comparisonLthwChart.destroy();
-    }
-
-    const heatCanvas =
-        document.getElementById('comparisonHeatChart');
-
-    const availabilityCanvas =
-        document.getElementById(
-            'comparisonAvailabilityChart'
-        );
-
-    const electricityCanvas =
-        document.getElementById(
-            'comparisonElectricityChart'
-        );
-
-    const lthwCanvas =
-        document.getElementById(
-            'comparisonLthwChart'
-        );
-
-    if (heatCanvas) {
-        comparisonHeatChart = new Chart(
-            heatCanvas,
-            {
-                type: 'line',
-                data: {
-                    labels,
-                    datasets: heatDatasets
-                },
-                options: chartOpts(
-                    'kWh',
-                    allHeatValues
-                )
-            }
-        );
-    }
-
-    if (availabilityCanvas) {
-        comparisonAvailabilityChart = new Chart(
-            availabilityCanvas,
-            {
-                type: 'line',
-                data: {
-                    labels,
-                    datasets:
-                        availabilityDatasets
-                },
-                options: chartOpts(
-                    'Hours',
-                    allAvailabilityValues,
-                    availabilityTarget
-                )
-            }
-        );
-    }
-
-    if (electricityCanvas) {
-        comparisonElectricityChart = new Chart(
-            electricityCanvas,
-            {
-                type: 'line',
-                data: {
-                    labels,
-                    datasets:
-                        electricityDatasets
-                },
-                options: chartOpts(
-                    'MWh',
-                    allElectricityValues
-                )
-            }
-        );
-    }
-
-    if (lthwCanvas) {
-        comparisonLthwChart = new Chart(
-            lthwCanvas,
-            {
-                type: 'line',
-                data: {
-                    labels,
-                    datasets: lthwDatasets
-                },
-                options: chartOpts(
-                    'MWh',
-                    allLthwValues
-                )
-            }
-        );
-    }
-}
-
 
 async function addSelectedComparisonSite() {
     const select = document.getElementById('comparisonSiteSelect');
@@ -9681,6 +10988,16 @@ function showDashboardPage(pageName) {
         comparePage.style.display =
             pageName === 'compare' ? 'block' : 'none';
     }
+
+    const extractButton =
+        document.getElementById('extractDataButton');
+
+    if (extractButton) {
+        extractButton.style.display =
+            pageName === 'site'
+                ? ''
+                : 'none';
+    }
 }
 
 async function exportPDF() {
@@ -9714,36 +11031,539 @@ async function exportPDF() {
 }
 
 function extractData() {
-    // Generate CSV content: Site, Date, Actual Gas (MWh), Actual Elec (MWh), Expected Total (MWh)
-    let csvContent = "Site,Date,Actual Gas (MWh),Actual Elec (MWh),Expected Total (MWh)\n";
-    
-    const filteredData = state.selectedSite === 'all' 
-        ? state.data 
-        : state.data.filter(s => s.name === state.selectedSite);
+    if (
+        state.viewMode !== 'site' ||
+        !state.selectedSite ||
+        state.selectedSite === 'all'
+    ) {
+        alert(
+            'Select an individual site before exporting data.'
+        );
+        return;
+    }
 
-    filteredData.forEach(site => {
-        // Group by date to provide "Daily" data as requested
-        const daily = {};
-        site.hourly.forEach(h => {
-            if (!daily[h.date]) daily[h.date] = { gas: 0, elec: 0, exp: 0 };
-            daily[h.date].gas += h.actualGas || 0;
-            daily[h.date].elec += h.actualElec || 0;
-            daily[h.date].exp += (h.expectedGas || 0) + (h.expectedElec || 0);
-        });
+    const site = state.data.find(
+        item => item.name === state.selectedSite
+    );
 
-        Object.keys(daily).sort().forEach(date => {
-            csvContent += `${site.name},${date},${daily[date].gas.toFixed(3)},${daily[date].elec.toFixed(3)},${daily[date].exp.toFixed(3)}\n`;
+    if (!site) {
+        alert('The selected site could not be found.');
+        return;
+    }
+
+    const rows = getFilteredRows(
+        site.hourly || []
+    );
+
+    if (rows.length === 0) {
+        alert(
+            'No telemetry is available for this site in the selected period.'
+        );
+        return;
+    }
+
+    const sumProfileValues = (
+        profile,
+        valueField
+    ) => {
+        if (!Array.isArray(profile)) {
+            return null;
+        }
+
+        const values = profile
+            .map(item => item?.[valueField])
+            .filter(value =>
+                Number.isFinite(value)
+            );
+
+        if (values.length === 0) {
+            return null;
+        }
+
+        return values.reduce(
+            (total, value) => total + value,
+            0
+        );
+    };
+
+    const getProfileSeries = (
+        profile,
+        seriesKey
+    ) => {
+        if (!Array.isArray(profile)) {
+            return null;
+        }
+
+        return (
+            profile.find(
+                series =>
+                    series?.key === seriesKey
+            ) || null
+        );
+    };
+
+    const siteSupportsMetric = (
+        fieldName
+    ) => {
+        return rows.some(row => {
+            const metrics =
+                row.operationalMetrics;
+
+            return (
+                metrics &&
+                fieldName in metrics
+            );
         });
+    };
+
+    const siteSupportsBatteryMetric = (
+        fieldName
+    ) => {
+        return rows.some(row => {
+            const battery =
+                row.operationalMetrics
+                    ?.batteryProfile;
+
+            return (
+                battery &&
+                fieldName in battery
+            );
+        });
+    };
+
+    const siteSupportsProfileSeries = (
+        profileName,
+        seriesKey
+    ) => {
+        return rows.some(row => {
+            const profile =
+                row.operationalMetrics
+                    ?.[profileName];
+
+            return (
+                Array.isArray(profile) &&
+                profile.some(series =>
+                    series?.key === seriesKey
+                )
+            );
+        });
+    };
+
+    const exportColumns = [
+        {
+            header:
+                'CHP Generated Electricity (kW)',
+            supported:
+                siteSupportsMetric(
+                    'generationKW'
+                ),
+            getValue: metrics =>
+                metrics.generationKW
+        },
+        {
+            header:
+                'Imported Electricity (kW)',
+            supported:
+                siteSupportsMetric(
+                    'importKW'
+                ),
+            getValue: metrics =>
+                metrics.importKW
+        },
+        {
+            header:
+                'Exported Electricity (kW)',
+            supported:
+                siteSupportsMetric(
+                    'exportKW'
+                ),
+            getValue: metrics =>
+                metrics.exportKW
+        },
+        {
+            header:
+                'CHP Run Hours',
+            supported:
+                siteSupportsMetric(
+                    'chpRunHours'
+                ),
+            getValue: metrics =>
+                metrics.chpRunHours
+        },
+        {
+            header:
+                'Solar Generation (kW)',
+            supported:
+                siteSupportsProfileSeries(
+                    'solarProfile',
+                    'solar1'
+                ) ||
+                siteSupportsProfileSeries(
+                    'solarProfile',
+                    'solar2'
+                ) ||
+                siteSupportsProfileSeries(
+                    'solarProfile',
+                    'solar3'
+                ) ||
+                siteSupportsProfileSeries(
+                    'solarProfile',
+                    'solar4'
+                ),
+            getValue: metrics =>
+                sumProfileValues(
+                    metrics.solarProfile,
+                    'valueKW'
+                )
+        },
+        {
+            header:
+                'BESS Charging (kW)',
+            supported:
+                siteSupportsBatteryMetric(
+                    'chargeKW'
+                ),
+            getValue: metrics =>
+                metrics.batteryProfile
+                    ?.chargeKW
+        },
+        {
+            header:
+                'BESS Discharging (kW)',
+            supported:
+                siteSupportsBatteryMetric(
+                    'dischargeKW'
+                ),
+            getValue: metrics =>
+                metrics.batteryProfile
+                    ?.dischargeKW
+        },
+        {
+            header:
+                'BESS State of Charge (%)',
+            supported:
+                siteSupportsBatteryMetric(
+                    'stateOfCharge'
+                ),
+            getValue: metrics =>
+                metrics.batteryProfile
+                    ?.stateOfCharge
+        },
+        {
+            header:
+                'ASHP 1 Heat Output (kW)',
+            supported:
+                siteSupportsProfileSeries(
+                    'heatPumpProfile',
+                    'ashp1'
+                ),
+            getValue: metrics =>
+                getProfileSeries(
+                    metrics.heatPumpProfile,
+                    'ashp1'
+                )?.heatKW
+        },
+        {
+            header:
+                'ASHP 1 COP',
+            supported:
+                siteSupportsProfileSeries(
+                    'heatPumpProfile',
+                    'ashp1'
+                ),
+            getValue: metrics =>
+                getProfileSeries(
+                    metrics.heatPumpProfile,
+                    'ashp1'
+                )?.cop
+        },
+        {
+            header:
+                'ASHP 2 Heat Output (kW)',
+            supported:
+                siteSupportsProfileSeries(
+                    'heatPumpProfile',
+                    'ashp2'
+                ),
+            getValue: metrics =>
+                getProfileSeries(
+                    metrics.heatPumpProfile,
+                    'ashp2'
+                )?.heatKW
+        },
+        {
+            header:
+                'ASHP 2 COP',
+            supported:
+                siteSupportsProfileSeries(
+                    'heatPumpProfile',
+                    'ashp2'
+                ),
+            getValue: metrics =>
+                getProfileSeries(
+                    metrics.heatPumpProfile,
+                    'ashp2'
+                )?.cop
+        },
+        {
+            header:
+                'WSHP Heat Output (kW)',
+            supported:
+                siteSupportsProfileSeries(
+                    'heatPumpProfile',
+                    'wshp'
+                ),
+            getValue: metrics =>
+                getProfileSeries(
+                    metrics.heatPumpProfile,
+                    'wshp'
+                )?.heatKW
+        },
+        {
+            header:
+                'WSHP COP',
+            supported:
+                siteSupportsProfileSeries(
+                    'heatPumpProfile',
+                    'wshp'
+                ),
+            getValue: metrics =>
+                getProfileSeries(
+                    metrics.heatPumpProfile,
+                    'wshp'
+                )?.cop
+        },
+        {
+            header:
+                'CHP Steam Output (kW)',
+            supported:
+                siteSupportsProfileSeries(
+                    'steamProfile',
+                    'chpSteam'
+                ),
+            getValue: metrics =>
+                getProfileSeries(
+                    metrics.steamProfile,
+                    'chpSteam'
+                )?.valueKW
+        },
+        {
+            header:
+                'Combi Steam Output (kW)',
+            supported:
+                siteSupportsProfileSeries(
+                    'steamProfile',
+                    'combiSteam'
+                ),
+            getValue: metrics =>
+                getProfileSeries(
+                    metrics.steamProfile,
+                    'combiSteam'
+                )?.valueKW
+        },
+        {
+            header:
+                'Boiler 1 Steam Output (kW)',
+            supported:
+                siteSupportsProfileSeries(
+                    'steamProfile',
+                    'boiler1Steam'
+                ),
+            getValue: metrics =>
+                getProfileSeries(
+                    metrics.steamProfile,
+                    'boiler1Steam'
+                )?.valueKW
+        },
+        {
+            header:
+                'Boiler 2 Steam Output (kW)',
+            supported:
+                siteSupportsProfileSeries(
+                    'steamProfile',
+                    'boiler2Steam'
+                ),
+            getValue: metrics =>
+                getProfileSeries(
+                    metrics.steamProfile,
+                    'boiler2Steam'
+                )?.valueKW
+        },
+        {
+            header:
+                'Boiler 3 Steam Output (kW)',
+            supported:
+                siteSupportsProfileSeries(
+                    'steamProfile',
+                    'boiler3Steam'
+                ),
+            getValue: metrics =>
+                getProfileSeries(
+                    metrics.steamProfile,
+                    'boiler3Steam'
+                )?.valueKW
+        },
+        {
+            header:
+                'Fired Boiler Steam Output (kW)',
+            supported:
+                siteSupportsProfileSeries(
+                    'steamProfile',
+                    'firedBoilerSteam'
+                ),
+            getValue: metrics =>
+                getProfileSeries(
+                    metrics.steamProfile,
+                    'firedBoilerSteam'
+                )?.valueKW
+        },
+        {
+            header:
+                'CHP LTHW Generated (kW)',
+            supported:
+                siteSupportsMetric(
+                    'chpLthwGeneratedKW'
+                ),
+            getValue: metrics =>
+                metrics.chpLthwGeneratedKW
+        },
+        {
+            header:
+                'CHP LTHW Utilised (kW)',
+            supported:
+                siteSupportsMetric(
+                    'chpLthwUtilisedKW'
+                ),
+            getValue: metrics =>
+                metrics.chpLthwUtilisedKW
+        },
+        {
+            header:
+                'CHP LTHW Rejected / to DAC (kW)',
+            supported:
+                siteSupportsMetric(
+                    'chpLthwToDACKW'
+                ),
+            getValue: metrics => {
+                const value =
+                    metrics.chpLthwToDACKW;
+
+                return Number.isFinite(value)
+                    ? Math.abs(value)
+                    : value;
+            }
+        },
+        {
+            header:
+                'Outside Air Temperature (°C)',
+            supported:
+                siteSupportsMetric(
+                    'outsideAirTemperature'
+                ),
+            getValue: metrics =>
+                metrics.outsideAirTemperature
+        }
+        ].filter(column =>
+            column.supported
+        );
+
+        const headers = [
+            'Site',
+            'Date',
+            'Time',
+            ...exportColumns.map(
+                column => column.header
+            )
+        ];
+
+    const worksheetRows = [
+        headers
+    ];
+
+    rows.forEach(row => {
+        const metrics =
+            row.operationalMetrics || {};
+
+        const metricValues =
+            exportColumns.map(column =>
+                column.getValue(metrics)
+            );
+
+        worksheetRows.push([
+            site.name,
+            row.date,
+            row.time || '00:00',
+            ...metricValues.map(value => {
+                if (
+                    value === null ||
+                    value === undefined
+                ) {
+                    return null;
+                }
+
+                const numericValue =
+                    Number(value);
+
+                return Number.isFinite(numericValue)
+                    ? numericValue
+                    : null;
+            })
+        ]);
     });
 
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.setAttribute("download", `Vital_Daily_Export_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const worksheet =
+        XLSX.utils.aoa_to_sheet(
+            worksheetRows
+        );
+
+    worksheet['!autofilter'] = {
+        ref: worksheet['!ref']
+    };
+
+    worksheet['!cols'] =
+        headers.map((header, index) => ({
+            wch:
+                index === 0
+                    ? 28
+                    : index < 3
+                        ? 14
+                        : Math.max(
+                            14,
+                            Math.min(
+                                header.length + 2,
+                                32
+                            )
+                        )
+        }));
+
+    const workbook =
+        XLSX.utils.book_new();
+
+    XLSX.utils.book_append_sheet(
+        workbook,
+        worksheet,
+        'Operational Data'
+    );
+
+    const range =
+        getActiveDateRange();
+
+    const safeSiteName =
+        site.name
+            .replace(
+                /[^a-z0-9]+/gi,
+                '_'
+            )
+            .replace(
+                /^_+|_+$/g,
+                ''
+            );
+
+    XLSX.writeFile(
+        workbook,
+        `${safeSiteName}_Operational_Data_` +
+        `${range.from}_to_${range.to}.xlsx`
+    );
 }
 
 // Load CSV telemetry for every site the registry marks as real-data.
@@ -12530,7 +14350,11 @@ function populateDataExplorer() {
               metricSelect.innerHTML = '';
               headers.forEach(header => {
                   const option = new Option(
-                      header.replace('CGH.', '').replace(/\(.*\)/, ''),
+                      header
+                        .replace('CGH.', '')
+                        .replace(/^CH\s+/, '')
+                        .replace(/\(.*\)/, '')
+                        .trim(),
                       header
                   );
                   option.selected = header === config.colName;
@@ -12560,7 +14384,11 @@ container.appendChild(card);
 
             metricSelect.innerHTML = headers.map(h =>
                 `<option value="${h.replace(/"/g, '&quot;')}">
-                    ${h.replace('CGH.', '').replace(/\(.*\)/, '')}
+                    ${h
+                        .replace('CGH.', '')
+                        .replace(/^CH\s+/, '')
+                        .replace(/\(.*\)/, '')
+                        .trim()}
                 </option>`
             ).join('');
 
@@ -12664,7 +14492,11 @@ function renderChartInstance(id) {
 
     if (chartInstances[id]) chartInstances[id].destroy();
 
-    const cleanColName = colName.replace('CGH.', '').replace(/\(.*\)/, '');
+    const cleanColName = colName
+        .replace('CGH.', '')
+        .replace(/^CH\s+/, '')
+        .replace(/\(.*\)/, '')
+        .trim();
     const yLabel = cleanColName.toLowerCase().includes('heat') ? 'kWh' : 'MWh';
 
     const datasets = [site].map(site => {
@@ -12742,8 +14574,11 @@ function renderChartInstance(id) {
                     }
                 });
 
-                return validValues > 0 ? total : null;
-            });
+                return validValues > 0
+                    ? total / validValues
+                    : null;
+                }
+            );
         }
 
         return {
@@ -12810,7 +14645,11 @@ function renderChartInstance(id) {
             }
         }
     });
-    registerChart(`canvas_${id}`, chartInstances[id], `Explorer: ${colName}`);
+    registerChart(
+        `canvas_${id}`,
+        chartInstances[id],
+        `Explorer: ${cleanColName}`
+    );
 }
 
 // --- Dashboard Customisation Logic ---
