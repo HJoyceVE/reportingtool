@@ -63,24 +63,31 @@
             background: transparent;
         }
 
-        .comparison-section {
-            margin-top: 2.5rem;
+        /* Back button belongs at the very top-right of the comparison page. */
+        .comparison-top-row {
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+            height: 0;
+            margin: 0;
+            position: relative;
+            top: -3.15rem;
+            z-index: 2;
+        }
+
+        /* Site selection is a control row, not another card. */
+        .comparison-selector {
+            margin: 0;
             padding: 0;
             border: 0;
             border-radius: 0;
             background: transparent;
         }
 
-        .comparison-control-card {
-            margin-top: 1rem;
-            padding: 1.5rem;
-            border: 1px solid var(--border);
-            border-radius: 0.75rem;
-            background: rgba(30, 41, 59, 0.72);
+        .comparison-selector > p:first-child {
+            margin: 0 0 0.45rem;
         }
 
-        .comparison-page-header,
-        .comparison-section-header,
         .comparison-site-controls,
         .comparison-site-chips,
         .explorer-card-controls {
@@ -90,15 +97,8 @@
             flex-wrap: wrap;
         }
 
-        .comparison-page-header,
-        .comparison-section-header {
-            justify-content: space-between;
-            align-items: flex-start;
-        }
-
         .comparison-site-controls {
-            margin-top: 0.75rem;
-            margin-bottom: 1.25rem;
+            margin: 0;
         }
 
         .comparison-site-chips {
@@ -128,6 +128,31 @@
         .comparison-add-site .btn {
             height: 40px;
             white-space: nowrap;
+        }
+
+        /* Space between separate comparison sections, not between title/subtitle. */
+        .comparison-section {
+            margin-top: 2.25rem;
+            padding: 0;
+            border: 0;
+            border-radius: 0;
+            background: transparent;
+        }
+
+        .comparison-section > .section-title,
+        .comparison-kpi-copy > .section-title {
+            margin: 0 0 0.2rem;
+        }
+
+        .comparison-section > .text-muted,
+        .comparison-kpi-copy > .text-muted {
+            margin: 0;
+        }
+
+        #comparisonFinancialSummaryCards,
+        .comparison-section > .table-container,
+        .comparison-chart-grid {
+            margin-top: 1rem !important;
         }
 
         .comparison-site-chip {
@@ -452,7 +477,143 @@
             }
         }
 
-    </style>
+    
+        .portfolio-regional-overview {
+            width: 100%;
+            min-width: 0;
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            background: transparent;
+            border: 0;
+        }
+
+        .portfolio-regional-title {
+            margin: 0 0 1rem;
+        }
+
+        .portfolio-regional-primary-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            gap: 1.25rem;
+            align-items: stretch;
+            margin: 0;
+        }
+
+        .portfolio-regional-summary-card,
+        .portfolio-regional-chart-card {
+            margin: 0;
+            min-width: 0;
+        }
+
+        .portfolio-regional-summary-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .portfolio-regional-chart-card {
+            padding: 1.25rem;
+        }
+
+        .portfolio-regional-chart-card > .metric-label {
+            margin: 0 0 0.6rem;
+        }
+
+        .portfolio-regional-chart-wrap {
+            height: 265px;
+            position: relative;
+        }
+
+        .portfolio-regional-tables-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 1.25rem;
+            margin-top: 1.5rem;
+            align-items: start;
+        }
+
+        .regional-col-left,
+        .regional-col-right {
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+            min-width: 0;
+        }
+
+        @media (max-width: 1050px) {
+            .portfolio-regional-primary-grid,
+            .portfolio-regional-tables-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+
+        /* Dashboard Home spacing refinements */
+        #leagueTableSection {
+            margin-top: 2.25rem;
+        }
+
+        #leagueTableSection > div:first-child {
+            margin-bottom: 0.75rem !important;
+        }
+
+        .portfolio-regional-overview {
+            border: 0 !important;
+            border-radius: 0 !important;
+            background: transparent !important;
+            padding: 0 !important;
+            box-shadow: none !important;
+            backdrop-filter: none !important;
+        }
+
+        .portfolio-regional-title {
+            margin: 0 0 1rem !important;
+        }
+
+
+        /* Dashboard Home major-section rhythm */
+        #cefTrackerSection {
+            margin-top: 2.5rem !important;
+            margin-bottom: 2.25rem !important;
+        }
+
+        #leagueTableSection {
+            margin-top: 0 !important;
+            margin-bottom: 2.25rem;
+        }
+
+        #leagueTableSection > div:first-child {
+            margin-bottom: 0.75rem !important;
+        }
+
+        /* Dashboard Home regional report is a section, not a card around cards. */
+        #excelDashboardSection {
+            background: transparent !important;
+            border: 0 !important;
+            border-radius: 0 !important;
+            padding: 0 !important;
+            box-shadow: none !important;
+            backdrop-filter: none !important;
+        }
+
+        .portfolio-regional-title {
+            margin: 0 0 0.9rem !important;
+        }
+
+        /* League title belongs visually to its table. Keep the section gap above. */
+        #leagueTableSection > div:first-child {
+            margin-bottom: 0.45rem !important;
+        }
+
+        #leagueTableSection .section-title {
+            margin: 0 !important;
+        }
+
+        /* Raw CSV is a site drill-down tool, not Dashboard Home content. */
+        body.dashboard-home-view #rawDataSection {
+            display: none !important;
+        }
+</style>
 
 
     <style id="cefLoadingStateTemplateStyles">
@@ -736,42 +897,31 @@
 
         <div id="compareSitesPage" style="display: none;">
             <section class="comparison-page">
-                <div class="comparison-control-card">
+                <div class="comparison-top-row">
+                    <button
+                        type="button"
+                        class="btn btn-outline"
+                        onclick="exitComparisonMode()"
+                    >
+                        Back to Site Dashboard
+                    </button>
+                </div>
 
-                    <div class="comparison-control-header">
-                        <p style="margin: 0;">
-                            Add the specific sites you want to compare.
-                        </p>
-
-                        <button
-                            type="button"
-                            class="btn btn-outline"
-                            onclick="exitComparisonMode()"
-                        >
-                            Back to Site Dashboard
-                        </button>
-                    </div>
-
-                    <p class="metric-label">
-                        SELECTED SITES
-                    </p>
+                <div class="comparison-selector">
+                    <p>Add the specific sites you want to compare.</p>
 
                     <div class="comparison-site-controls">
-
                         <div
                             id="comparisonSiteChips"
                             class="comparison-site-chips"
                         ></div>
 
                         <div class="comparison-add-site">
-
                             <select
                                 id="comparisonSiteSelect"
                                 class="select-site"
                             >
-                                <option value="">
-                                    Choose another site
-                                </option>
+                                <option value="">Choose another site</option>
                             </select>
 
                             <button
@@ -781,22 +931,27 @@
                             >
                                 Add Site
                             </button>
-
                         </div>
                     </div>
                 </div>
-                <div id="comparisonEmptyState" class="comparison-empty-state">Add at least one more site to begin comparison.</div>
-                <div id="comparisonContent" style="display:none;">
+
+                <div
+                    id="comparisonEmptyState"
+                    class="comparison-empty-state"
+                    style="margin-top: 1rem;"
+                >
+                    Add at least one more site to begin comparison.
+                </div>
+
+                <div id="comparisonContent" style="display: none;">
                     <section
                         id="comparisonFinancialSummarySection"
                         class="comparison-section"
                     >
                         <h2 class="section-title">Financial Summary Comparison</h2>
-
                         <p class="text-muted">
                             Monthly and year-to-date savings variance for the selected sites.
                         </p>
-
                         <div
                             id="comparisonFinancialSummaryCards"
                             style="
@@ -804,25 +959,22 @@
                                 grid-template-columns:
                                     repeat(auto-fit, minmax(320px, 1fr));
                                 gap: 1.5rem;
-                                margin-top: 1.25rem;
+                                margin-top: 1rem;
                             "
                         ></div>
                     </section>
+
                     <section
                         id="comparisonKpiSummarySection"
                         class="comparison-section"
                     >
-                        <h2 class="section-title">
-                            Key Operational KPI Comparison
-                        </h2>
-
+                        <h2 class="section-title">Key Operational KPI Comparison</h2>
                         <p class="text-muted">
                             Operational summary metrics for the selected sites.
                         </p>
-
                         <div
                             class="table-container"
-                            style="margin-top: 1.25rem; overflow-x: auto;"
+                            style="margin-top: 1rem; overflow-x: auto;"
                         >
                             <table
                                 id="comparisonKpiSummaryTable"
@@ -837,15 +989,34 @@
                             </table>
                         </div>
                     </section>
-                    <section id="comparisonKpiChartsSection" class="comparison-section">
+
+                    <section
+                        id="comparisonKpiChartsSection"
+                        class="comparison-section"
+                    >
                         <div class="comparison-kpi-header">
                             <div class="comparison-kpi-copy">
                                 <h2 class="section-title">Detailed KPI Comparison</h2>
-                                <p class="text-muted">Compare the same operational metrics across the selected sites.</p>
+                                <p class="text-muted">
+                                    Compare the same operational metrics across the selected sites.
+                                </p>
                             </div>
-                            <div id="comparisonAggregationControls" class="comparison-aggregation-controls">
-                                <button type="button" id="comparisonTotalsButton" class="btn" onclick="setComparisonAggregation('total')">Daily Totals</button>
-                                <button type="button" id="comparisonAveragesButton" class="btn" onclick="setComparisonAggregation('average')">Daily Averages</button>
+                            <div
+                                id="comparisonAggregationControls"
+                                class="comparison-aggregation-controls"
+                            >
+                                <button
+                                    type="button"
+                                    id="comparisonTotalsButton"
+                                    class="btn"
+                                    onclick="setComparisonAggregation('total')"
+                                >Daily Totals</button>
+                                <button
+                                    type="button"
+                                    id="comparisonAveragesButton"
+                                    class="btn"
+                                    onclick="setComparisonAggregation('average')"
+                                >Daily Averages</button>
                             </div>
                         </div>
                         <div class="comparison-chart-grid">
@@ -910,11 +1081,11 @@
                             </div>
                         </div>
                     </div>
+
                     </section>
                 </div>
             </section>
         </div>
-
         <div id="standardDashboardPage">
 
         <!-- Metric Summary -->
@@ -1183,7 +1354,7 @@
         </div>
 
         <!-- Excel Financial Dashboard (per-site, dynamically populated) -->
-        <div id="excelDashboardSection" style="display: none; margin-bottom: 2rem; background: rgba(30, 41, 59, 0.4); border: 1px solid var(--border); border-radius: 1rem; padding: 2rem; backdrop-filter: blur(12px);">
+        <div id="excelDashboardSection" style="display: none; margin-bottom: 2.25rem; background: transparent; border: 0; border-radius: 0; padding: 0; backdrop-filter: none;">
             <!-- Populated dynamically by renderDashboardSection() -->
         </div>
 
@@ -1814,7 +1985,11 @@
             </div>
         </div>
 
-        <div class="table-container animate-fade">
+        <div class="cef-standings-detail-block">
+            <h3 style="margin: 0 0 0.75rem; color: #a5b4fc; font-size: 0.95rem; font-weight: 600;">
+                CEF Contract Standings Detail
+            </h3>
+            <div class="table-container animate-fade">
             <table>
                 <thead>
                     <tr>
@@ -1830,6 +2005,7 @@
                 </thead>
                 <tbody class="cef-portfolio-tbody"></tbody>
             </table>
+        </div>
         </div>
     </template>
 
@@ -1962,50 +2138,38 @@
 
         <!-- Dashboard Home: Portfolio & Regional Overview Section -->
     <template id="portfolioRegionalOverviewTemplate">
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem;">
-            <div>
-                <h2 class="section-title" style="margin: 0;">Portfolio Reporting Overview</h2>
-                <p style="font-size: 0.8rem; color: var(--text-muted);">Portfolio-level financial, regional and operational reporting overview</p>
-            </div>
-        </div>
-
-        <div style="margin-top: 3rem; margin-bottom: 3rem; background: rgba(30, 41, 59, 0.25); border: 1px solid var(--border); border-radius: 1rem; padding: 2rem;">
-                        <h2 class="section-title" style="margin-bottom: 1.5rem; text-align: left; background: linear-gradient(to right, var(--primary), var(--primary-alt)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;">
+        <section class="portfolio-regional-overview">
+            <h2 class="section-title portfolio-regional-title">
                 Financial Performance by Region: April 2026
             </h2>
 
-
-            <!-- Side-by-Side: Summary Table and Chart Container -->
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(450px, 1fr)); gap: 2rem; margin-bottom: 2rem; align-items: stretch;">
-                <div style="background: rgba(15, 23, 42, 0.4); border: 1px solid var(--border); border-radius: 0.75rem; padding: 1.5rem; backdrop-filter: blur(12px); display: flex; flex-direction: column; justify-content: center; height: 100%;">
-                    <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem; text-align: left;">
+            <div class="portfolio-regional-primary-grid">
+                <div class="table-container portfolio-regional-summary-card">
+                    <table class="portfolio-regional-summary-table">
                         <thead>
-                            <tr style="border-bottom: 2px solid rgba(255,255,255,0.1); color: var(--text-muted); font-weight: 600;">
-                                <th style="padding: 0.6rem 0.5rem; font-weight: 600; color: white;">All EPSx April 2026</th>
-                                <th style="padding: 0.6rem 0.5rem; text-align: right; font-weight: 600; color: white;">Monthly savings</th>
-                                <th style="padding: 0.6rem 0.5rem; text-align: right; font-weight: 600; color: white;">Contractual YTD savings</th>
+                            <tr>
+                                <th>Region</th>
+                                <th>Monthly Savings Var.</th>
+                                <th>YTD Savings Var.</th>
                             </tr>
                         </thead>
                         <tbody class="regional-summary-tbody"></tbody>
                     </table>
                 </div>
 
-                <div style="background: rgba(15, 23, 42, 0.4); border: 1px solid var(--border); border-radius: 0.75rem; padding: 1.5rem; backdrop-filter: blur(12px); display: flex; flex-direction: column; min-height: 320px; height: 100%;">
-                    <h3 style="font-size: 0.85rem; color: var(--primary); margin-top: 0; margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">
-                        Regional Savings Variance Overview
-                    </h3>
-                    <div style="flex: 1; position: relative; width: 100%; height: 100%;">
+                <div class="card portfolio-regional-chart-card">
+                    <p class="metric-label">Regional Savings Variance Overview</p>
+                    <div class="portfolio-regional-chart-wrap">
                         <canvas id="regionalSavingsChart"></canvas>
                     </div>
                 </div>
             </div>
 
-            <!-- Grid for Regional Sub-tables -->
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem;">
-                <div class="regional-col-left" style="display: flex; flex-direction: column; gap: 2rem;"></div>
-                <div class="regional-col-right" style="display: flex; flex-direction: column; gap: 2rem;"></div>
+            <div class="portfolio-regional-tables-grid">
+                <div class="regional-col-left"></div>
+                <div class="regional-col-right"></div>
             </div>
-        </div>
+        </section>
     </template>
 
     <!-- Dashboard Home: Regional Sub-Table Card -->
