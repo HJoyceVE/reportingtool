@@ -39,19 +39,16 @@ Chart.register(chartLegendGapPlugin);
 // Physical and fiscal constants. Change them here as needed.
 // =====================================================================
 const CONSTANTS = {
-    GAS_CV_DEFAULT: 40,             // MJ/m^3 - this may change
-    MJ_PER_KWH: 3.6,                // exact conversion
-    KJ_PER_KWH: 3600,
-    CARBON_GAS: 0.18,               // tCO2e per MWh of gas
-    CARBON_ELEC: 0.21,              // tCO2e per MWh of electricity
-    CCL_ELEC: 0.00775,              // Climate Change Levy, GBP/kWh - changes annually
-    CCL_GAS: 0.00672,               // Climate Change Levy, GBP/kWh - changes annually
     PERIODS_PER_DAY: 48,            // Half-hourly settlement periods
     MOCK_DAYS: 120,                 // Days of synthetic telemetry to generate - remove later temporary
-    NIGHT_TARIFF_FACTOR: 0.7,       // Night electricity price as fraction of day
-    DEFAULT_PRICE_GAS: 0.04,
-    DEFAULT_PRICE_ELEC: 0.18,
-    FY_START_MONTH: 7               // July, Vital Energi's financial year start
+    MOCK_CARBON_GAS: 0.18,        
+    MOCK_CARBON_ELEC: 0.21,             
+    MOCK_PRICE_GAS: 0.04,        
+    MOCK_PRICE_ELEC: 0.18,
+
+    FY_START_MONTH: 7,              // July, Vital Energi's financial year start
+    MJ_PER_KWH: 3.6,                // exact conversion
+    KJ_PER_KWH: 3600     
 };
 
 // temporary for testing while only have april files
@@ -84,8 +81,11 @@ const SITES = {
         displayAlias: "Cheltenham Y12",              // name used in regional report tables
         aliases: ["Cheltenham General Hosp", "Cheltenham Y12"],
         contractJobNo: "CE20003",
-        hasExpectedData: false,
-        protected: true,                             // cannot be removed via the UI
+        hasExpectedData: false,      
+        supportingData: {
+            forecastTariffFile:
+                null
+        },
         source: {
             type: "csv",
             pattern: "Cheltenham_CSV_{dd}-{MM}-{yyyy}.csv",
@@ -93,13 +93,16 @@ const SITES = {
             parser: "cgh"
         },
         calculationFactors: {
-            steamEnthalpyKJPerKg: 2425
+            steamEnthalpyKJPerKg: 2425,
+            gasCvFallbackMJPerM3: 40
         },
         metrics: {
             expectedGas: 1826, expectedElec: 673,
-            carbonFactorGas: CONSTANTS.CARBON_GAS, carbonFactorElec: CONSTANTS.CARBON_ELEC,
+            carbonFactorGas: 0.18, carbonFactorElec: 0.21,
             contractualPriceGas: 0.042, contractualPriceElec: 0.165,
-            actualPriceGas: 0.041, actualPriceElec: 0.182
+            actualPriceGas: 0.041, actualPriceElec: 0.182, 
+            cclElectricityFallback: 0.00775, cclGasFallback: 0.00672, 
+            nightTariffFactorFallback: 0.7
         }
     },
 
@@ -110,6 +113,10 @@ const SITES = {
         contractJobNo: "CE20022",
         hasExpectedData: false,
         savingsReport: false, // REVIEW: no monthly savings report loaded yet - regional tables show N/A, not £0
+        supportingData: {
+            forecastTariffFile:
+                null
+        },
         source: {
             type: "csv",
             pattern: "ChristieHospital_{yyyy}-{MM}-{dd}.csv",
@@ -117,14 +124,17 @@ const SITES = {
             parser: "christie"
         },
         calculationFactors: {
+            gasCvFallbackMJPerM3: 40,
             combiBoilerEfficiency: 0.79,
             steamEnthalpyKJPerKg: 2415.60
         },
         metrics: {
             expectedGas: 1900, expectedElec: 750,
-            carbonFactorGas: CONSTANTS.CARBON_GAS, carbonFactorElec: CONSTANTS.CARBON_ELEC,
-            contractualPriceGas: CONSTANTS.DEFAULT_PRICE_GAS , contractualPriceElec: 0.15,
-            actualPriceGas: 0.04, actualPriceElec: 0.15
+            carbonFactorGas: 0.18, carbonFactorElec: 0.21,
+            contractualPriceGas: 0.04 , contractualPriceElec: 0.15,
+            actualPriceGas: 0.04, actualPriceElec: 0.15,
+            cclElectricityFallback: 0.00775, cclGasFallback: 0.00672,
+            nightTariffFactorFallback: 0.7
         }
     },
 
@@ -185,6 +195,15 @@ function getSiteConfig(siteName) {
     return SITES[canonicalName] || null;
 }
 
+function getSiteGasCvMJPerM3(siteName) {
+    return (
+        getSiteConfig(siteName)
+            ?.calculationFactors
+            ?.gasCvFallbackMJPerM3 ??
+        null
+    );
+}
+
 // True when a site's telemetry comes from real CSV files.
 // This REPLACES all the `name === "The Christie" || name === "Cheltenham..."` checks.
 function isRealDataSite(siteName) {
@@ -240,8 +259,8 @@ function getSiteDefaultMetrics(siteName) {
     return {
         expectedGas: Math.round(600 * scale),
         expectedElec: Math.round(400 * scale),
-        carbonFactorGas: CONSTANTS.CARBON_GAS,
-        carbonFactorElec: CONSTANTS.CARBON_ELEC,
+        carbonFactorGas: CONSTANTS.MOCK_CARBON_GAS,
+        carbonFactorElec: CONSTANTS.MOCK_CARBON_ELEC,
         contractualPriceGas: 0.035 + (priceHash % 10) * 0.001,
         contractualPriceElec: 0.13 + (priceHash % 10) * 0.005,
         actualPriceGas: 0.040 + (priceHash % 10) * 0.001,
@@ -497,9 +516,9 @@ function generateMockData() {
             metrics: {
                 expectedGas: Math.round((500 + Math.random() * 200) * siteScale), // generate random value
                 expectedElec: Math.round((300 + Math.random() * 150) * siteScale), // generate random value
-                carbonFactorGas: CONSTANTS.CARBON_GAS,
-                carbonFactorElec: CONSTANTS.CARBON_ELEC,
-                contractualPriceGas: CONSTANTS.DEFAULT_PRICE_GAS,
+                carbonFactorGas: CONSTANTS.MOCK_CARBON_GAS,
+                carbonFactorElec: CONSTANTS.MOCK_CARBON_ELEC,
+                contractualPriceGas: CONSTANTS.MOCK_PRICE_GAS,
                 contractualPriceElec: 0.15,
                 actualPriceGas: 0.045 + (Math.random() * 0.02 - 0.01), // randomised variations? do tariffs vary like this?
                 actualPriceElec: 0.18 + (Math.random() * 0.05 - 0.02),
@@ -514,8 +533,8 @@ function generateMockData() {
             siteData.metrics = { // override metrics with site specific values
                 expectedGas: Math.round(600 * siteScale),
                 expectedElec: Math.round(400 * siteScale),
-                carbonFactorGas: CONSTANTS.CARBON_GAS,
-                carbonFactorElec: CONSTANTS.CARBON_ELEC,
+                carbonFactorGas: CONSTANTS.MOCK_CARBON_GAS,
+                carbonFactorElec: CONSTANTS.MOCK_CARBON_ELEC,
                 contractualPriceGas: 0.035 + (priceHash % 10) * 0.001, // still kinda random but site dependent for these four variables
                 contractualPriceElec: 0.13 + (priceHash % 10) * 0.005,
                 actualPriceGas: 0.040 + (priceHash % 10) * 0.001,
@@ -781,8 +800,7 @@ const DASHBOARD_CANVAS_IDS = [
 ];
 
 // Destroy every dashboard chart and purge its registry entry.
-// BUG FIX: previously each renderer only destroyed the charts it was going
-// to redraw, so`destroy()` never removed all the irrellevant charts
+// Prevents charts from previously selected site remaining registered.
 function destroyDashboardCharts() {
     const instances = {
         dbElecProfileChart,
@@ -821,7 +839,7 @@ function destroyDashboardCharts() {
 }
 
 // register a chart and record which site it belongs to
-// used bt zoom function which shows you what site chart belongs to
+// the zoom function uses this information to identify chart context
 function registerChart(canvasId, chartInstance, title, siteName) {
     const detailsId =
         canvasId === 'dbChpRunTimeChart'
@@ -1534,12 +1552,6 @@ async function init() {
     await loadAllRealSiteCSVs();
     state.telemetryLoading = false; // switch off, loading is done
 
-    // Add explicit listeners to date fields for instant style/refresh
-    const dStart = document.getElementById('dateStart');
-    const dEnd = document.getElementById('dateEnd');
-    if (dStart) dStart.addEventListener('input', updateDashboard);
-    if (dEnd) dEnd.addEventListener('input', updateDashboard);
-
     // Re-render with real CSV data now loaded
     openDashboardHome();
 }
@@ -1649,17 +1661,25 @@ function parseChristieCSVRow(cols) {
             )
             : null;
 
+    const gasCvMJPerM3 =
+        getSiteGasCvMJPerM3(
+            "The Christie"
+        );
+
     const cvKWhPerM3 =
-        CONSTANTS.GAS_CV_DEFAULT /
-        CONSTANTS.MJ_PER_KWH;
+        gasCvMJPerM3 === null
+            ? null
+            : gasCvMJPerM3 /
+                CONSTANTS.MJ_PER_KWH;
 
         const combiSteamKW =
-            combiGasM3 === null
+            combiGasM3 === null ||
+            cvKWhPerM3 === null
                 ? null
                 : 2 *
-                combiGasM3 *
-                cvKWhPerM3 *
-                combiBoilerEfficiency;
+                    combiGasM3 *
+                    cvKWhPerM3 *
+                    combiBoilerEfficiency;
 
         const combiSteamKWh =
             combiSteamKW === null
@@ -2395,18 +2415,26 @@ function parseCheltenhamCSVRow(cols) {
         parseOptionalNumber(cols[17]); // R: Steam from fired boilers (kg)
 
     const chpSteamKWh =
-    chpSteamKg *
-    steamEnthalpyKWhPerKg;
+        chpSteamKg === null
+            ? null
+            : chpSteamKg *
+                steamEnthalpyKWhPerKg;
 
     const boilerSteamKWh =
-        boilerSteamKg *
-        steamEnthalpyKWhPerKg;
+        boilerSteamKg === null
+            ? null
+            : boilerSteamKg *
+                steamEnthalpyKWhPerKg;
 
     const chpSteamKW =
-        chpSteamKWh * 2;
+        chpSteamKWh === null
+            ? null
+            : chpSteamKWh * 2;
 
     const boilerSteamKW =
-        boilerSteamKWh * 2;
+        boilerSteamKWh === null
+            ? null
+            : boilerSteamKWh * 2;
 
     const returnTemp1 =
         parseOptionalNumber(
@@ -2610,26 +2638,68 @@ function parseSiteCSVMultiple(csvTexts, siteName = state.selectedSite, options =
                 operationalMetrics
             } = parseRow(cols);
 
-            const gasKWh = gasM3 * (CONSTANTS.GAS_CV_DEFAULT / CONSTANTS.MJ_PER_KWH);
-            const totalElecKWh = elecGenDay + elecGenNight;
+            const gasCvMJPerM3 =
+                getSiteGasCvMJPerM3(siteName);
+
+            const gasKWh =
+                gasM3 === null ||
+                gasCvMJPerM3 === null
+                    ? null
+                    : gasM3 *
+                        (
+                            gasCvMJPerM3 /
+                            CONSTANTS.MJ_PER_KWH
+                        );
+
+            const totalElecKWh =
+                elecGenDay === null &&
+                elecGenNight === null
+                    ? null
+                    : (elecGenDay ?? 0) +
+                        (elecGenNight ?? 0);
 
             const rawData = {};
 
             for (let i = 0; i < cols.length; i++) {
                 if (headers[i]) {
-                    rawData[headers[i]] = parseFloat(cols[i]) || 0;
+                    const rawValue =
+                        String(
+                            cols[i] ?? ''
+                        ).trim();
+
+                    if (rawValue === '') {
+                        rawData[headers[i]] =
+                            null;
+                    } else {
+                        const numericValue =
+                            Number(rawValue);
+
+                        rawData[headers[i]] =
+                            Number.isFinite(
+                                numericValue
+                            )
+                                ? numericValue
+                                : rawValue;
+                    }
                 }
             }
 
             targetSite.hourly.push({
                 date: isoDate,
                 time: parsedTimestamp.time,
-                actualGas: gasKWh / 1000,
-                actualElec: totalElecKWh / 1000,
-                forecastGas: (gasKWh / 1000) * 1.05,
-                forecastElec: (totalElecKWh / 1000) * 0.98,
-                expectedGas: gasKWh / 1000,
-                expectedElec: totalElecKWh / 1000,
+                actualGas:
+                    gasKWh === null
+                        ? null
+                        : gasKWh / 1000,
+                actualElec:
+                    totalElecKWh === null
+                        ? null
+                        : totalElecKWh / 1000,
+
+                forecastElec: null,
+                forecastGas: null,
+                expectedGas: null,
+                expectedElec: null,
                 heatDemand: heatKWh,
                 operationalMetrics: operationalMetrics,
                 rawData: rawData
@@ -2898,7 +2968,7 @@ function renderCoverageSubtitle(filteredData) {
         });
     });
 
-    // calclate number of calender days, +1 to include start and end day
+    // Calculate the number of calendar days, including both the start and end dates.
     const totalDays = Math.round((parseISODateLocal(r.to) - parseISODateLocal(r.from)) / 86400000) + 1;
     const period = `${label}: ${fmt(r.from)} – ${fmt(r.to)}`;
 
@@ -3072,6 +3142,25 @@ async function loadContracts() {
     } catch (err) {
         console.error(`Contract years unavailable: failed to read ${CONTRACTS_FILE}.`, err);
     }
+}
+
+async function loadSiteForecastAndTariffs(
+    siteName
+) {
+    const siteConfig =
+        getSiteConfig(siteName);
+
+    const fileName =
+        siteConfig
+            ?.supportingData
+            ?.forecastTariffFile;
+
+    if (!fileName) {
+        return null;
+    }
+
+    // Workbook parsing will go here once
+    // the supplied workbook structure is known.
 }
 
 // Finds selected site in SITES, gets its contract job number,
@@ -3927,8 +4016,6 @@ function renderCefTracker() {
     if (window.lucide) lucide.createIcons();
 }
 
-
-
 function renderFinancialSummary(site) {
     const container = document.getElementById('financialSummaryContainer');
     if (!container) return;
@@ -4747,13 +4834,47 @@ function renderNoDataCharts(canvasIds, site) {
             return;
         }
 
-        const parent = canvas.parentElement;
+        const isDetailedDoughnut =
+            id === 'dbChpRunTimeChart' ||
+            id === 'dbLthwSplitChart';
+
+        const canvasContainer =
+            canvas.parentElement;
+
+        const parent =
+            isDetailedDoughnut
+                ? canvasContainer.parentElement
+                : canvasContainer;
 
         // Hide rather than remove the canvas.
-        // The same canvas is needed again when data becomes available.
         canvas.style.display = 'none';
         canvas.style.cursor = 'default';
         parent.style.cursor = 'default';
+
+        if (isDetailedDoughnut) {
+            canvasContainer.style.display = 'none';
+
+            const detailsId =
+                id === 'dbChpRunTimeChart'
+                    ? 'dbChpRunTimeDetails'
+                    : 'dbLthwSplitDetails';
+
+            const detailsElement =
+                document.getElementById(
+                    detailsId
+                );
+
+            if (detailsElement) {
+                detailsElement.style.display =
+                    'none';
+            }
+
+            parent.style.display = 'flex';
+            parent.style.alignItems = 'center';
+            parent.style.justifyContent = 'center';
+            parent.style.width = '100%';
+            parent.style.height = 'calc(100% - 2rem)';
+        }
 
         let emptyState = parent.querySelector('.no-data-state');
 
@@ -4788,8 +4909,48 @@ function restoreChartCanvas(canvasId) {
     if (canvas.parentElement) {
     canvas.parentElement.style.cursor = 'zoom-in';
     }
+
+    const isDetailedDoughnut =
+        canvasId === 'dbChpRunTimeChart' ||
+        canvasId === 'dbLthwSplitChart';
+
+    const chartContainer =
+        isDetailedDoughnut
+            ? canvas.parentElement.parentElement
+            : canvas.parentElement;
+
+    if (isDetailedDoughnut) {
+        canvas.parentElement.style.display =
+            'block';
+        chartContainer.style.display =
+            'grid';
+
+        chartContainer.style.alignItems =
+            'center';
+
+        chartContainer.style.justifyContent =
+            '';
+
+        const detailsId =
+            canvasId === 'dbChpRunTimeChart'
+                ? 'dbChpRunTimeDetails'
+                : 'dbLthwSplitDetails';
+
+        const detailsElement =
+            document.getElementById(
+                detailsId
+            );
+
+        if (detailsElement) {
+            detailsElement.style.display =
+                'flex';
+        }
+    }
+
     const emptyState =
-        canvas.parentElement.querySelector('.no-data-state');
+        chartContainer.querySelector(
+            '.no-data-state'
+        );
 
     if (emptyState) {
         emptyState.remove();
@@ -4929,7 +5090,7 @@ function getDashboardChartDefaults() {
 // half-hour buckets (24h) or daily buckets (longer ranges).
 function renderDashboardCharts(db, site) {
     if (typeof Chart === 'undefined') return;
-    // NO_DATA_EMPTY_STATE_V1: empty period -> message, not the report snapshot
+    // Show an explicit no-data state when the selected period contains no telemetry.
         if (getFilteredRows(site ? site.hourly : []).length === 0) {
             renderNoDataCharts(
         [
@@ -4949,26 +5110,10 @@ function renderDashboardCharts(db, site) {
         return;
     }
     
-    const fallbackChartData =
-        db?.chartData || null;
+    let cd = null;
+    let labels = [];
 
-    let cd = fallbackChartData;
-
-    let labels =
-        fallbackChartData?.labels
-            ? fallbackChartData.labels.map(label =>
-                (
-                    typeof label === 'string' &&
-                    label.includes(' ')
-                )
-                    ? label
-                        .split(' ')[1]
-                        .substring(0, 5)
-                    : label
-            )
-            : [];
-
-    // If timeRange is not 24h, build a dynamic cd from site.hourly if available
+    // Build all performance-profile chart data from the selected site's telemetry.
     if (site && site.hourly && site.hourly.length > 0) {
         const rows = getFilteredRows(site.hourly);
         if (rows.length > 0) {
@@ -7229,8 +7374,20 @@ const validRows =
 // - modelled savings/potential
 function getSiteStats(site) {
     const periodRows = getFilteredRows(site.hourly);
-    const cclElecRate = CONSTANTS.CCL_ELEC;
-    const cclGasRate = CONSTANTS.CCL_GAS;
+    const cclElecRate =
+        site.metrics
+            ?.cclElectricityFallback ??
+        null;
+
+    const cclGasRate =
+        site.metrics
+            ?.cclGasFallback ??
+        null;
+
+    const nightTariffFactor =
+        site.metrics
+            ?.nightTariffFactorFallback ??
+        null;
     // set up variables
     let elecDayVol = 0, elecNightVol = 0, gasVol = 0;
     let elecCost = 0, gasCost = 0;
@@ -7241,8 +7398,22 @@ function getSiteStats(site) {
         totalExpectedElec += h.expectedElec || 0;
         gasVol += h.actualGas;
 
-        const gasPrice = (site.metrics ? (state.actualTariffs ? site.metrics.actualPriceGas : site.metrics.contractualPriceGas) : CONSTANTS.DEFAULT_PRICE_GAS) || CONSTANTS.DEFAULT_PRICE_GAS;
-        const elecPrice = (site.metrics ? (state.actualTariffs ? site.metrics.actualPriceElec : site.metrics.contractualPriceElec) : CONSTANTS.DEFAULT_PRICE_ELEC) || CONSTANTS.DEFAULT_PRICE_ELEC;
+        const gasPrice =
+            state.actualTariffs
+                ? site.metrics?.actualPriceGas
+                : site.metrics?.contractualPriceGas;
+
+        const elecPrice =
+            state.actualTariffs
+                ? site.metrics?.actualPriceElec
+                : site.metrics?.contractualPriceElec;
+
+        if (
+            !Number.isFinite(gasPrice) ||
+            !Number.isFinite(elecPrice)
+        ) {
+            return;
+        }
         
         let ePrice = elecPrice;
         if (h.time) {
@@ -7251,7 +7422,13 @@ function getSiteStats(site) {
             // `hour >= 24`, which can never be true - hours are 0-23.)
             if (hour < 8) {
                 elecNightVol += h.actualElec;
-                ePrice = elecPrice * CONSTANTS.NIGHT_TARIFF_FACTOR; // 30% discount for night rate
+                ePrice =
+                    Number.isFinite(
+                        nightTariffFactor
+                    )
+                        ? elecPrice *
+                            nightTariffFactor
+                        : elecPrice;
             } else {
                 elecDayVol += h.actualElec;
             }
@@ -7263,18 +7440,72 @@ function getSiteStats(site) {
         gasCost += (h.actualGas * 1000 * (gasPrice + cclGasRate));
         
         // probably don't want contractual prices hardcoded?
-        const contractualGasPrice = (site.metrics ? site.metrics.contractualPriceGas : 0.035) || 0.035;
-        const contractualElecPrice = (site.metrics ? site.metrics.contractualPriceElec : 0.15) || 0.15;
-        totalContractualCost += (h.expectedGas * 1000 * (contractualGasPrice + cclGasRate)) + (h.expectedElec * 1000 * (contractualElecPrice + cclElecRate));
+        const contractualGasPrice =
+            site.metrics
+                ?.contractualPriceGas ??
+            null;
+
+        const contractualElecPrice =
+            site.metrics
+                ?.contractualPriceElec ??
+            null;
+
+        if (
+            Number.isFinite(
+                contractualGasPrice
+            ) &&
+            Number.isFinite(
+                contractualElecPrice
+            ) &&
+            Number.isFinite(
+                h.expectedGas
+            ) &&
+            Number.isFinite(
+                h.expectedElec
+            )
+        ) {
+            totalContractualCost +=
+                (
+                    h.expectedGas *
+                    1000 *
+                    (
+                        contractualGasPrice +
+                        cclGasRate
+                    )
+                ) +
+                (
+                    h.expectedElec *
+                    1000 *
+                    (
+                        contractualElecPrice +
+                        cclElecRate
+                    )
+                );
+        }
     });
 
     const energyVal = gasVol + elecDayVol + elecNightVol;
     // Carbon factors now come from the site's own metrics, falling back to
     // the global constants. Previously these were hardcoded here while
     // site.metrics.carbonFactorGas/Elec were set in 6 places and read in 0.
-    const cfGas = (site.metrics && site.metrics.carbonFactorGas) || CONSTANTS.CARBON_GAS;
-    const cfElec = (site.metrics && site.metrics.carbonFactorElec) || CONSTANTS.CARBON_ELEC;
-    const carbonVal = (gasVol * cfGas) + ((elecDayVol + elecNightVol) * cfElec);
+    const cfGas =
+        site.metrics?.carbonFactorGas ??
+        null;
+    const cfElec =
+        site.metrics?.carbonFactorElec ??
+        null;
+    const carbonVal =
+        Number.isFinite(cfGas) &&
+        Number.isFinite(cfElec)
+            ? (
+                gasVol * cfGas +
+                (
+                    elecDayVol +
+                    elecNightVol
+                ) *
+                cfElec
+            )
+            : null;
     const costVal = elecCost + gasCost;
     const savingsVal = costVal * 0.12; // hardcoded assumption
     let potentialVal = costVal * 0.08; // hardcoded assumption
@@ -8268,11 +8499,49 @@ function renderCompareSitesPage() {
 
     const currentTitleEl = document.getElementById('currentSiteTitle');
     if (currentTitleEl) currentTitleEl.textContent = 'Site Comparison';
-    const subtitle = document.getElementById('dateRangeSubtitle');
+    const subtitle =
+        document.getElementById(
+            'dateRangeSubtitle'
+        );
+
     if (subtitle) {
-        subtitle.textContent = canCompare
-            ? `Comparing ${selectedSites.length} selected sites`
-            : 'Select at least two sites';
+        const activeRange =
+            getActiveDateRange();
+
+        const formatComparisonDate =
+            isoDate =>
+                parseISODateLocal(
+                    isoDate
+                ).toLocaleDateString(
+                    'en-GB',
+                    {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric'
+                    }
+                );
+
+        const periodLabel =
+            activeRange.custom
+                ? 'Custom Time Range'
+                : (
+                    RANGE_LABELS[
+                        state.timeRange
+                    ] ||
+                    'Selected Period'
+                );
+
+        subtitle.textContent =
+            canCompare
+                ? (
+                    `Comparing ` +
+                    `${selectedSites.length} ` +
+                    `selected sites for ` +
+                    `${periodLabel.toLowerCase()}: ` +
+                    `${formatComparisonDate(activeRange.from)} – ` +
+                    `${formatComparisonDate(activeRange.to)}`
+                )
+                : 'Select at least two sites';
     }
 
     if (canCompare) {
@@ -11001,33 +11270,773 @@ function showDashboardPage(pageName) {
 }
 
 async function exportPDF() {
-    const { jsPDF } = window.jspdf;
-    const doc = new jsPDF('p', 'mm', 'a4');
-    const content = document.querySelector('.main-content');
-    
-    // Add user comments to the top of the PDF logic if needed or append at end
-    const comments = document.getElementById('userComments').value;
-    
-    await html2canvas(content, {
-        backgroundColor: '#0f172a',
-        scale: 2
-    }).then(canvas => {
-        const imgData = canvas.toDataURL('image/png');
-        const imgProps = doc.getImageProperties(imgData);
-        const pdfWidth = doc.internal.pageSize.getWidth();
-        const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
-        
-        doc.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
-        
-        if (comments) {
-            doc.addPage();
-            doc.setTextColor(0, 0, 0);
-            doc.text("Analyst Comments:", 10, 10);
-            doc.text(comments, 10, 20, { maxWidth: 180 });
+    if (
+        typeof window.jspdf === 'undefined' ||
+        typeof html2canvas === 'undefined'
+    ) {
+        alert(
+            'PDF generation is currently unavailable.'
+        );
+        return;
+    }
+
+    const activePage =
+        state.viewMode === 'compare'
+            ? document.getElementById(
+                'compareSitesPage'
+            )
+            : document.getElementById(
+                'standardDashboardPage'
+            );
+
+    if (!activePage) {
+        alert(
+            'No dashboard content is available to export.'
+        );
+        return;
+    }
+
+    const generateButton =
+        document.getElementById(
+            'generatePdfButton'
+        );
+
+    if (generateButton?.disabled) {
+        return;
+    }
+
+    const generateButtonText =
+        document.getElementById(
+            'generatePdfButtonText'
+        );
+
+    if (generateButton) {
+        generateButton.disabled = true;
+        generateButton.setAttribute(
+            'aria-busy',
+            'true'
+        );
+        generateButton.style.cursor = 'wait';
+        generateButton.style.opacity = '0.65';
+    }
+
+    if (generateButtonText) {
+        generateButtonText.textContent =
+            'Generating PDF...';
+    }
+
+    const { jsPDF } =
+        window.jspdf;
+
+    const pdf =
+        new jsPDF(
+            'p',
+            'mm',
+            'a4'
+        );
+
+    const pageWidth =
+        pdf.internal.pageSize.getWidth();
+
+    const pageHeight =
+        pdf.internal.pageSize.getHeight();
+
+    const margin = 8;
+
+    const printableWidth =
+        pageWidth - margin * 2;
+
+    const printableHeight =
+        pageHeight - margin * 2;
+
+    let currentY = margin;
+
+    const reportTitle =
+        state.viewMode === 'compare'
+            ? 'Site Comparison'
+            : state.selectedSite === 'all'
+                ? 'Dashboard Home'
+                : state.selectedSite;
+
+    const reportSubtitle =
+        document.getElementById(
+            'dateRangeSubtitle'
+        )?.textContent.trim() ||
+        'Selected reporting period';
+
+    pdf.setTextColor(
+        15,
+        23,
+        42
+    );
+
+    pdf.setFont(
+        'helvetica',
+        'bold'
+    );
+
+    pdf.setFontSize(18);
+
+    pdf.text(
+        reportTitle,
+        margin,
+        currentY + 6
+    );
+
+    pdf.setFont(
+        'helvetica',
+        'normal'
+    );
+
+    pdf.setFontSize(9);
+
+    pdf.setTextColor(
+        71,
+        85,
+        105
+    );
+
+    const subtitleLines =
+        pdf.splitTextToSize(
+            reportSubtitle,
+            printableWidth
+        );
+
+    pdf.text(
+        subtitleLines,
+        margin,
+        currentY + 13
+    );
+
+
+    pdf.setDrawColor(
+        203,
+        213,
+        225
+    );
+
+    pdf.line(
+        margin,
+        currentY + 18,
+        pageWidth - margin,
+        currentY + 18
+    );
+
+    currentY += 24;
+
+    const isVisible = element => {
+        if (!element) {
+            return false;
         }
-        
-        doc.save(`Vital_Report_${state.selectedSite}_${new Date().toISOString().split('T')[0]}.pdf`);
+
+        const style =
+            window.getComputedStyle(element);
+
+        const bounds =
+            element.getBoundingClientRect();
+
+        return (
+            style.display !== 'none' &&
+            style.visibility !== 'hidden' &&
+            bounds.width > 0 &&
+            bounds.height > 0
+        );
+    };
+
+    const getRenderableChildren =
+        element => {
+            return Array.from(
+                element.children
+            ).filter(isVisible);
+        };
+
+    const collectReportBlocks =
+        element => {
+            const blocks = [];
+
+            getRenderableChildren(
+                element
+            ).forEach(child => {
+                const bounds =
+                    child.getBoundingClientRect();
+
+                const estimatedHeight =
+                    bounds.height *
+                    printableWidth /
+                    bounds.width;
+
+                const children =
+                    getRenderableChildren(child);
+
+                const isDashboardBlock =
+                    child.classList.contains(
+                        'card'
+                    ) ||
+                    child.classList.contains(
+                        'table-container'
+                    ) ||
+                    child.id ===
+                        'siteProfileChartsSection' ||
+                    child.id ===
+                        'excelDashboardSection' ||
+                    child.id ===
+                        'cefTrackerSection' ||
+                    child.id ===
+                        'financialSummaryContainer' ||
+                    child.id ===
+                        'optimizationResultsSection';
+
+                /*
+                 * Keep normal-size cards and tables together.
+                 * Break oversized section wrappers into their
+                 * visible children.
+                 */
+                if (
+                    estimatedHeight <=
+                        printableHeight ||
+                    children.length === 0 ||
+                    (
+                        isDashboardBlock &&
+                        estimatedHeight <=
+                            printableHeight * 1.05
+                    )
+                ) {
+                    blocks.push(child);
+                } else {
+                    blocks.push(
+                        ...collectReportBlocks(
+                            child
+                        )
+                    );
+                }
+            });
+
+            return blocks;
+        };
+
+    const controlsToHide = [
+        '.sidebar',
+        '.header-actions',
+        '.time-range-controls',
+        '#profileAggregationControls',
+        '#comparisonAggregationControls',
+        'button',
+        'select',
+        'input',
+        'textarea',
+        '.remove-btn',
+        '.close-btn'
+    ];
+
+    const temporarilyHidden = [];
+
+    const excludedReportElements = [];
+
+    const excludeFromReport = element => {
+        if (!element) {
+            return;
+        }
+
+        excludedReportElements.push({
+            element,
+            display: element.style.display
+        });
+
+        element.style.display = 'none';
+    };
+
+    excludeFromReport(
+        document.getElementById(
+            'rawDataSection'
+        )
+    );
+
+    const commentsInput =
+        document.getElementById(
+            'userComments'
+        );
+
+    const commentsSection =
+        commentsInput?.closest(
+            'section, .card, .table-container'
+        ) || commentsInput?.parentElement;
+
+    excludeFromReport(commentsSection);
+
+    const sharpenedCharts = [];
+
+    const exportPixelRatio =
+        Math.max(
+            window.devicePixelRatio || 1,
+            3
+        );
+
+    activePage
+        .querySelectorAll('canvas')
+        .forEach(canvas => {
+            const chart =
+                typeof Chart !== 'undefined'
+                    ? Chart.getChart(canvas)
+                    : null;
+
+            if (!chart) {
+                return;
+            }
+
+            sharpenedCharts.push({
+                chart,
+                devicePixelRatio:
+                    chart.options
+                        .devicePixelRatio
+            });
+
+            chart.options.devicePixelRatio =
+                exportPixelRatio;
+
+            chart.resize();
+            chart.update('none');
+        });
+
+    controlsToHide.forEach(selector => {
+        activePage
+            .querySelectorAll(selector)
+            .forEach(element => {
+                if (!isVisible(element)) {
+                    return;
+                }
+
+                temporarilyHidden.push({
+                    element,
+                    visibility:
+                        element.style.visibility
+                });
+
+                element.style.visibility =
+                    'hidden';
+            });
     });
+
+    /*
+     * Allow Chart.js to complete its current layout
+     * before any canvases are converted to images.
+     */
+    await new Promise(resolve =>
+        requestAnimationFrame(() =>
+            requestAnimationFrame(resolve)
+        )
+    );
+
+    const reportBlocks =
+        collectReportBlocks(activePage);
+
+    if (reportBlocks.length === 0) {
+        temporarilyHidden.forEach(item => {
+            item.element.style.visibility =
+                item.visibility;
+        });
+
+        alert(
+            'No visible dashboard sections were found to export.'
+        );
+
+        return;
+    }
+
+    try {
+        for (
+            let blockIndex = 0;
+            blockIndex < reportBlocks.length;
+            blockIndex++
+        ) {
+            const block =
+                reportBlocks[blockIndex];
+
+            const bounds =
+                block.getBoundingClientRect();
+
+            if (
+                bounds.width <= 0 ||
+                bounds.height <= 0
+            ) {
+                continue;
+            }
+
+            const canvas =
+                await html2canvas(
+                    block,
+                    {
+                        backgroundColor:
+                            '#0f172a',
+                        scale: 2,
+                        useCORS: true,
+                        logging: false,
+                        scrollX: 0,
+                        scrollY:
+                            -window.scrollY,
+
+                        /*
+                         * Correct styles that html2canvas
+                         * handles differently from the browser.
+                         */
+                        onclone: clonedDocument => {
+                            const clonedBlock =
+                                block.id
+                                    ? clonedDocument
+                                        .getElementById(
+                                            block.id
+                                        )
+                                    : null;
+
+                            clonedDocument
+                                .querySelectorAll('*')
+                                .forEach(element => {
+                                    element.style
+                                        .animation = 'none';
+
+                                    element.style
+                                        .transition = 'none';
+
+                                    element.style
+                                        .caretColor =
+                                            'transparent';
+
+                                    const computed =
+                                        clonedDocument
+                                            .defaultView
+                                            .getComputedStyle(
+                                                element
+                                            );
+
+                                    if (
+                                        computed
+                                            .webkitTextFillColor ===
+                                            'transparent'
+                                    ) {
+                                        element.style
+                                            .background = 'none';
+
+                                        element.style
+                                            .webkitBackgroundClip =
+                                                'initial';
+
+                                        element.style
+                                            .backgroundClip =
+                                                'initial';
+
+                                        element.style
+                                            .webkitTextFillColor =
+                                                '#f8fafc';
+
+                                        element.style
+                                            .color =
+                                                '#f8fafc';
+                                    }
+                            });
+
+                            clonedDocument
+                                .querySelectorAll(
+                                    'h1, h2, h3, .section-title'
+                                )
+                                .forEach(heading => {
+                                    heading.style.background =
+                                        'none';
+
+                                    heading.style.backgroundImage =
+                                        'none';
+
+                                    heading.style.backgroundColor =
+                                        'transparent';
+
+                                    heading.style.webkitBackgroundClip =
+                                        'initial';
+
+                                    heading.style.backgroundClip =
+                                        'initial';
+
+                                    heading.style.webkitTextFillColor =
+                                        '#f8fafc';
+
+                                    heading.style.color =
+                                        '#f8fafc';
+
+                                    heading.style.boxShadow =
+                                        'none';
+                                });
+
+                            /*
+                             * Replace Chart.js canvases with fixed-size
+                             * images. This prevents a canvas from using
+                             * its larger internal bitmap width and
+                             * overlapping the neighbouring card.
+                             */
+                            block
+                                .querySelectorAll(
+                                    'canvas'
+                                )
+                                .forEach(
+                                    originalCanvas => {
+                                        if (
+                                            !originalCanvas.id
+                                        ) {
+                                            return;
+                                        }
+
+                                        const clonedCanvas =
+                                            clonedDocument
+                                                .getElementById(
+                                                    originalCanvas.id
+                                                );
+
+                                        if (
+                                            !clonedCanvas
+                                        ) {
+                                            return;
+                                        }
+
+                                        try {
+                                            const canvasBounds =
+                                                originalCanvas
+                                                    .getBoundingClientRect();
+
+                                            const image =
+                                                clonedDocument
+                                                    .createElement(
+                                                        'img'
+                                                    );
+
+                                            image.src =
+                                                originalCanvas
+                                                    .toDataURL(
+                                                        'image/png'
+                                                    );
+
+                                            image.style.display =
+                                                'block';
+
+                                            image.style.width =
+                                                `${canvasBounds.width}px`;
+
+                                            image.style.height =
+                                                `${canvasBounds.height}px`;
+
+                                            image.style.maxWidth =
+                                                '100%';
+
+                                            image.style.objectFit =
+                                                'contain';
+
+                                            clonedCanvas.replaceWith(
+                                                image
+                                            );
+                                        } catch (error) {
+                                            console.warn(
+                                                'Could not prepare chart for PDF:',
+                                                originalCanvas.id,
+                                                error
+                                            );
+                                        }
+                                    }
+                                );
+
+                            if (clonedBlock) {
+                                clonedBlock.style
+                                    .overflow = 'hidden';
+                            }
+                        }
+                    }
+                );
+
+            if (
+                canvas.width === 0 ||
+                canvas.height === 0
+            ) {
+                continue;
+            }
+
+            let renderedWidth =
+                printableWidth;
+
+            let renderedHeight =
+                canvas.height *
+                renderedWidth /
+                canvas.width;
+
+            /*
+             * A genuinely oversized item cannot fit intact on
+             * one A4 page. Scale that one item down rather than
+             * slicing the card or table.
+             */
+            if (
+                renderedHeight >
+                printableHeight
+            ) {
+                const scaleFactor =
+                    printableHeight /
+                    renderedHeight;
+
+                renderedWidth *=
+                    scaleFactor;
+
+                renderedHeight =
+                    printableHeight;
+            }
+
+            const blockSpacing = 4;
+
+            if (
+                currentY !== margin &&
+                currentY +
+                    renderedHeight >
+                    pageHeight -
+                    margin
+            ) {
+                pdf.addPage();
+
+                currentY = margin;
+            }
+
+            const horizontalPosition =
+                margin +
+                (
+                    printableWidth -
+                    renderedWidth
+                ) / 2;
+
+            const image =
+                canvas.toDataURL(
+                    'image/png'
+                );
+
+            pdf.addImage(
+                image,
+                'PNG',
+                horizontalPosition,
+                currentY,
+                renderedWidth,
+                renderedHeight,
+                undefined,
+                'FAST'
+            );
+
+            currentY +=
+                renderedHeight +
+                blockSpacing;
+        }
+
+        const comments =
+            document.getElementById(
+                'userComments'
+            )?.value.trim();
+
+        if (comments) {
+            pdf.addPage();
+
+            pdf.setTextColor(
+                15,
+                23,
+                42
+            );
+
+            pdf.setFontSize(16);
+
+            pdf.text(
+                'Analyst Comments',
+                margin,
+                margin + 6
+            );
+
+            pdf.setFontSize(10);
+
+            const commentLines =
+                pdf.splitTextToSize(
+                    comments,
+                    printableWidth
+                );
+
+            pdf.text(
+                commentLines,
+                margin,
+                margin + 14
+            );
+        }
+
+        const range =
+            getActiveDateRange();
+
+        const reportName =
+            state.viewMode === 'compare'
+                ? 'Site_Comparison'
+                : state.selectedSite ===
+                    'all'
+                    ? 'Dashboard_Home'
+                    : state.selectedSite;
+
+        const safeReportName =
+            String(reportName)
+                .replace(
+                    /[^a-z0-9]+/gi,
+                    '_'
+                )
+                .replace(
+                    /^_+|_+$/g,
+                    ''
+                );
+
+        pdf.save(
+            `Vital_Report_${safeReportName}_` +
+            `${range.from}_to_${range.to}.pdf`
+        );
+    } catch (error) {
+        console.error(
+            'PDF generation failed:',
+            error
+        );
+
+        alert(
+            'The PDF could not be generated. Check the browser console for details.'
+        );
+    } finally {
+        temporarilyHidden.forEach(item => {
+            item.element.style.visibility =
+                item.visibility;
+        });
+
+        excludedReportElements.forEach(item => {
+            item.element.style.display =
+                item.display;
+        });
+
+        sharpenedCharts.forEach(item => {
+            if (
+                item.devicePixelRatio ===
+                undefined
+            ) {
+                delete item.chart.options
+                    .devicePixelRatio;
+            } else {
+                item.chart.options
+                    .devicePixelRatio =
+                        item.devicePixelRatio;
+            }
+
+            item.chart.resize();
+            item.chart.update('none');
+        });
+
+        if (generateButtonText) {
+            generateButtonText.textContent =
+                'Generate PDF Report';
+        }
+
+        if (generateButton) {
+            generateButton.disabled = false;
+            generateButton.removeAttribute(
+                'aria-busy'
+            );
+            generateButton.style.cursor = '';
+            generateButton.style.opacity = '';
+        }
+    }
 }
 
 function extractData() {
@@ -11861,112 +12870,28 @@ function renderRawDataTable() {
     header.innerHTML = '';
     body.innerHTML = '';
 
-    if (state.rawCSVHeaders.length === 0) {
+    if (
+        state.rawCSVHeaders.length === 0 ||
+        state.rawCSVRows.length === 0
+    ) {
+        const emptyTemplate =
+            document.getElementById(
+                'rawDataEmptyRowTemplate'
+            );
 
-        if (state.selectedSite === 'all') {
-            // REVIEW: Raw Data fallback exposes forecastGas / forecastElec. 
-            // Confirm source of genuine real-site forecast data. 
-            // Don't present copied/derived placeholders as real forecasts.
-            const fallbackHeaders = ['Site Name', 'Date', 'Time', 'Actual Gas (MWh)', 'Actual Elec (MWh)', 'Forecast Gas (MWh)', 'Forecast Elec (MWh)', 'Heat Demand (kWh)'];
-            
-            // Render Headers
-            const hRow = document.createElement('tr');
-            fallbackHeaders.forEach(h => {
-                const th = document.createElement('th');
-                th.textContent = h;
-                hRow.appendChild(th);
-            });
-            header.appendChild(hRow);
+        if (!emptyTemplate) {
+            console.error(
+                'Missing rawDataEmptyRowTemplate'
+            );
 
-            // Filter and Render Rows from all sites
-            let allRows = [];
-            state.data.forEach(s => {
-                if (s.hourly && s.hourly.length > 0) {
-                    const rows = getFilteredRows(s.hourly);
-                    rows.forEach(h => {
-                        allRows.push({
-                            siteName: s.name,
-                            ...h
-                        });
-                    });
-                }
-            });
-
-            // Sort by Date & Time descending
-            allRows.sort((a, b) => (b.date + ' ' + b.time).localeCompare(a.date + ' ' + a.time));
-
-            if (allRows.length === 0) {
-                const emptyTemplate = document.getElementById('rawDataEmptyRowTemplate');
-                if (!emptyTemplate) {
-                    console.error('Missing rawDataEmptyRowTemplate');
-                    return;
-                }
-                body.replaceChildren(emptyTemplate.content.cloneNode(true));
-                return;
-            }
-
-            // Render up to 500 rows for performance
-            allRows.slice(0, 500).forEach(h => {
-                const tr = document.createElement('tr');
-                const values = [
-                    h.siteName,
-                    h.date, 
-                    h.time || '-', 
-                    (h.actualGas || 0).toFixed(4), 
-                    (h.actualElec || 0).toFixed(4),
-                    (h.forecastGas || 0).toFixed(4),
-                    (h.forecastElec || 0).toFixed(4),
-                    (h.heatDemand || 0).toFixed(1)
-                ];
-                values.forEach(v => {
-                    const td = document.createElement('td');
-                    td.textContent = v;
-                    tr.appendChild(td);
-                });
-                body.appendChild(tr);
-            });
             return;
         }
 
-        const site = state.data.find(s => s.name === state.selectedSite);
-        if (site && site.hourly && site.hourly.length > 0) {
-            const fallbackHeaders = ['Date', 'Time', 'Actual Gas (MWh)', 'Actual Elec (MWh)', 'Forecast Gas (MWh)', 'Forecast Elec (MWh)', 'Heat Demand (kWh)'];
-            
-            // Render Headers
-            const hRow = document.createElement('tr');
-            fallbackHeaders.forEach(h => {
-                const th = document.createElement('th');
-                th.textContent = h;
-                hRow.appendChild(th);
-            });
-            header.appendChild(hRow);
+        body.replaceChildren(
+            emptyTemplate.content.cloneNode(true)
+        );
 
-            // Filter and Render Rows
-            const rows = getFilteredRows(site.hourly);
-
-            rows.slice(0, 500).forEach(h => {
-                const tr = document.createElement('tr');
-                const values = [
-                    h.date, 
-                    h.time || '-', 
-                    (h.actualGas || 0).toFixed(4), 
-                    (h.actualElec || 0).toFixed(4),
-                    (h.forecastGas || 0).toFixed(4),
-                    (h.forecastElec || 0).toFixed(4),
-                    (h.heatDemand || 0).toFixed(1)
-                ];
-                values.forEach(v => {
-                    const td = document.createElement('td');
-                    td.textContent = v;
-                    tr.appendChild(td);
-                });
-                body.appendChild(tr);
-            });
-            return;
-        } else {
-            body.innerHTML = '<tr><td colspan="100%" style="text-align: center; padding: 2rem; color: var(--text-muted);">No data available for this selection.</td></tr>';
-            return;
-        }
+        return;
     }
 
     // Render Headers for CSV Data
@@ -12087,11 +13012,11 @@ function renderPortfolioDeepDive(type, title, content) {
             case 'carbon': {
                 const gasCarbonFactor =
                     site.metrics?.carbonFactorGas ??
-                    CONSTANTS.CARBON_GAS;
+                    null;
 
                 const elecCarbonFactor =
                     site.metrics?.carbonFactorElec ??
-                    CONSTANTS.CARBON_ELEC;
+                    null;
 
                 val = stats.carbonVal;
 
@@ -12295,7 +13220,7 @@ function openDeepDive(type) {
 }
 
     if (!site) {
-        alert("Please select or add a site first.");
+        alert("Please select a site first.");
         return;
     }
 
@@ -12442,8 +13367,14 @@ function renderCarbonDeepDive(site, title, content) {
           );
           return;
       }
-    const gasCarbonFactor = site.metrics?.carbonFactorGas ?? CONSTANTS.CARBON_GAS;
-    const elecCarbonFactor = site.metrics?.carbonFactorElec ?? CONSTANTS.CARBON_ELEC;
+
+    const gasCarbonFactor =
+        site.metrics?.carbonFactorGas ??
+        null;
+
+    const elecCarbonFactor =
+        site.metrics?.carbonFactorElec ??
+        null;
 
     
     const segments = {
@@ -12799,553 +13730,86 @@ function renderPotentialDeepDive(site, title, content) {
 // --- Management Logic ---
 let currentConfirmAction = null;
 
-function showConfirmModal(title, text, onConfirm) {
-    document.getElementById('confirmModalTitle').textContent = title;
-    document.getElementById('confirmModalText').textContent = text;
-    currentConfirmAction = onConfirm;
-    document.getElementById('confirmModal').style.display = 'flex';
-    
-    document.getElementById('confirmModalCancel').onclick = closeConfirmModal;
-    document.getElementById('confirmModalOk').onclick = () => {
-        if (currentConfirmAction) currentConfirmAction();
+function showConfirmModal(
+    title,
+    text,
+    onConfirm
+) {
+    const modal =
+        document.getElementById(
+            'confirmModal'
+        );
+
+    const titleElement =
+        document.getElementById(
+            'confirmModalTitle'
+        );
+
+    const textElement =
+        document.getElementById(
+            'confirmModalText'
+        );
+
+    const cancelButton =
+        document.getElementById(
+            'confirmModalCancel'
+        );
+
+    const confirmButton =
+        document.getElementById(
+            'confirmModalOk'
+        );
+
+    if (
+        !modal ||
+        !titleElement ||
+        !textElement ||
+        !cancelButton ||
+        !confirmButton
+    ) {
+        return;
+    }
+
+    titleElement.textContent =
+        title;
+
+    textElement.textContent =
+        text;
+
+    currentConfirmAction =
+        onConfirm;
+
+    modal.style.display =
+        'flex';
+
+    cancelButton.onclick =
+        closeConfirmModal;
+
+    confirmButton.onclick = () => {
+        if (
+            typeof currentConfirmAction ===
+            'function'
+        ) {
+            currentConfirmAction();
+        }
+
         closeConfirmModal();
     };
 }
 
 function closeConfirmModal() {
-    document.getElementById('confirmModal').style.display = 'none';
-    currentConfirmAction = null;
-}
+    const modal =
+        document.getElementById(
+            'confirmModal'
+        );
 
-async function handleFinancialReportImport(event, siteName) {
-    const file = event.target.files[0];
-    if (!file) return;
+    if (modal) {
+        modal.style.display =
+            'none';
+    }
 
-    const reader = new FileReader();
-    reader.onload = (e) => {
-        try {
-            const data = new Uint8Array(e.target.result);
-            const workbook = XLSX.read(data, { type: 'array' });
-            
-            const site = state.data.find(s => s.name === siteName);
-            if (!site) return;
-            if (site.isMock) {
-                site.hourly = []; // Delete mock hourly telemetry
-                site.isMock = false; // Mark as real-world
-            }
-
-            // Helper: safely get cell value from sheet_to_json row data
-            const getCell = (rows, rowIdx, colIdx) => {
-                if (!rows || !rows[rowIdx]) return null;
-                const v = rows[rowIdx][colIdx];
-                return v !== undefined ? v : null;
-            };
-
-            // Helper: parse Excel date serial or string to ISO date
-            const parseExcelDate = (v) => {
-                if (!v) return null;
-                if (typeof v === 'number') {
-                    // Excel serial date
-                    const d = new Date((v - 25569) * 86400 * 1000);
-                    return d.toISOString().split('T')[0];
-                }
-                if (v instanceof Date || (typeof v === 'object' && v.getTime)) {
-                    return v.toISOString().split('T')[0];
-                }
-                return String(v).split(' ')[0]; // "2026-03-31 00:00:00" -> "2026-03-31"
-            };
-
-            // ============================
-            // 1. COMPREHENSIVE DASHBOARD EXTRACTION
-            // ============================
-            const dashSheetName = workbook.SheetNames.find(name => name === 'Dashboard' || name === 'Daily Dashboard');
-            if (dashSheetName) {
-                const dashSheet = workbook.Sheets[dashSheetName];
-                const dashData = XLSX.utils.sheet_to_json(dashSheet, { header: 1 });
-                const isChristie = dashSheetName === 'Daily Dashboard' || (getCell(dashData, 0, 0) && String(getCell(dashData, 0, 0)).toLowerCase().includes('christie'));
-
-                // TEMPORARY LEGACY SUPPORT
-                if (isChristie) {
-                    const db = {
-                        siteName: getCell(dashData, 0, 0) || 'The Christie Hospital',
-                        reportDate: parseExcelDate(getCell(dashData, 0, 8)) || '2026-04-23',
-                        monthlySavingsVariance: 0,
-                        ytdSavingsVariance: 0,
-                        
-                        chpRunHrsPlan: 0,
-                        chpRunHrsActual: getCell(dashData, 2, 2) || 24,
-                        chpElecEff: getCell(dashData, 2, 6) || 0.3505,
-                        chpThermalEff: getCell(dashData, 2, 10) || 0.3395,
-                        combiEfficiency: getCell(dashData, 2, 12),
-                        
-                        chpElecGenerated: getCell(dashData, 3, 2) || 32076,
-                        exportElectricity: getCell(dashData, 3, 6) || 12293,
-                        chpLthwGenerated: getCell(dashData, 3, 10) || 15991,
-                        boiler1Eff: getCell(dashData, 3, 14),
-                        
-                        avgHourlyGen: getCell(dashData, 4, 2) || 1336.5,
-                        importElectricity: getCell(dashData, 4, 6) || 45140,
-                        chpLthwRejected: getCell(dashData, 4, 10) || 4455,
-                        boiler2Eff: getCell(dashData, 4, 14),
-                        
-                        chpOutput: getCell(dashData, 5, 2) || 0.4985,
-                        solarGeneration: getCell(dashData, 5, 6) || 1283,
-                        chpLthwUtilisedPct: getCell(dashData, 5, 10) || 0.7214,
-                        boiler3Eff: getCell(dashData, 5, 14),
-                        
-                        invertor1Gen: getCell(dashData, 2, 18),
-                        invertor2Gen: getCell(dashData, 3, 18),
-                        invertor3Gen: getCell(dashData, 4, 18),
-                        invertor4Gen: getCell(dashData, 5, 18),
-                        
-                        chpGas: getCell(dashData, 24, 2),
-                        combiGas: getCell(dashData, 25, 2),
-                        boiler1Gas: getCell(dashData, 26, 2),
-                        boiler2Gas: getCell(dashData, 27, 2),
-                        boiler3Gas: getCell(dashData, 28, 2),
-                        
-                        chpSteam: getCell(dashData, 24, 6),
-                        fsCombiSteam: getCell(dashData, 25, 6),
-                        boiler1Steam: getCell(dashData, 26, 6),
-                        boiler2Steam: getCell(dashData, 27, 6),
-                        boiler3Steam: getCell(dashData, 28, 6),
-                        
-                        ashp1Gen: getCell(dashData, 25, 10),
-                        ashp1Cons: getCell(dashData, 26, 10),
-                        ashp1Cop: getCell(dashData, 27, 10),
-                        
-                        ashp2Gen: getCell(dashData, 30, 10),
-                        ashp2Cons: getCell(dashData, 31, 10),
-                        ashp2Cop: getCell(dashData, 32, 10),
-                        
-                        wshpGen: getCell(dashData, 25, 14),
-                        wshpCons: getCell(dashData, 26, 14),
-                        wshpCop: getCell(dashData, 27, 14)
-                    };
-                    
-                    db.savingsBreakdown = [];
-                    db.energyBalance = [
-                        { label: 'CHP Gas Input', unit: 'kWh', value: db.chpGas },
-                        { label: 'Combi Gas Input', unit: 'kWh', value: db.combiGas },
-                        { label: 'Boiler 1 Gas Input', unit: 'kWh', value: db.boiler1Gas },
-                        { label: 'Boiler 2 Gas Input', unit: 'kWh', value: db.boiler2Gas },
-                        { label: 'Boiler 3 Gas Input', unit: 'kWh', value: db.boiler3Gas },
-                        { label: 'CHP Steam Output', unit: 'kWh', value: db.chpSteam },
-                        { label: 'F/S Combi Steam', unit: 'kWh', value: db.fsCombiSteam },
-                        { label: 'Boiler 1 Steam', unit: 'kWh', value: db.boiler1Steam },
-                        { label: 'Boiler 2 Steam', unit: 'kWh', value: db.boiler2Steam },
-                        { label: 'Boiler 3 Steam', unit: 'kWh', value: db.boiler3Steam }
-                    ].filter(e => e.value !== null && e.value !== undefined);
-                    
-                    site.dashboardData = db;
-                    site.financialMetrics = {
-                        reportDate: db.reportDate,
-                        monthlySavingsVariance: 0,
-                        ytdSavingsVariance: 0,
-                        chpRunHrsPlan: 0,
-                        chpRunHrsActual: db.chpRunHrsActual,
-                        chpElecEff: db.chpElecEff,
-                        chpThermalEff: db.chpThermalEff,
-                        boilerEff: db.boiler1Eff || 0.8,
-                        chpElecGen: db.chpElecGenerated,
-                        chpLthwGen: db.chpLthwGenerated,
-                        chpAvailabilityPlan: 0.9,
-                        chpAvailabilityActual: 0.9
-                    };
-                } else {
-                    site.financialMetrics = {
-                        reportDate: parseExcelDate(getCell(dashData, 1, 5)),
-                        monthlySavingsVariance: getCell(dashData, 1, 14),
-                        ytdSavingsVariance: getCell(dashData, 1, 18),
-                        chpRunHrsPlan: getCell(dashData, 2, 2),
-                        chpRunHrsActual: getCell(dashData, 2, 3),
-                        chpElecEff: getCell(dashData, 2, 7),
-                        chpThermalEff: getCell(dashData, 2, 11),
-                        boilerEff: getCell(dashData, 2, 15),
-                        chpElecGen: getCell(dashData, 4, 7),
-                        chpLthwGen: getCell(dashData, 4, 11),
-                        chpAvailabilityPlan: getCell(dashData, 6, 17),
-                        chpAvailabilityActual: getCell(dashData, 6, 18)
-                    };
-
-                // --- Full Dashboard Data (new comprehensive object) ---
-                const db = {};
-
-                // KPI Block (Rows 1-9)
-                db.siteName = getCell(dashData, 1, 1);
-                db.reportDate = parseExcelDate(getCell(dashData, 1, 5));
-                db.monthlySavingsVariance = getCell(dashData, 1, 14);
-                db.ytdSavingsVariance = getCell(dashData, 1, 18);
-                
-                db.chpRunHrsPlan = getCell(dashData, 2, 2);
-                db.chpRunHrsActual = getCell(dashData, 2, 3);
-                db.chpElecEff = getCell(dashData, 2, 7);
-                db.chpThermalEff = getCell(dashData, 2, 11);
-                db.boilerEff = getCell(dashData, 2, 15);
-                
-                db.availabilityPlan = getCell(dashData, 4, 2);
-                db.availabilityActual = getCell(dashData, 4, 3);
-                db.chpElecGenerated = getCell(dashData, 4, 7);
-                db.chpLthwGenerated = getCell(dashData, 4, 11);
-                
-                db.chpAvailPlanYTD = getCell(dashData, 6, 17);
-                db.chpAvailActualYTD = getCell(dashData, 6, 18);
-                
-                db.elecSiteLoadPlan = getCell(dashData, 6, 2);
-                db.elecSiteLoadActual = getCell(dashData, 6, 3);
-                db.avgHourlyGen = getCell(dashData, 6, 7);
-                db.chpSteam = getCell(dashData, 6, 11);
-                
-                db.thermalSiteLoadPlan = getCell(dashData, 8, 2);
-                db.thermalSiteLoadActual = getCell(dashData, 8, 3);
-                db.loadFactorMCR = getCell(dashData, 8, 7);
-                db.chpLthwUtilised = getCell(dashData, 8, 11);
-
-                // --- Savings Variance Breakdown (Rows 12-31, cols 18-19) ---
-                db.savingsBreakdown = [];
-                const breakdownRows = [
-                    { row: 13, label: 'Displaced electricity day' },
-                    { row: 14, label: 'Displaced electricity night' },
-                    { row: 15, label: 'Export electricity day' },
-                    { row: 16, label: 'Export electricity night' },
-                    { row: 17, label: 'CHP steam from WHB' },
-                    { row: 18, label: 'CHP LTHW' },
-                    { row: 19, label: 'CHP gas input' },
-                    { row: 20, label: 'CCL saving' },
-                    { row: 21, label: 'Boiler efficiency improvement' },
-                    { row: 22, label: 'Carbon savings' },
-                    { row: 23, label: 'DUoS savings' },
-                    { row: 24, label: 'CHP downtime Excusing Cause' },
-                    { row: 25, label: 'Reduced thermal demand Excusing Cause' },
-                    { row: 26, label: 'High return temp Excusing Cause' },
-                    { row: 27, label: 'Lighting upgrade savings' },
-                    { row: 28, label: 'Controls and BMS savings' },
-                    { row: 29, label: 'TNUoS savings' },
-                    { row: 30, label: 'Avoided costs' }
-                ];
-                breakdownRows.forEach(({ row, label }) => {
-                    const cellLabel = getCell(dashData, row, 17);
-                    const cellValue = getCell(dashData, row, 18);
-                    if (cellLabel || cellValue !== null) {
-                        db.savingsBreakdown.push({
-                            label: cellLabel || label,
-                            value: cellValue
-                        });
-                    }
-                });
-
-                // --- Energy Balance (Rows 34-37) ---
-                db.energyBalance = [];
-                // Row 34 (index 33)
-                const energyItems = [
-                    { items: [
-                        { label: getCell(dashData, 33, 1), unit: getCell(dashData, 33, 2), value: getCell(dashData, 33, 3) },
-                        { label: getCell(dashData, 33, 5), unit: getCell(dashData, 33, 6), value: getCell(dashData, 33, 7) },
-                        { label: getCell(dashData, 33, 9), unit: getCell(dashData, 33, 10), value: getCell(dashData, 33, 11) },
-                        { label: getCell(dashData, 33, 13), unit: getCell(dashData, 33, 14), value: getCell(dashData, 33, 15) }
-                    ]},
-                    { items: [
-                        { label: getCell(dashData, 34, 1), unit: getCell(dashData, 34, 2), value: getCell(dashData, 34, 3) },
-                        { label: getCell(dashData, 34, 5), unit: getCell(dashData, 34, 6), value: getCell(dashData, 34, 7) },
-                        { label: getCell(dashData, 34, 9), unit: getCell(dashData, 34, 10), value: getCell(dashData, 34, 11) },
-                        { label: getCell(dashData, 34, 13), unit: getCell(dashData, 34, 14), value: getCell(dashData, 34, 15) }
-                    ]},
-                    { items: [
-                        { label: getCell(dashData, 35, 1), unit: getCell(dashData, 35, 2), value: getCell(dashData, 35, 3) },
-                        { label: getCell(dashData, 35, 5), unit: getCell(dashData, 35, 6), value: getCell(dashData, 35, 7) },
-                        { label: getCell(dashData, 35, 9), unit: getCell(dashData, 35, 10), value: getCell(dashData, 35, 11) },
-                        { label: getCell(dashData, 35, 13), unit: getCell(dashData, 35, 14), value: getCell(dashData, 35, 15) }
-                    ]},
-                    { items: [
-                        { label: getCell(dashData, 36, 1), unit: getCell(dashData, 36, 2), value: getCell(dashData, 36, 3) }
-                    ]}
-                ];
-                energyItems.forEach(group => {
-                    group.items.forEach(item => {
-                        if (item.label && item.value !== null && item.value !== undefined) {
-                            db.energyBalance.push({
-                                label: String(item.label).trim(),
-                                unit: item.unit ? String(item.unit).trim() : 'kWh',
-                                value: item.value
-                            });
-                        }
-                    });
-                });
-
-                // Steam shortfall (row 38)
-                const shortfallLabel = getCell(dashData, 38, 9);
-                const shortfallVal = getCell(dashData, 38, 11);
-                if (shortfallLabel && shortfallVal !== null) {
-                    db.energyBalance.push({ label: String(shortfallLabel).trim(), unit: 'kWh', value: shortfallVal });
-                }
-
-                // --- HH Operational Profiles (Rows 12-59, cols 21-28) ---
-                db.hhProfiles = { times: [], steamPressure: [], mcrPct: [], importKWh: [], exportKWh: [], temp1: [], temp2: [], temp3: [] };
-                for (let r = 11; r < 59; r++) {
-                    const timeVal = getCell(dashData, r, 20);
-                    if (!timeVal) continue;
-                    let timeStr = '';
-                    if (typeof timeVal === 'number') {
-                        const totalMinutes = Math.round(timeVal * 24 * 60);
-                        const hours = Math.floor(totalMinutes / 60) % 24;
-                        const mins = totalMinutes % 60;
-                        timeStr = `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
-                    } else {
-                        timeStr = String(timeVal).replace(/.*(\d{2}:\d{2}).*/, '$1');
-                    }
-                    
-                    db.hhProfiles.times.push(timeStr);
-                    db.hhProfiles.steamPressure.push(getCell(dashData, r, 21) || 0);
-                    db.hhProfiles.mcrPct.push(getCell(dashData, r, 22) || 0);
-                    db.hhProfiles.importKWh.push(getCell(dashData, r, 23) || 0);
-                    db.hhProfiles.exportKWh.push(getCell(dashData, r, 24) || 0);
-                    db.hhProfiles.temp1.push(getCell(dashData, r, 25) || 0);
-                    db.hhProfiles.temp2.push(getCell(dashData, r, 26) || 0);
-                    db.hhProfiles.temp3.push(getCell(dashData, r, 27) || 0);
-                }
-
-                // --- Temperature labels from row 2 ---
-                db.tempLabels = {
-                    temp1: getCell(dashData, 1, 25) || 'Temperature Sensor 1',
-                    temp2: getCell(dashData, 1, 26) || 'Temperature Sensor 2',
-                    temp3: getCell(dashData, 1, 27) || 'Temperature Sensor 3'
-                };
-
-                // --- Monthly CHP Availability Grid (rows 12-42, cols 34-46) ---
-                const monthHeaders = [];
-                for (let c = 34; c <= 45; c++) {
-                    monthHeaders.push(getCell(dashData, 1, c) || `Month ${c - 33}`);
-                }
-                db.monthlyAvailability = { months: monthHeaders, days: [] };
-                for (let r = 11; r <= 41; r++) {
-                    const dayNum = getCell(dashData, r, 29);
-                    if (dayNum === null || dayNum === undefined) continue;
-                    const dayData = { day: dayNum, planned: getCell(dashData, r, 30) || 0, hours: {} };
-                    for (let c = 34; c <= 45; c++) {
-                        const val = getCell(dashData, r, c);
-                        dayData.hours[monthHeaders[c - 34]] = val;
-                    }
-                    db.monthlyAvailability.days.push(dayData);
-                }
-                // Monthly totals (row 43)
-                db.monthlyAvailability.totals = {};
-                for (let c = 34; c <= 45; c++) {
-                    const total = getCell(dashData, 43, c);
-                    if (total !== null) db.monthlyAvailability.totals[monthHeaders[c - 34]] = total;
-                }
-
-                site.dashboardData = db;
-            }
-            }
-
-            // ============================
-            // 2. CHART DATA FROM 'daily csv'
-            // ============================
-            const csvSheetName = workbook.SheetNames.find(name => name === 'daily csv' || name === 'Daily CSV');
-            if (csvSheetName) {
-                const csvSheet = workbook.Sheets[csvSheetName];
-                const csvData = XLSX.utils.sheet_to_json(csvSheet, { header: 1 });
-                
-                if (!site.dashboardData) site.dashboardData = {};
-                
-                // Get headers from row 2 (index 1)
-                const headers = csvData[1] || [];
-                
-                // Build time labels from col 42 (AP) - these are HH period times
-                const chartLabels = [];
-                for (let r = 2; r < Math.min(50, csvData.length); r++) {
-                    const timeVal = csvData[r]?.[41]; // col 42 = index 41
-                    if (timeVal) {
-                        if (typeof timeVal === 'number') {
-                            const totalMinutes = Math.round(timeVal * 24 * 60);
-                            const hours = Math.floor(totalMinutes / 60) % 24;
-                            const mins = totalMinutes % 60;
-                            chartLabels.push(`${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`);
-                        } else {
-                            chartLabels.push(String(timeVal));
-                        }
-                    } else {
-                        chartLabels.push(`Period ${r - 1}`);
-                    }
-                }
-
-                // Extract chart series data (cols matched by header search)
-                const findCol = (searchTerm) => {
-                    const idx = headers.findIndex(h => h && String(h).toLowerCase().includes(searchTerm.toLowerCase()));
-                    return idx;
-                };
-
-                const getColData = (colIdx) => {
-                    if (colIdx < 0) return [];
-                    const values = [];
-                    for (let r = 2; r < Math.min(50, csvData.length); r++) {
-                        values.push(csvData[r]?.[colIdx] || 0);
-                    }
-                    return values;
-                };
-
-                // Chart 1: Electrical Profile
-                const genElecIdx = findCol('Generation kWh');
-                const importElecIdx = findCol('Import kWh');
-                const exportElecIdx = findCol('Export kWh');
-                
-                // Chart 2: Thermal Profile
-                const chpSteamIdx = findCol('CHP steam kWh');
-                const boilerSteamIdx = findCol('Boiler steam kWh');
-
-                // Chart 3: Steam
-                // Uses same CHP steam data
-
-                // Chart 4: LTHW Generated
-                const lthwGenIdx = findCol('CHP LTHW Generated');
-
-                // Also get modelled data for comparison
-                const modelElecGenIdx = findCol('Modelled electrical Generation');
-                const modelThermalLoadIdx = findCol('Modelled thermal');
-                const modelLthwIdx = findCol('Modelled LTHW');
-                const modelSteamIdx = findCol('Modelled steam at electrical');
-
-                const isChristie = dashSheetName === 'Daily Dashboard' || getSiteParser(siteName) === 'christie';
-                if (isChristie) {
-                    const getColDataChristie = (colIdx) => {
-                        const values = [];
-                        for (let r = 2; r < Math.min(50, csvData.length); r++) {
-                            values.push(parseFloat(csvData[r]?.[colIdx]) || 0);
-                        }
-                        return values;
-                    };
-                    site.dashboardData.chartData = {
-                        labels: chartLabels,
-                        electricalProfile: {
-                            generationKWh: getColDataChristie(98),
-                            importKWh: getColDataChristie(99),
-                            exportKWh: getColDataChristie(100),
-                            solarGen: getColDataChristie(110)
-                        },
-                        thermalProfile: {
-                            chpLthwUtilisedKWh: getColDataChristie(103),
-                            chpSteamKWh: getColDataChristie(104),
-                            boilerSteamKWh: getColDataChristie(132).map((v, i) => v + (parseFloat(csvData[i+2]?.[133]) || 0) + (parseFloat(csvData[i+2]?.[134]) || 0) + (parseFloat(csvData[i+2]?.[105]) || 0))
-                        },
-                        steam: {
-                            chpSteamKWh: getColDataChristie(104),
-                            fsCombiSteamKWh: getColDataChristie(105),
-                            boiler1SteamKWh: getColDataChristie(132),
-                            boiler2SteamKWh: getColDataChristie(133),
-                            boiler3SteamKWh: getColDataChristie(134)
-                        },
-                        lthw: {
-                            chpLthwGenerated: getColDataChristie(74),
-                            chpLthwRejected: getColDataChristie(75),
-                            chpLthwUtilised: getColDataChristie(103)
-                        },
-                        heatPumps: {
-                            ashp1Heat: getColDataChristie(136),
-                            ashp1Elec: getColDataChristie(137),
-                            ashp2Heat: getColDataChristie(139),
-                            ashp2Elec: getColDataChristie(140),
-                            wshpHeat: getColDataChristie(142),
-                            wshpElec: getColDataChristie(143)
-                        }
-                    };
-                    site.dashboardData.hhProfiles = {
-                        times: chartLabels,
-                        steamPressure: getColDataChristie(157),
-                        mcrPct: getColDataChristie(101),
-                        importKWh: getColDataChristie(99),
-                        exportKWh: getColDataChristie(100),
-                        temp1: getColDataChristie(77),
-                        temp2: getColDataChristie(78),
-                        temp3: getColDataChristie(79)
-                    };
-                    site.dashboardData.tempLabels = {
-                        temp1: "Outside Air Temp (°C)",
-                        temp2: "ASHP1 Flow Temp (°C)",
-                        temp3: "ASHP2 Flow Temp (°C)"
-                    };
-                } else {
-                    site.dashboardData.chartData = {
-                        labels: chartLabels,
-                        electricalProfile: {
-                            generationKWh: getColData(genElecIdx >= 0 ? genElecIdx : 44),
-                            importKWh: getColData(importElecIdx >= 0 ? importElecIdx : 45),
-                            exportKWh: getColData(exportElecIdx >= 0 ? exportElecIdx : 46)
-                        },
-                    thermalProfile: {
-                        chpLthwUtilisedKWh: getColData(chpLthwUtilisedIdx >= 0 ? chpLthwUtilisedIdx : 51),
-                        chpSteamKWh: getColData(chpSteamIdx >= 0 ? chpSteamIdx : 50),
-                        boilerSteamKWh: getColData(boilerSteamIdx >= 0 ? boilerSteamIdx : 52)
-                    },
-                    steam: {
-                        chpSteamKWh: getColData(chpSteamIdx >= 0 ? chpSteamIdx : 50)
-                    },
-                    lthw: {
-                        chpLthwGenerated: getColData(lthwGenIdx >= 0 ? lthwGenIdx : 55)
-                    },
-                    modelled: {
-                        elecGen: getColData(modelElecGenIdx >= 0 ? modelElecGenIdx : 42),
-                        thermalLoad: getColData(modelThermalLoadIdx >= 0 ? modelThermalLoadIdx : 48),
-                        lthw: getColData(modelLthwIdx >= 0 ? modelLthwIdx : 56),
-                        steam: getColData(modelSteamIdx >= 0 ? modelSteamIdx : 53)
-                    }
-                };
-                console.log(`Chart data extracted: ${chartLabels.length} periods`);
-            }
-            }
-
-            // ============================
-            // 3. Extract CV of Gas
-            // ============================
-            if (workbook.SheetNames.includes('c.v. of Gas')) {
-                const cvSheet = workbook.Sheets['c.v. of Gas'];
-                const cvData = XLSX.utils.sheet_to_json(cvSheet, { header: 1 });
-                site.calorificValues = site.calorificValues || {};
-                
-                cvData.forEach(row => {
-                    if (row[2] && row[13]) {
-                        const date = new Date(row[2]);
-                        if (!isNaN(date)) {
-                            const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-                            site.calorificValues[key] = parseFloat(row[13]);
-                        }
-                    }
-                });
-            }
-
-            // ============================
-            // 4. Extract Indexation
-            // ============================
-            if (workbook.SheetNames.includes('Indexation')) {
-                const idxSheet = workbook.Sheets['Indexation'];
-                const idxData = XLSX.utils.sheet_to_json(idxSheet, { header: 1 });
-                site.indexationValues = site.indexationValues || {};
-                
-                const headerRow = idxData[0];
-                const valueRow = idxData[1];
-                
-                const yearMap = {
-                    'Y12': 2026, 'Y11': 2025, 'Y10': 2024, 'Y9': 2023, 
-                    'Yr8': 2022, 'Yr7': 2021, 'Yr6': 2020, 'Yr5': 2019,
-                    'Yr4': 2018, 'Yr3': 2017, 'Yr2': 2016, 'BaseYr': 2015
-                };
-
-                headerRow.forEach((h, i) => {
-                    if (yearMap[h]) {
-                        site.indexationValues[yearMap[h]] = parseFloat(valueRow[i]);
-                    }
-                });
-            }
-
-            saveState();
-            renderManageList();
-            updateDashboard();
-            alert(`Financial data imported successfully for ${siteName}.\n\nDashboard data: ${site.dashboardData ? '✓ All KPIs, charts, and breakdowns extracted' : '✗ Dashboard sheet not found'}`);
-        } catch (err) {
-            console.error('Error parsing Excel:', err);
-            alert('Error parsing Excel file. Please ensure it is a valid Financial Performance report.');
-        }
-    };
-    reader.readAsArrayBuffer(file);
+    currentConfirmAction =
+        null;
 }
 
 function openManageModal() {
@@ -13358,444 +13822,135 @@ function closeManageModal() {
 }
 
 function renderManageList() {
-    const container = document.getElementById('siteListContainer');
-    container.innerHTML = '';
-    
-    const currentDate = new Date();
-    const currentYear = currentDate.getFullYear();
-    const currentMonthKey = `${currentYear}-${String(currentDate.getMonth() + 1).padStart(2, '0')}`;
-    
-    state.data.forEach(site => {
-        const template = document.getElementById('manageSiteItemTemplate');
-if (!template) {
-    console.error('Missing manageSiteItemTemplate');
-    return;
-}
+    const container =
+        document.getElementById(
+            'siteListContainer'
+        );
 
-const fragment = template.content.cloneNode(true);
-const item = fragment.querySelector('.site-item');
-const nameSpan = fragment.querySelector('.manage-site-name');
-const editBtn = fragment.querySelector('.manage-site-settings');
-const removeBtn = fragment.querySelector('.manage-site-remove');
-
-nameSpan.textContent = site.name;
-removeBtn.addEventListener('click', event => {
-    event.preventDefault();
-    handleRemoveSite(site.name);
-});
-        
-        const panelTemplate = document.getElementById(
-    'manageSiteSettingsPanelTemplate'
-);
-if (!panelTemplate) {
-    console.error('Missing manageSiteSettingsPanelTemplate');
-    return;
-}
-const settingsPanel = panelTemplate.content
-    .cloneNode(true)
-    .querySelector('.manage-site-settings-panel');
-        
-        if (!site.indexationValues) {
-            site.indexationValues = {};
-            if (site.indexationValue !== undefined) {
-                site.indexationValues[currentYear] = site.indexationValue;
-            }
-        }
-        if (!site.calorificValues) site.calorificValues = {};
-        if (!site.financialMetrics) site.financialMetrics = null;
-        
-        settingsPanel.innerHTML = `
-            <div style="margin-bottom: 1.5rem; padding-bottom: 1rem; border-bottom: 1px solid rgba(255,255,255,0.05);">
-                <label style="display: block; font-size: 0.8rem; color: var(--primary); font-weight: 600; margin-bottom: 0.6rem; text-transform: uppercase; letter-spacing: 0.05em;">Financial Performance Report</label>
-                <div style="display: flex; flex-direction: column; gap: 0.5rem;">
-                    <p style="font-size: 0.75rem; color: var(--text-muted); line-height: 1.4;">Import data from this site's Financial Performance workbook to update indexation, calorific values, and monthly performance metrics.</p>
-                    <input type="file" class="financial-import-input" accept=".xlsm,.xlsx" style="display: none;">
-                    <button class="btn btn-outline financial-import-btn" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem;">
-                        <i data-lucide="file-spreadsheet" style="width: 16px; height: 16px;"></i>
-                        Import Financial Report
-                    </button>
-                    ${site.financialMetrics ? `
-                        <div style="margin-top: 0.5rem; padding: 0.5rem; background: rgba(67, 233, 123, 0.1); border-radius: 0.4rem; border: 1px solid rgba(67, 233, 123, 0.2);">
-                            <p style="font-size: 0.7rem; color: var(--success); font-weight: 600;">✓ Data Active: ${new Date(site.financialMetrics.reportDate).toLocaleDateString(undefined, {month: 'long', year: 'numeric'})}</p>
-                        </div>
-                    ` : ''}
-                </div>
-            </div>
-            <div style="margin-bottom: 1.5rem;">
-                <label style="display: block; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.4rem;">Yearly Indexation Value</label>
-                <div style="display: flex; gap: 0.5rem; align-items: center;">
-                    <input type="number" class="site-year-select" value="${currentYear}" min="2000" max="2100" style="padding: 0.6rem; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border); color: white; border-radius: 0.4rem; flex: 1;">
-                    <input type="number" class="site-index-input" step="0.01" style="padding: 0.6rem; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border); color: white; border-radius: 0.4rem; flex: 2;" placeholder="Enter value">
-                </div>
-                <div class="idx-history" style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.8rem;"></div>
-            </div>
-            <div>
-                <label style="display: block; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.4rem;">Gas Calorific Value (Monthly)</label>
-                <div style="display: flex; gap: 0.5rem; align-items: center;">
-                    <div style="display: flex; gap: 0.25rem; flex: 1;">
-                        <select class="site-month-val" style="padding: 0.6rem; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border); color: white; border-radius: 0.4rem; flex: 1; min-width: 0;">
-                            ${['01','02','03','04','05','06','07','08','09','10','11','12'].map((m, i) => `<option value="${m}" ${currentMonthKey.endsWith('-'+m) ? 'selected' : ''}>${new Date(2000, i).toLocaleString('default', { month: 'short' })}</option>`).join('')}
-                        </select>
-                        <input type="number" class="site-month-year-val" value="${currentMonthKey.split('-')[0]}" min="2000" max="2100" style="padding: 0.6rem; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border); color: white; border-radius: 0.4rem; flex: 1; min-width: 0;">
-                    </div>
-                    <input type="number" class="site-cal-input" step="0.1" style="padding: 0.6rem; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border); color: white; border-radius: 0.4rem; flex: 2;" placeholder="Enter value">
-                </div>
-                <div class="cal-warning" style="font-size: 0.8rem; color: #fbbf24; margin-top: 0.4rem; display: none;">⚠️ Using previous month's value</div>
-                <div class="cal-history" style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.8rem;"></div>
-            </div>
-        `;
-        
-        const yearSelect = settingsPanel.querySelector('.site-year-select');
-        const idxInput = settingsPanel.querySelector('.site-index-input');
-        const idxHistory = settingsPanel.querySelector('.idx-history');
-        
-        const monthVal = settingsPanel.querySelector('.site-month-val');
-        const monthYearVal = settingsPanel.querySelector('.site-month-year-val');
-        const calInput = settingsPanel.querySelector('.site-cal-input');
-        
-        const getSelectedMonth = () => {
-            const yearStr = monthYearVal.value || new Date().getFullYear();
-            return `${yearStr}-${monthVal.value}`;
-        };
-        const calWarning = settingsPanel.querySelector('.cal-warning');
-        const calHistory = settingsPanel.querySelector('.cal-history');
-        
-        const renderIdxHistory = () => {
-            idxHistory.innerHTML = '';
-            const years = Object.keys(site.indexationValues).sort((a,b) => b - a);
-            years.forEach(y => {
-                const badge = document.createElement('span');
-                badge.className = 'badge badge-success';
-                badge.style.display = 'inline-flex';
-                badge.style.alignItems = 'center';
-                badge.style.gap = '0.3rem';
-                badge.style.background = 'rgba(67, 233, 123, 0.1)';
-                badge.innerHTML = `${y}: <strong>${site.indexationValues[y]}</strong>`;
-                
-                const delBtn = document.createElement('span');
-                delBtn.innerHTML = '&times;';
-                delBtn.style.cursor = 'pointer';
-                delBtn.style.color = 'var(--text-muted)';
-                delBtn.style.fontSize = '1.2em';
-                delBtn.style.lineHeight = '1';
-                delBtn.title = 'Remove';
-                
-                delBtn.onclick = () => {
-                    showConfirmModal(
-                        'Delete Indexation Value', 
-                        `Are you sure you want to delete the indexation value for ${y}?`, 
-                        () => {
-                            delete site.indexationValues[y];
-                            saveState();
-                            renderIdxHistory();
-                            if (yearSelect.value === y) updateIdxInput();
-                        }
-                    );
-                };
-                
-                badge.appendChild(delBtn);
-                idxHistory.appendChild(badge);
-            });
-        };
-
-        const renderCalHistory = () => {
-            calHistory.innerHTML = '';
-            const months = Object.keys(site.calorificValues).sort().reverse();
-            months.forEach(m => {
-                const badge = document.createElement('span');
-                badge.className = 'badge badge-warning';
-                badge.style.display = 'inline-flex';
-                badge.style.alignItems = 'center';
-                badge.style.gap = '0.3rem';
-                badge.style.background = 'rgba(246, 211, 101, 0.1)';
-                badge.innerHTML = `${m}: <strong>${site.calorificValues[m]}</strong>`;
-                
-                const delBtn = document.createElement('span');
-                delBtn.innerHTML = '&times;';
-                delBtn.style.cursor = 'pointer';
-                delBtn.style.color = 'var(--text-muted)';
-                delBtn.style.fontSize = '1.2em';
-                delBtn.style.lineHeight = '1';
-                delBtn.title = 'Remove';
-                
-                delBtn.onclick = () => {
-                    showConfirmModal(
-                        'Delete Calorific Value', 
-                        `Are you sure you want to delete the calorific value for ${m}?`, 
-                        () => {
-                            delete site.calorificValues[m];
-                            saveState();
-                            renderCalHistory();
-                            if (getSelectedMonth() === m) updateCalInput();
-                        }
-                    );
-                };
-                
-                badge.appendChild(delBtn);
-                calHistory.appendChild(badge);
-            });
-        };
-        
-        const updateIdxInput = () => {
-            const selectedYear = yearSelect.value;
-            const val = site.indexationValues[selectedYear];
-            idxInput.value = val !== undefined ? val : '';
-        };
-
-        updateIdxInput();
-        renderIdxHistory();
-        
-        yearSelect.addEventListener('change', updateIdxInput);
-        
-        idxInput.addEventListener('input', () => {
-            const selectedYear = yearSelect.value;
-            const newIdxVal = parseFloat(idxInput.value);
-            if (!isNaN(newIdxVal)) {
-                site.indexationValues[selectedYear] = newIdxVal;
-            } else {
-                delete site.indexationValues[selectedYear];
-            }
-            saveState();
-            renderIdxHistory();
-        });
-        
-        const updateCalInput = () => {
-            const selectedMonth = getSelectedMonth();
-            let val = site.calorificValues[selectedMonth];
-            if (val !== undefined) {
-                calInput.value = val;
-                calInput.style.color = 'white';
-                calInput.style.borderColor = 'var(--border)';
-                calWarning.style.display = 'none';
-            } else {
-                let prevVal = '';
-                const sortedMonths = Object.keys(site.calorificValues).sort().reverse();
-                for (let m of sortedMonths) {
-                    if (m < selectedMonth) {
-                        prevVal = site.calorificValues[m];
-                        break;
-                    }
-                }
-                calInput.value = prevVal;
-                calInput.style.color = '#fbbf24';
-                calInput.style.borderColor = '#fbbf24';
-                calWarning.style.display = prevVal !== '' ? 'block' : 'none';
-            }
-        };
-        
-        updateCalInput();
-        renderCalHistory();
-        
-        monthVal.addEventListener('change', updateCalInput);
-        monthYearVal.addEventListener('input', updateCalInput);
-        
-        calInput.addEventListener('input', () => {
-            const selectedMonth = getSelectedMonth();
-            calInput.style.color = 'white';
-            calInput.style.borderColor = 'var(--border)';
-            calWarning.style.display = 'none';
-            
-            const newCalVal = parseFloat(calInput.value);
-            if (!isNaN(newCalVal)) {
-                site.calorificValues[selectedMonth] = newCalVal;
-            } else {
-                delete site.calorificValues[selectedMonth];
-            }
-            saveState();
-            renderCalHistory();
-        });
-
-        calInput.addEventListener('blur', () => {
-            const newCalVal = parseFloat(calInput.value);
-            if (isNaN(newCalVal)) {
-                updateCalInput();
-            }
-        });
-        
-        editBtn.addEventListener('click', (e) => {
-            e.preventDefault();
-            settingsPanel.style.display = settingsPanel.style.display === 'none' ? 'block' : 'none';
-        });
-
-        const importBtn = settingsPanel.querySelector('.financial-import-btn');
-        const importInput = settingsPanel.querySelector('.financial-import-input');
-        
-        if (importBtn && importInput) {
-            importBtn.onclick = (e) => {
-                e.stopPropagation();
-                importInput.click();
-            };
-            importInput.onchange = (e) => handleFinancialReportImport(e, site.name);
-        }
-        
-        if (window.lucide) lucide.createIcons({ props: { settingsPanel } });
-        
-        item.appendChild(settingsPanel);
-        container.appendChild(fragment);
-    });
-}
-
-async function handleAddSite(e) {
-    e.preventDefault();
-    const name = document.getElementById('newSiteName').value;
-    const gas = parseFloat(document.getElementById('newSiteGas').value);
-    const elec = parseFloat(document.getElementById('newSiteElec').value);
-    const fileInput = document.getElementById('newSiteFiles');
-
-    if (state.data.find(s => s.name === name)) {
-        alert("Site already exists!");
+    if (!container) {
         return;
     }
 
-    const newSite = {
-        id: Date.now(),
-        name: name,
-        isMock: fileInput.files.length === 0,
-        hourly: [],
-        metrics: {
-            expectedGas: gas,
-            expectedElec: elec,
-            carbonFactorGas: CONSTANTS.CARBON_GAS,
-            carbonFactorElec: CONSTANTS.CARBON_ELEC,
-            contractualPriceGas: CONSTANTS.DEFAULT_PRICE_GAS,
-            contractualPriceElec: CONSTANTS.DEFAULT_PRICE_ELEC,
-            actualPriceGas: CONSTANTS.DEFAULT_PRICE_GAS,
-            actualPriceElec: CONSTANTS.DEFAULT_PRICE_ELEC,
+    container.replaceChildren();
+
+    state.data.forEach(site => {
+        const template =
+            document.getElementById(
+                'manageSiteItemTemplate'
+            );
+
+        if (!template) {
+            console.error(
+                'Missing manageSiteItemTemplate'
+            );
+            return;
         }
-    };
 
-    if (fileInput.files.length > 0) {
-        const files = Array.from(fileInput.files);
-        const fileContents = await Promise.all(files.map(file => {
-            return new Promise((resolve) => {
-                const reader = new FileReader();
-                reader.onload = (ev) => resolve(ev.target.result);
-                reader.readAsText(file);
-            });
-        }));
+        const fragment =
+            template.content.cloneNode(true);
 
-        const hourlyData = [];
-        // FIX: `rawHeaders` is declared OUT here so it is still in scope after
-        // the loop. Previously the code tried to read `lines` after the loop,
-        // but `lines` only exists inside it -> ReferenceError on every add.
-        let rawHeaders = [];
+        const nameElement =
+            fragment.querySelector(
+                '.manage-site-name'
+            );
 
-        fileContents.forEach(csvText => {
-            const lines = csvText.trim().split('\n');
-            if (lines.length === 0) return;
+        const sourceElement =
+            fragment.querySelector(
+                '.manage-site-source'
+            );
 
-            const firstLineCols = lines[0].split(',');
-            const isHeader = isNaN(parseFloat(firstLineCols[1])) || isNaN(parseFloat(firstLineCols[2]));
-            const dataLines = isHeader ? lines.slice(1) : lines;
+        const removeButton =
+            fragment.querySelector(
+                '.manage-site-remove'
+            );
 
-            dataLines.forEach(line => {
-                const cols = line.split(',');
-                if (cols.length < 29) return;
+        if (nameElement) {
+            nameElement.textContent =
+                site.name;
+        }
 
-                const timestamp = cols[0];
-                // Same timestamp parser as the main CSV loader (handles both date formats)
-                const parsedTimestamp = parseCSVTimestamp(timestamp);
-                if (!parsedTimestamp) return;   // skip rows with an unreadable timestamp
-                const isoDate = parsedTimestamp.isoDate;
+        const siteConfig =
+            getSiteConfig(site.name);
 
-                const gasM3 = parseFloat(cols[3]) || 0;
-                const elecDay = parseFloat(cols[4]) || 0;
-                const elecNight = parseFloat(cols[5]) || 0;
-                const heatKWh = parseFloat(cols[28]) || 0;
-
-                const gasKWh =
-                    gasM3 *
-                    (
-                        CONSTANTS.GAS_CV_DEFAULT /
-                        CONSTANTS.MJ_PER_KWH
-                    );
-
-                const totalElecKWh =
-                    elecDay + elecNight;
-                
-                const rawData = {};
-                if (isHeader) {
-                    lines[0].split(',').forEach((h, i) => rawData[h.trim()] = parseFloat(cols[i]) || 0);
-                }
-
-                hourlyData.push({
-                    date: isoDate,
-                    time: parsedTimestamp.time,
-                    provenance: 'measured',
-                    actualGas: gasKWh / 1000,
-                    actualElec: totalElecKWh / 1000,
-
-                    forecastGas: gasKWh / 1000,
-                    forecastElec: totalElecKWh / 1000,
-                    expectedGas: (gas / CONSTANTS.MOCK_DAYS / CONSTANTS.PERIODS_PER_DAY),
-                    expectedElec: (elec / CONSTANTS.MOCK_DAYS / CONSTANTS.PERIODS_PER_DAY),
-                    heatDemand: heatKWh,
-                    rawData: rawData
-                });
-            });
-
-            // Capture headers from the first file that has them.
-            if (rawHeaders.length === 0 && isHeader) {
-                rawHeaders = lines[0].split(',');
+        if (sourceElement) {
+            if (
+                siteConfig?.source?.type ===
+                'synthetic' ||
+                site.isMock
+            ) {
+                sourceElement.textContent =
+                    'Data source: Simulated demonstration data';
+            } else if (
+                siteConfig?.source?.type ===
+                'csv'
+            ) {
+                sourceElement.textContent =
+                    'Data source: CSV telemetry files';
+            } else {
+                sourceElement.textContent =
+                    'Data source: Not identified';
             }
-        });
+        }
 
-        newSite.hourly = hourlyData;
-        if (rawHeaders.length > 0) newSite.rawHeaders = rawHeaders;
-    } else {
-        const siteScale = getSiteScale(name);
-        newSite.metrics.expectedGas = Math.round(gas * siteScale);
-        newSite.metrics.expectedElec = Math.round(elec * siteScale);
-        newSite.hourly = generateHourlyTelemetry(newSite.metrics.expectedGas, newSite.metrics.expectedElec, newSite.name);
-        newSite.rawHeaders = ['Generated Gas (kWh)', 'Generated Elec (kWh)', 'Generated Heat (kWh)'];
+        if (removeButton) {
+            removeButton.addEventListener(
+                'click',
+                event => {
+                    event.preventDefault();
+
+                    handleRemoveSite(
+                        site.name
+                    );
+                }
+            );
+        }
+
+        container.appendChild(fragment);
+    });
+
+    if (window.lucide) {
+        lucide.createIcons();
     }
-
-    state.data.push(newSite);
-    if (!sites.includes(name)) sites.push(name);
-    
-    saveState();
-    populateSiteSelect();
-    updateDashboard();
-    renderManageList();
-    e.target.reset();
-}
-
-function addMockSite() {
-    const prefixes = ["West", "East", "Central", "Regional", "Primary"];
-    const suffixes = ["Energy Hub", "Clinic", "Station", "Research", "District"];
-    const randomName = `${prefixes[Math.floor(Math.random()*prefixes.length)]} ${suffixes[Math.floor(Math.random()*suffixes.length)]} #${Math.floor(Math.random()*999)}`;
-    
-    // Auto-fill form and submit
-    document.getElementById('newSiteName').value = randomName;
-    document.getElementById('newSiteGas').value = (Math.random() * 2000 + 500).toFixed(0);
-    document.getElementById('newSiteElec').value = (Math.random() * 1000 + 200).toFixed(0);
-    
-    // Trigger handleAddSite via event simulation or direct call
-    const mockEvent = { preventDefault: () => {} };
-    handleAddSite(mockEvent);
 }
 
 function handleRemoveSite(name) {
-    const cfg = getSiteConfig(name);
-    if (cfg && cfg.protected) {
-        alert("Protected site cannot be removed.");
-        return;
-    }
-    
-    // Filter both the data array and the global name list
-    state.data = state.data.filter(s => s.name !== name);
-    sites = sites.filter(s => s !== name);
-    
-    // Reset selection if the removed site was active
-    if (state.selectedSite === name) {
-        state.selectedSite = 'all';
-    }
-    
-    // Persist and refresh UI
-    saveState();
-    populateSiteSelect();
-    updateDashboard();
-    renderManageList();
+    showConfirmModal(
+        'Remove Site',
+        `Remove ${name} from this dashboard? ` +
+        'This removes the site from the current dashboard only. ' +
+        'It does not delete any source telemetry or supporting data.',
+        () => {
+            // Remove the site data and its name.
+            state.data =
+                state.data.filter(
+                    site => site.name !== name
+                );
+
+            sites =
+                sites.filter(
+                    siteName => siteName !== name
+                );
+
+            // Remove it from comparison mode too.
+            state.comparisonSites =
+                state.comparisonSites.filter(
+                    siteName => siteName !== name
+                );
+
+            // Return to Dashboard Home if this was the active site.
+            if (state.selectedSite === name) {
+                state.selectedSite = 'all';
+                state.viewMode = 'home';
+
+                showDashboardPage('home');
+            }
+
+            saveState();
+            populateSiteSelect();
+            updateDashboard();
+            renderManageList();
+        }
+    );
 }
 
 function saveState() {
@@ -13874,16 +14029,10 @@ function loadState() {
                     name: "The Christie",
                     isMock: false,
                     hourly: [],
-                    metrics: {
-                        expectedGas: 600,
-                        expectedElec: 400,
-                        carbonFactorGas: CONSTANTS.CARBON_GAS,
-                        carbonFactorElec: CONSTANTS.CARBON_ELEC,
-                        contractualPriceGas: CONSTANTS.DEFAULT_PRICE_GAS,
-                        contractualPriceElec: 0.16,
-                        actualPriceGas: 0.04,
-                        actualPriceElec: 0.16,
-                    }
+                    metrics:
+                        getSiteDefaultMetrics(
+                            "The Christie"
+                        )
                 });
             }
         }
@@ -14253,11 +14402,6 @@ function populateDataExplorer() {
         siteNameEl.textContent = activeSiteName;
     }
     
-    const comparisonNoteEl = document.getElementById('explorerComparisonNote');
-    if (comparisonNoteEl) {
-        comparisonNoteEl.style.display = 'none'; // We now support direct comparison, hide the warning note
-    }
-    
     if (window.lucide) {
         lucide.createIcons();
     }
@@ -14269,8 +14413,11 @@ function populateDataExplorer() {
     }
     if (emptyState) emptyState.style.display = 'none';
 
-    // Toggle visibility of the entire section if needed
-    const explorerSection = document.getElementById('explorerSection');
+    // The single-site Dynamic Data Explorer section.
+    const explorerSection =
+        document.getElementById(
+            'explorerSection'
+        );
 
     // Headers for dropdown
     let headers = [];
@@ -14316,16 +14463,18 @@ function populateDataExplorer() {
             }
         
 
-        if (
-            headers.length === 0
-        ) {
-            headers = [
-                'Actual Gas',
-                'Actual Electricity',
-                'Forecast Gas',
-                'Forecast Electricity',
-                'Heat Demand'
-            ];
+        if (headers.length === 0) {
+            container.replaceChildren();
+
+            if (emptyState) {
+                emptyState.style.display = 'flex';
+            }
+
+            if (explorerSection) {
+                explorerSection.style.display = 'none';
+            }
+
+            return;
         }
     
     
@@ -15476,7 +15625,23 @@ function openActualTariffModal() {
     // Pre-populate prices
     const defaultGas = site.metrics ? (site.metrics.actualPriceGas * 100).toFixed(2) : "4.0";
     const defaultElecDay = site.metrics ? (site.metrics.actualPriceElec * 100).toFixed(2) : "18.0";
-    const defaultElecNight = site.metrics ? (site.metrics.actualPriceElec * 100 * CONSTANTS.NIGHT_TARIFF_FACTOR).toFixed(2) : "12.0";
+    const nightTariffFactor =
+            site.metrics
+                ?.nightTariffFactorFallback;
+
+        const defaultElecNight =
+            Number.isFinite(
+                site.metrics?.actualPriceElec
+            ) &&
+            Number.isFinite(
+                nightTariffFactor
+            )
+                ? (
+                    site.metrics.actualPriceElec *
+                    100 *
+                    nightTariffFactor
+                ).toFixed(2)
+                : '';
     const defaultExportDay = "6.00";
     const defaultExportNight = "4.00";
     
@@ -15611,8 +15776,31 @@ function runSiteOptimization(site, params) {
         maxGenHalfHour = 468; // 936 kW / 2
     }
 
-    const cclElecRate = CONSTANTS.CCL_ELEC;
-    const cclGasRate = CONSTANTS.CCL_GAS;
+    const cclElecRate =
+        site.metrics
+            ?.cclElectricityFallback ??
+        null;
+
+    const cclGasRate =
+        site.metrics
+            ?.cclGasFallback ??
+        null;
+
+    if (
+        !Number.isFinite(cclElecRate) ||
+        !Number.isFinite(cclGasRate)
+    ) {
+        console.error(
+            `CCL values are unavailable for ${site.name}.`
+        );
+
+        return {
+            totalSavings: 0,
+            totalActualCost: 0,
+            totalOptimizedCost: 0,
+            dailyDetails: {}
+        };
+    }
 
     periodRows.forEach(h => {
         // 1. Determine baseline tariffs for this half hour
@@ -15639,22 +15827,31 @@ function runSiteOptimization(site, params) {
         const actual_import = h.operationalMetrics ? h.operationalMetrics.importKWh : (h.actualElec * 1000 * 0.2);
         const actual_export = h.operationalMetrics ? h.operationalMetrics.exportKWh : 0;
         
+        const gasCvMJPerM3 =
+            getSiteGasCvMJPerM3(
+                site.name
+            );
+
         const actual_gas_chp =
-    (
-        h.rawData &&
-        h.rawData['CGH.GCHPa.(m3)']
-    )
-        ? (
-            h.rawData['CGH.GCHPa.(m3)'] *
             (
-                CONSTANTS.GAS_CV_DEFAULT /
-                CONSTANTS.MJ_PER_KWH
+                h.rawData &&
+                h.rawData['CGH.GCHPa.(m3)'] !== undefined &&
+                gasCvMJPerM3 !== null
             )
-        )
-        : (
-            actual_gen /
-            eff_elec
-        );
+                ? (
+                    Number(
+                        h.rawData['CGH.GCHPa.(m3)']
+                    ) *
+                    (
+                        gasCvMJPerM3 /
+                        CONSTANTS.MJ_PER_KWH
+                    )
+                )
+                : (
+                    actual_gen /
+                    eff_elec
+                );
+
         const total_actual_gas = h.actualGas * 1000;
         const actual_gas_boiler = Math.max(0, total_actual_gas - actual_gas_chp);
 
