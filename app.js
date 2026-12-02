@@ -446,8 +446,6 @@ function isSyntheticSite(siteName) {
 
 // Which parser to use for this site's CSV columns eg. 'cgh', 'christie'
 // csv types will automatically use correct parser when added above
-// Basically tells how to read the csv as columns will be in different
-// locations for different sites
 function getSiteParser(siteName) {
     const cfg = getSiteConfig(siteName);
     return cfg && cfg.source.type === 'csv' ? cfg.source.parser : null;
@@ -572,7 +570,6 @@ function buildCsvFilenamesForRange(
 }
 
 // Site shown on first load: the first real-data site in the registry.
-// basically gets first site listed with a csv to load as default
 const DEFAULT_SITE = Object.keys(SITES).find(n => SITES[n].source.type === 'csv')
                      || Object.keys(SITES)[0];
 
@@ -632,7 +629,7 @@ function getSiteScale(siteName) {
     for (let i = 0; i < siteName.length; i++) {
         hash = siteName.charCodeAt(i) + ((hash << 5) - hash);
     }
-    // Yields a stable factor between 0.4 and 2.1 - why? and why hardcode 18%?
+    // Deterministic scale factor used only for synthetic demonstration sites
     return 0.4 + (Math.abs(hash) % 18) * 0.1;
 }
 
@@ -669,10 +666,6 @@ const dailyProfile = [
 function generateHourlyTelemetry(expectedGas, expectedElec, siteName) {
     const hourlyData = [];
     const now = getAnchorDate();
-
-    // REVIEW: can we make a variable called hlfhrperiod or something?
-    // ideally should not have anything hardcoded because of human error
-    // and general consistency if we can avoid it
     
     // Base values per period (48 periods per day)
     const baseGas = expectedGas / CONSTANTS.MOCK_DAYS / CONSTANTS.PERIODS_PER_DAY;
@@ -690,12 +683,12 @@ function generateHourlyTelemetry(expectedGas, expectedElec, siteName) {
         
         // 1. Weekday vs Weekend Factor
         const dayOfWeek = date.getDay();
-        const weekdayFactor = (dayOfWeek === 0 || dayOfWeek === 6) ? 0.75 : 1.1; // if day 0 or 6 is 75% otherwise 110% (? is conditional for if true, if false)
+        const weekdayFactor = (dayOfWeek === 0 || dayOfWeek === 6) ? 0.75 : 1.1; 
         
         // 2. Seasonal Factor (weather-driven sine/cos wave over 120 days)
         // Gas declines as we move from winter (Jan) to spring/summer
-        const seasonalFactorGas = 1.0 + Math.cos((i / CONSTANTS.MOCK_DAYS) * Math.PI) * 0.25; // hardcoded for 25%?
-        const seasonalFactorElec = 1.0 + Math.cos((i / CONSTANTS.MOCK_DAYS) * Math.PI) * 0.08; // hardcoded for 8%, why?
+        const seasonalFactorGas = 1.0 + Math.cos((i / CONSTANTS.MOCK_DAYS) * Math.PI) * 0.25; 
+        const seasonalFactorElec = 1.0 + Math.cos((i / CONSTANTS.MOCK_DAYS) * Math.PI) * 0.08; 
 
         for (let p = 0; p < CONSTANTS.PERIODS_PER_DAY; p++) { // generating the time data 
             const hour = Math.floor(p / 2);
@@ -799,7 +792,6 @@ function generateMockData() {
                 contractualPriceElec: 0.15,
                 actualPriceGas: 0.045 + (Math.random() * 0.02 - 0.01), // randomised variations? do tariffs vary like this?
                 actualPriceElec: 0.18 + (Math.random() * 0.05 - 0.02),
-                // not sure what the point of this is since all sites in dashboard heve defaultSiteData?
             }
         };
 
@@ -832,7 +824,7 @@ function generateMockData() {
                 chpAvailabilityPlan: 0.90,
                 chpAvailabilityActual: 0.88
             };
-            siteData.dashboardData = { // important!! this is usilised many times throughout this app
+            siteData.dashboardData = { 
                 siteName: site,
                 reportDate: "2026-04-30", // hardcodded date?
                 monthlySavingsVariance: defaults.monthly,
@@ -958,7 +950,6 @@ function destroyDashboardCharts() {
 
     // actual loop to find every chart in list and destroy if exists 
     // and remove from app record and set variable pointing at it to null
-    // main function to get rid of the bug, basically
     DASHBOARD_CANVAS_IDS.forEach(id => {
         const inst = instances[id];
         if (inst) {
@@ -1651,7 +1642,6 @@ async function init() {
             const monthKeys = Object.keys(state.cefData);
             monthKeys.sort().reverse();
             state.selectedCefMonth = monthKeys[0] || '2026-04'; // if no month keys do april 2026
-            console.log("Loaded state.cefData successfully:", Object.keys(state.cefData).length, "months structured.");
         } else {
             console.error(
                 'Failed to fetch cef_summary_data.json:',
@@ -1681,7 +1671,6 @@ async function init() {
         const existingNames = new Set(state.data.map(s => s.name));
         const missingSites = sites.filter(name => !existingNames.has(name));
         if (missingSites.length > 0) {
-            console.log("Healing missing sites in state:", missingSites);
             const freshMock = generateMockData();
             missingSites.forEach(name => {
                 const siteObj = freshMock.find(s => s.name === name);
@@ -1700,7 +1689,6 @@ async function init() {
     // this is for when the selected site gets changed
     // Attach listeners immediately so no user interaction is missed
     document.getElementById('siteSelect').addEventListener('change', async (e) => {
-        console.log("siteSelect change triggered. New value:", e.target.value);
         const selectedSite = e.target.value; // remember site changed to
         state.viewMode = 'site';
         showDashboardPage('site');
@@ -1722,19 +1710,14 @@ async function init() {
         updateDashboard();
 
         try {
-            console.log("Calling loadSiteCSV for:", selectedSite);
             await loadSiteCSV(selectedSite, { exposeRawData: true });
 
             // If the user switched again while the request was pending
             // don't let old request redraw the screen and use new request
             if (state.selectedSite !== selectedSite) {
-                console.log("CSV load finished for inactive site; skipping render:", selectedSite);
                 return;
             }
-
-            console.log("loadSiteCSV finished successfully. Calling updateDashboard...");
             updateDashboard();
-            console.log("updateDashboard finished successfully.");
             saveState();
         } catch (err) {
             if (err && err.name === 'AbortError') return;
@@ -2007,19 +1990,6 @@ function parseChristieCSVRow(cols) {
         parseOptionalNumber(cols[60])  // BI
     ];
 
-    const sumAvailableValues = values => {
-        const validValues =
-            values.filter(Number.isFinite);
-
-        return validValues.length > 0
-            ? validValues.reduce(
-                (total, value) =>
-                    total + value,
-                0
-            )
-            : null;
-    };
-
     const importDayKWh =
         sumAvailableValues(
             importDayReadingsKWh
@@ -2070,33 +2040,15 @@ function parseChristieCSVRow(cols) {
     const export3NightKWh =
         parseOptionalNumber(cols[50]); // AY: Export 3 Night
 
-    const exportDayValues =
-        exportDayReadingsKWh.filter(
-            Number.isFinite
-        );
-
-    const exportNightValues =
-        exportNightReadingsKWh.filter(
-            Number.isFinite
-        );
-
     const exportDayKWh =
-        exportDayValues.length > 0
-            ? exportDayValues.reduce(
-                (total, value) =>
-                    total + value,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            exportDayReadingsKWh
+        );
 
     const exportNightKWh =
-        exportNightValues.length > 0
-            ? exportNightValues.reduce(
-                (total, value) =>
-                    total + value,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            exportNightReadingsKWh
+        );
 
     const exportKWh =
         exportDayKWh === null &&
@@ -2114,8 +2066,10 @@ function parseChristieCSVRow(cols) {
     const chpParasiticNightKWh = parseOptionalNumber(cols[17]);
 
 
-    // Boiler steam columns I, J and K are steam mass in kg.
-    // Multiply by 2 to convert half-hour kWh to average kW.
+    // Boiler steam columns I, J and K are half-hour steam mass in kg.
+    // Convert mass to thermal energy using the site's contractual
+    // net steam enthalpy. The resulting half-hour kWh values are
+    // converted to average kW separately for profile charts.
     const boiler1SteamKg =
         parseOptionalNumber(cols[8]); // I: Boiler 1 Steam Mass (kg)
 
@@ -3245,8 +3199,7 @@ const SITE_PARSERS = {
 
 function parseSiteCSVMultiple(csvTexts, siteName = state.selectedSite, options = {}) {
     // Parse and merge multiple CSVs into a single dataset
-    // initial step says basically if loading one site but another site
-    // is actually selexted don't show site that is loading
+    // only shows raw data for currently selected site
     const exposeRawData = options.exposeRawData !== undefined
         ? options.exposeRawData
         : siteName === state.selectedSite;
@@ -3280,17 +3233,6 @@ function parseSiteCSVMultiple(csvTexts, siteName = state.selectedSite, options =
         // the real CSV rows, prevents later synthetic date 
         // (for example September) from becoming the anchor for 
         // "Last 30 Days" when the real feed is April.
-
-        // I guess replace with maybe (when all real data)
-        // async function loadDataForSelection(siteName, timeRange) { // this line before const targetsite
-        // Clear data from previous selection if it isn't being cached safely
-            // targetSite.hourly = []; //this bit after if targetsite
-            // targetSite.dashboardData = null;
-            // targetSite.financialMetrics = null;
-
-        // await loadTelemetry(siteName, timeRange);
-        // await loadFinancialData(siteName, timeRange);
-
         if (isRealDataSite(siteName)) {
             targetSite.hourly = [];
             targetSite.dataError = null;
@@ -3756,7 +3698,7 @@ function getDateAxis(fallbackKeys) {
     const out = [];
     const d = parseISODateLocal(r.from);
     const end = parseISODateLocal(r.to);
-    while (d <= end && out.length < 1000) { // safety limit, review
+    while (d <= end && out.length < 1000) { // safety cap prevents an invalid range from generating an unbounded axis
         out.push(toISODateLocal(d));
         d.setDate(d.getDate() + 1);
     }
@@ -4117,7 +4059,6 @@ async function loadContracts() {
         Object.values(contractsByJobNo).forEach(c => {
             if (!linked.has(c.jobNo)) console.info(`Contract ${c.name} (${c.jobNo}) has no dashboard site; ignored.`);
         });
-        console.log(`Loaded ${Object.keys(contractsByJobNo).length} contracts from ${CONTRACTS_FILE}.`);
     } catch (err) {
         console.error(`Contract years unavailable: failed to read ${CONTRACTS_FILE}.`, err);
     }
@@ -4511,6 +4452,56 @@ function getContractualTariffForDate(
     };
 }
 
+function groupRowsByContractYear(
+    site,
+    rows
+) {
+    const groups =
+        new Map();
+
+    rows.forEach(row => {
+        const contractYear =
+            getContractYearForDate(
+                site,
+                row.date
+            );
+
+        const contractualData =
+            getContractualTariffForDate(
+                site,
+                row.date
+            );
+
+        if (
+            !contractYear ||
+            !contractualData
+        ) {
+            return;
+        }
+
+        const key =
+            contractYear.number;
+
+        if (!groups.has(key)) {
+            groups.set(
+                key,
+                {
+                    rows: [],
+                    contractYear,
+                    contractualData
+                }
+            );
+        }
+
+        groups
+            .get(key)
+            .rows
+            .push(row);
+    });
+
+    return groups;
+}
+
 function setupContractYearButton() {
     const calBtn = document.getElementById('timeBtn-calyear');
     if (!calBtn || document.getElementById('timeBtn-contract')) return;
@@ -4820,7 +4811,7 @@ function getVisibleTelemetry() {
 }
 
 // =====================================================================
-// REVIEW: LAST 24 HOURS DATA AVAILABILITY
+// // LAST 24 HOURS TELEMETRY WINDOW
 // ---------------------------------------------------------------------
 // The end of the "Yesterday" window depends on how telemetry is
 // supplied in production.
@@ -4914,23 +4905,26 @@ function sumOperationalMetric(
     rows,
     fieldName
 ) {
-    const values = rows
-        .map(row =>
-            row.operationalMetrics?.[fieldName]
+    return sumAvailableValues(
+        rows.map(row =>
+            row.operationalMetrics?.[
+                fieldName
+            ]
         )
-        .filter(value =>
-            Number.isFinite(value)
-        );
-
-    if (values.length === 0) {
-        return null;
-    }
-
-    return values.reduce(
-        (total, value) =>
-            total + value,
-        0
     );
+}
+
+function sumAvailableValues(values) {
+    const validValues =
+        values.filter(Number.isFinite);
+
+    return validValues.length > 0
+        ? validValues.reduce(
+            (total, value) =>
+                total + value,
+            0
+        )
+        : null;
 }
 
 // These functions return actual, forecast and workbook-style variance.
@@ -7181,17 +7175,6 @@ function calculateBoilerEfficiencyCarbonSaving(site) {
         );
     };
 
-    console.log('BOILER CARBON INPUT CHECK', {
-    boilerHeatKWh: sumOperationalMetric(
-        rows,
-        'boilerSteamKWh'
-    ),
-    boilerGasKWh: sumOperationalMetric(
-        rows,
-        'boilerGasEnergyKWh'
-    )
-});
-
     const actual = calculateSaving(
         sumOperationalMetric(
             rows,
@@ -7574,31 +7557,13 @@ function calculateNetCarbonSaving(site) {
         );
     }
 
-    const sumAvailableComponents =
-        components => {
-            const availableValues =
-                components.filter(
-                    Number.isFinite
-                );
-
-            if (availableValues.length === 0) {
-                return null;
-            }
-
-            return availableValues.reduce(
-                (total, value) =>
-                    total + value,
-                0
-            );
-        };
-
     const actual =
-        sumAvailableComponents(
+        sumAvailableValues(
             actualComponents
         );
 
     const forecast =
-        sumAvailableComponents(
+        sumAvailableValues(
             forecastComponents
         );
 
@@ -7928,22 +7893,14 @@ function calculateDisplacedElectricityDaySaving(site) {
         .filter(Number.isFinite);
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -8067,22 +8024,14 @@ function calculateDisplacedElectricityNightSaving(site) {
         .filter(Number.isFinite);
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -8191,22 +8140,14 @@ function calculateChpSteamGuaranteedSaving(site) {
         .filter(Number.isFinite);
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -8338,22 +8279,14 @@ function calculateChpLthwGuaranteedSaving(site) {
         .filter(Number.isFinite);
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -8436,22 +8369,14 @@ function calculateChpGasInputCost(site) {
         .filter(Number.isFinite);
 
     const actual =
-        actualCosts.length > 0
-            ? actualCosts.reduce(
-                (total, cost) =>
-                    total + cost,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualCosts
+        );
 
     const forecast =
-        forecastCosts.length > 0
-            ? forecastCosts.reduce(
-                (total, cost) =>
-                    total + cost,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastCosts
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -8536,22 +8461,14 @@ function calculateBoilerGasCclAdjustment(site) {
         .filter(Number.isFinite);
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -8597,41 +8514,10 @@ function calculateBoilerEfficiencyImprovementSaving(site) {
      * The resulting £ savings are then summed.
      */
     const rowsByContractYear =
-        new Map();
-
-    rows.forEach(row => {
-        const contractualData =
-            getContractualTariffForDate(
-                site,
-                row.date
-            );
-
-        if (!contractualData) {
-            return;
-        }
-
-        const contractYear =
-            contractualData.contractYear;
-
-        if (
-            !rowsByContractYear.has(
-                contractYear
-            )
-        ) {
-            rowsByContractYear.set(
-                contractYear,
-                {
-                    rows: [],
-                    contractualData
-                }
-            );
-        }
-
-        rowsByContractYear
-            .get(contractYear)
-            .rows
-            .push(row);
-    });
+        groupRowsByContractYear(
+            site,
+            rows
+        );
 
     const calculateSaving = (
         boilerHeatKWh,
@@ -8762,22 +8648,14 @@ function calculateBoilerEfficiencyImprovementSaving(site) {
     );
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -8899,22 +8777,14 @@ function calculateSolarPvSaving(site) {
         .filter(Number.isFinite);
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -8952,41 +8822,10 @@ function calculateHeatPumpGuaranteeAdjustment(site) {
      * tariff values and indexation.
      */
     const rowsByContractYear =
-        new Map();
-
-    rows.forEach(row => {
-        const contractualData =
-            getContractualTariffForDate(
-                site,
-                row.date
-            );
-
-        if (!contractualData) {
-            return;
-        }
-
-        const contractYear =
-            contractualData.contractYear;
-
-        if (
-            !rowsByContractYear.has(
-                contractYear
-            )
-        ) {
-            rowsByContractYear.set(
-                contractYear,
-                {
-                    rows: [],
-                    contractualData
-                }
-            );
-        }
-
-        rowsByContractYear
-            .get(contractYear)
-            .rows
-            .push(row);
-    });
+        groupRowsByContractYear(
+            site,
+            rows
+        );
 
     const calculateFinancialImpact = (
         contractYearRows,
@@ -9193,13 +9032,9 @@ function calculateHeatPumpGuaranteeAdjustment(site) {
     );
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     // Workbook Forecast = £0.
     const forecast = 0;
@@ -9217,41 +9052,10 @@ function calculateNetCarbonGuaranteedSaving(site) {
     );
 
     const rowsByContractYear =
-        new Map();
-
-    rows.forEach(row => {
-        const contractualData =
-            getContractualTariffForDate(
-                site,
-                row.date
-            );
-
-        if (!contractualData) {
-            return;
-        }
-
-        const contractYear =
-            contractualData.contractYear;
-
-        if (
-            !rowsByContractYear.has(
-                contractYear
-            )
-        ) {
-            rowsByContractYear.set(
-                contractYear,
-                {
-                    rows: [],
-                    contractualData
-                }
-            );
-        }
-
-        rowsByContractYear
-            .get(contractYear)
-            .rows
-            .push(row);
-    });
+        groupRowsByContractYear(
+            site,
+            rows
+        );
 
     const calculateValue = (
         carbonSavingTonnes,
@@ -9343,22 +9147,14 @@ function calculateNetCarbonGuaranteedSaving(site) {
     );
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -9414,41 +9210,10 @@ function calculateHeatPumpCarbonGuaranteedSaving(site) {
      * contract year's indexation.
      */
     const rowsByContractYear =
-        new Map();
-
-    rows.forEach(row => {
-        const contractualData =
-            getContractualTariffForDate(
-                site,
-                row.date
-            );
-
-        if (!contractualData) {
-            return;
-        }
-
-        const contractYear =
-            contractualData.contractYear;
-
-        if (
-            !rowsByContractYear.has(
-                contractYear
-            )
-        ) {
-            rowsByContractYear.set(
-                contractYear,
-                {
-                    rows: [],
-                    contractualData
-                }
-            );
-        }
-
-        rowsByContractYear
-            .get(contractYear)
-            .rows
-            .push(row);
-    });
+        groupRowsByContractYear(
+            site,
+            rows
+        );
 
     const calculateValue = (
         contractYearRows,
@@ -9574,13 +9339,9 @@ function calculateHeatPumpCarbonGuaranteedSaving(site) {
     );
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     // Workbook Forecast = £0.
     const forecast = 0;
@@ -9761,22 +9522,14 @@ function calculateDuosGuaranteedSaving(site) {
         .filter(Number.isFinite);
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -9911,22 +9664,14 @@ function calculateSolarDuosGuaranteedSaving(site) {
         .filter(Number.isFinite);
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -9967,48 +9712,10 @@ function calculateEcmsDuosSaving(site) {
     }
 
     const rowsByContractYear =
-        new Map();
-
-    rows.forEach(row => {
-        const contractYear =
-            getContractYearForDate(
-                site,
-                row.date
-            );
-
-        const contractualData =
-            getContractualTariffForDate(
-                site,
-                row.date
-            );
-
-        if (
-            !contractYear ||
-            !contractualData
-        ) {
-            return;
-        }
-
-        if (
-            !rowsByContractYear.has(
-                contractYear.number
-            )
-        ) {
-            rowsByContractYear.set(
-                contractYear.number,
-                {
-                    rows: [],
-                    contractualData,
-                    contractYear
-                }
-            );
-        }
-
-        rowsByContractYear
-            .get(contractYear.number)
-            .rows
-            .push(row);
-    });
+        groupRowsByContractYear(
+            site,
+            rows
+        );
 
     const savings = [];
 
@@ -10170,13 +9877,9 @@ function calculateEcmsDuosSaving(site) {
         }
     );
 
-    return savings.length > 0
-        ? savings.reduce(
-            (total, saving) =>
-                total + saving,
-            0
-        )
-        : null;
+    return sumAvailableValues(
+        savings
+    );
 }
 
 // Cheltenham uses this to calculate guaranteed savings based on
@@ -11259,13 +10962,9 @@ function calculateHighReturnTempExcusingCauseAdjustment(
     }
 
     const actual =
-        adjustments.length > 0
-            ? adjustments.reduce(
-                (total, adjustment) =>
-                    total + adjustment,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            adjustments
+        );
 
     const forecast = 0;
 
@@ -11579,21 +11278,6 @@ function calculateTotalEnergyGenerationSavings(site) {
         calculateBoilerEconomiserExcusingCauseAdjustment(site)
     ];
 
-    const sumAvailableValues = values => {
-        const availableValues =
-            values.filter(Number.isFinite);
-
-        if (availableValues.length === 0) {
-            return null;
-        }
-
-        return availableValues.reduce(
-            (total, value) =>
-                total + value,
-            0
-        );
-    };
-
     const actual = sumAvailableValues(
         results.map(result =>
             result?.actual
@@ -11646,48 +11330,10 @@ function calculateFixedBaseLightingUpgradeSaving(site) {
     }
 
     const rowsByContractYear =
-        new Map();
-
-    rows.forEach(row => {
-        const contractYear =
-            getContractYearForDate(
-                site,
-                row.date
-            );
-
-        const contractualData =
-            getContractualTariffForDate(
-                site,
-                row.date
-            );
-
-        if (
-            !contractYear ||
-            !contractualData
-        ) {
-            return;
-        }
-
-        if (
-            !rowsByContractYear.has(
-                contractYear.number
-            )
-        ) {
-            rowsByContractYear.set(
-                contractYear.number,
-                {
-                    rows: [],
-                    contractYear,
-                    contractualData
-                }
-            );
-        }
-
-        rowsByContractYear
-            .get(contractYear.number)
-            .rows
-            .push(row);
-    });
+        groupRowsByContractYear(
+            site,
+            rows
+        );
 
     const actualSavings = [];
     const forecastSavings = [];
@@ -11819,22 +11465,14 @@ function calculateFixedBaseLightingUpgradeSaving(site) {
     );
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -11874,48 +11512,10 @@ function calculateEnergyBasedLightingUpgradeSaving(site) {
             ?.forecastAnnualBaseValuePounds;
 
     const rowsByContractYear =
-        new Map();
-
-    rows.forEach(row => {
-        const contractYear =
-            getContractYearForDate(
-                site,
-                row.date
-            );
-
-        const contractualData =
-            getContractualTariffForDate(
-                site,
-                row.date
-            );
-
-        if (
-            !contractYear ||
-            !contractualData
-        ) {
-            return;
-        }
-
-        if (
-            !rowsByContractYear.has(
-                contractYear.number
-            )
-        ) {
-            rowsByContractYear.set(
-                contractYear.number,
-                {
-                    rows: [],
-                    contractYear,
-                    contractualData
-                }
-            );
-        }
-
-        rowsByContractYear
-            .get(contractYear.number)
-            .rows
-            .push(row);
-    });
+        groupRowsByContractYear(
+            site,
+            rows
+        );
 
     const actualSavings = [];
     const forecastSavings = [];
@@ -12089,22 +11689,14 @@ function calculateEnergyBasedLightingUpgradeSaving(site) {
     );
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -12165,48 +11757,10 @@ function calculateControlsAndBMSSaving(site) {
     }
 
     const rowsByContractYear =
-        new Map();
-
-    rows.forEach(row => {
-        const contractYear =
-            getContractYearForDate(
-                site,
-                row.date
-            );
-
-        const contractualData =
-            getContractualTariffForDate(
-                site,
-                row.date
-            );
-
-        if (
-            !contractYear ||
-            !contractualData
-        ) {
-            return;
-        }
-
-        if (
-            !rowsByContractYear.has(
-                contractYear.number
-            )
-        ) {
-            rowsByContractYear.set(
-                contractYear.number,
-                {
-                    rows: [],
-                    contractYear,
-                    contractualData
-                }
-            );
-        }
-
-        rowsByContractYear
-            .get(contractYear.number)
-            .rows
-            .push(row);
-    });
+        groupRowsByContractYear(
+            site,
+            rows
+        );
 
     const actualSavings = [];
     const forecastSavings = [];
@@ -12330,22 +11884,14 @@ function calculateControlsAndBMSSaving(site) {
     );
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -12395,48 +11941,10 @@ function calculateHeatingDistributionSaving(site) {
     }
 
     const rowsByContractYear =
-        new Map();
-
-    rows.forEach(row => {
-        const contractYear =
-            getContractYearForDate(
-                site,
-                row.date
-            );
-
-        const contractualData =
-            getContractualTariffForDate(
-                site,
-                row.date
-            );
-
-        if (
-            !contractYear ||
-            !contractualData
-        ) {
-            return;
-        }
-
-        if (
-            !rowsByContractYear.has(
-                contractYear.number
-            )
-        ) {
-            rowsByContractYear.set(
-                contractYear.number,
-                {
-                    rows: [],
-                    contractYear,
-                    contractualData
-                }
-            );
-        }
-
-        rowsByContractYear
-            .get(contractYear.number)
-            .rows
-            .push(row);
-    });
+        groupRowsByContractYear(
+            site,
+            rows
+        );
 
     const actualSavings = [];
     const forecastSavings = [];
@@ -12558,22 +12066,14 @@ function calculateHeatingDistributionSaving(site) {
     );
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -12623,48 +12123,10 @@ function calculateAirHandlingUnitEcFansSaving(site) {
     }
 
     const rowsByContractYear =
-        new Map();
-
-    rows.forEach(row => {
-        const contractYear =
-            getContractYearForDate(
-                site,
-                row.date
-            );
-
-        const contractualData =
-            getContractualTariffForDate(
-                site,
-                row.date
-            );
-
-        if (
-            !contractYear ||
-            !contractualData
-        ) {
-            return;
-        }
-
-        if (
-            !rowsByContractYear.has(
-                contractYear.number
-            )
-        ) {
-            rowsByContractYear.set(
-                contractYear.number,
-                {
-                    rows: [],
-                    contractYear,
-                    contractualData
-                }
-            );
-        }
-
-        rowsByContractYear
-            .get(contractYear.number)
-            .rows
-            .push(row);
-    });
+        groupRowsByContractYear(
+            site,
+            rows
+        );
 
     const actualSavings = [];
     const forecastSavings = [];
@@ -12786,22 +12248,14 @@ function calculateAirHandlingUnitEcFansSaving(site) {
     );
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -12851,48 +12305,10 @@ function calculateChillerUpgradesSaving(site) {
     }
 
     const rowsByContractYear =
-        new Map();
-
-    rows.forEach(row => {
-        const contractYear =
-            getContractYearForDate(
-                site,
-                row.date
-            );
-
-        const contractualData =
-            getContractualTariffForDate(
-                site,
-                row.date
-            );
-
-        if (
-            !contractYear ||
-            !contractualData
-        ) {
-            return;
-        }
-
-        if (
-            !rowsByContractYear.has(
-                contractYear.number
-            )
-        ) {
-            rowsByContractYear.set(
-                contractYear.number,
-                {
-                    rows: [],
-                    contractYear,
-                    contractualData
-                }
-            );
-        }
-
-        rowsByContractYear
-            .get(contractYear.number)
-            .rows
-            .push(row);
-    });
+        groupRowsByContractYear(
+            site,
+            rows
+        );
 
     const actualSavings = [];
     const forecastSavings = [];
@@ -13010,22 +12426,14 @@ function calculateChillerUpgradesSaving(site) {
     );
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -13061,48 +12469,10 @@ function calculateRedundantEnergyCentreFansSaving(site) {
     }
 
     const rowsByContractYear =
-        new Map();
-
-    rows.forEach(row => {
-        const contractYear =
-            getContractYearForDate(
-                site,
-                row.date
-            );
-
-        const contractualData =
-            getContractualTariffForDate(
-                site,
-                row.date
-            );
-
-        if (
-            !contractYear ||
-            !contractualData
-        ) {
-            return;
-        }
-
-        if (
-            !rowsByContractYear.has(
-                contractYear.number
-            )
-        ) {
-            rowsByContractYear.set(
-                contractYear.number,
-                {
-                    rows: [],
-                    contractYear,
-                    contractualData
-                }
-            );
-        }
-
-        rowsByContractYear
-            .get(contractYear.number)
-            .rows
-            .push(row);
-    });
+        groupRowsByContractYear(
+            site,
+            rows
+        );
 
     const forecastSavings = [];
 
@@ -13207,13 +12577,9 @@ function calculateRedundantEnergyCentreFansSaving(site) {
     );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     /*
      * Actual comes from the workbook's separate monthly
@@ -13270,48 +12636,10 @@ function calculateInsulationSaving(site) {
     }
 
     const rowsByContractYear =
-        new Map();
-
-    rows.forEach(row => {
-        const contractYear =
-            getContractYearForDate(
-                site,
-                row.date
-            );
-
-        const contractualData =
-            getContractualTariffForDate(
-                site,
-                row.date
-            );
-
-        if (
-            !contractYear ||
-            !contractualData
-        ) {
-            return;
-        }
-
-        if (
-            !rowsByContractYear.has(
-                contractYear.number
-            )
-        ) {
-            rowsByContractYear.set(
-                contractYear.number,
-                {
-                    rows: [],
-                    contractYear,
-                    contractualData
-                }
-            );
-        }
-
-        rowsByContractYear
-            .get(contractYear.number)
-            .rows
-            .push(row);
-    });
+        groupRowsByContractYear(
+            site,
+            rows
+        );
 
     const actualSavings = [];
     const forecastSavings = [];
@@ -13424,22 +12752,14 @@ function calculateInsulationSaving(site) {
     );
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -13482,48 +12802,10 @@ function calculateAvoidedSteamLossesSaving(site) {
     }
 
     const rowsByContractYear =
-        new Map();
-
-    rows.forEach(row => {
-        const contractYear =
-            getContractYearForDate(
-                site,
-                row.date
-            );
-
-        const contractualData =
-            getContractualTariffForDate(
-                site,
-                row.date
-            );
-
-        if (
-            !contractYear ||
-            !contractualData
-        ) {
-            return;
-        }
-
-        if (
-            !rowsByContractYear.has(
-                contractYear.number
-            )
-        ) {
-            rowsByContractYear.set(
-                contractYear.number,
-                {
-                    rows: [],
-                    contractYear,
-                    contractualData
-                }
-            );
-        }
-
-        rowsByContractYear
-            .get(contractYear.number)
-            .rows
-            .push(row);
-    });
+        groupRowsByContractYear(
+            site,
+            rows
+        );
 
     const actualSavings = [];
     const forecastSavings = [];
@@ -13658,22 +12940,14 @@ function calculateAvoidedSteamLossesSaving(site) {
     );
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -13716,48 +12990,10 @@ function calculateSteamTrapSaving(site) {
     }
 
     const rowsByContractYear =
-        new Map();
-
-    rows.forEach(row => {
-        const contractYear =
-            getContractYearForDate(
-                site,
-                row.date
-            );
-
-        const contractualData =
-            getContractualTariffForDate(
-                site,
-                row.date
-            );
-
-        if (
-            !contractYear ||
-            !contractualData
-        ) {
-            return;
-        }
-
-        if (
-            !rowsByContractYear.has(
-                contractYear.number
-            )
-        ) {
-            rowsByContractYear.set(
-                contractYear.number,
-                {
-                    rows: [],
-                    contractYear,
-                    contractualData
-                }
-            );
-        }
-
-        rowsByContractYear
-            .get(contractYear.number)
-            .rows
-            .push(row);
-    });
+        groupRowsByContractYear(
+            site,
+            rows
+        );
 
     const actualSavings = [];
     const forecastSavings = [];
@@ -13882,22 +13118,14 @@ function calculateSteamTrapSaving(site) {
     );
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -13947,48 +13175,10 @@ function calculateOperationalSaving(site) {
     }
 
     const rowsByContractYear =
-        new Map();
-
-    rows.forEach(row => {
-        const contractYear =
-            getContractYearForDate(
-                site,
-                row.date
-            );
-
-        const contractualData =
-            getContractualTariffForDate(
-                site,
-                row.date
-            );
-
-        if (
-            !contractYear ||
-            !contractualData
-        ) {
-            return;
-        }
-
-        if (
-            !rowsByContractYear.has(
-                contractYear.number
-            )
-        ) {
-            rowsByContractYear.set(
-                contractYear.number,
-                {
-                    rows: [],
-                    contractYear,
-                    contractualData
-                }
-            );
-        }
-
-        rowsByContractYear
-            .get(contractYear.number)
-            .rows
-            .push(row);
-    });
+        groupRowsByContractYear(
+            site,
+            rows
+        );
 
     const actualSavings = [];
     const forecastSavings = [];
@@ -14127,22 +13317,14 @@ function calculateOperationalSaving(site) {
     );
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -14169,48 +13351,10 @@ function calculateAvoidedCostsSaving(site) {
     }
 
     const rowsByContractYear =
-        new Map();
-
-    rows.forEach(row => {
-        const contractYear =
-            getContractYearForDate(
-                site,
-                row.date
-            );
-
-        const contractualData =
-            getContractualTariffForDate(
-                site,
-                row.date
-            );
-
-        if (
-            !contractYear ||
-            !contractualData
-        ) {
-            return;
-        }
-
-        if (
-            !rowsByContractYear.has(
-                contractYear.number
-            )
-        ) {
-            rowsByContractYear.set(
-                contractYear.number,
-                {
-                    rows: [],
-                    contractYear,
-                    contractualData
-                }
-            );
-        }
-
-        rowsByContractYear
-            .get(contractYear.number)
-            .rows
-            .push(row);
-    });
+        groupRowsByContractYear(
+            site,
+            rows
+        );
 
     const actualSavings = [];
     const forecastSavings = [];
@@ -14309,22 +13453,14 @@ function calculateAvoidedCostsSaving(site) {
     );
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -14540,22 +13676,14 @@ function calculateTotalDemandSideSavings(site) {
      * Demand-Side / Deemed Savings total.
      */
     const actual =
-        actualValues.every(Number.isFinite)
-            ? actualValues.reduce(
-                (total, value) =>
-                    total + value,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualValues
+        );
 
     const forecast =
-        forecastValues.every(Number.isFinite)
-            ? forecastValues.reduce(
-                (total, value) =>
-                    total + value,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastValues
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -14970,16 +14098,6 @@ function calculateActualChpCarbonSaving(site) {
             site
         );
 
-        console.log('CHP ACTUAL CARBON CHECK', {
-    electrical: electrical.actual,
-    thermal: thermal.actual,
-    gasInput: gasInput.actual,
-    total:
-        electrical.actual +
-        thermal.actual +
-        gasInput.actual
-});
-
     const calculateTotal = (
         electricalValue,
         thermalValue,
@@ -15383,21 +14501,6 @@ function calculateActualNetCarbonSaving(site) {
         );
     }
 
-    const sumAvailableValues = values => {
-        const availableValues =
-            values.filter(Number.isFinite);
-
-        if (availableValues.length === 0) {
-            return null;
-        }
-
-        return availableValues.reduce(
-            (total, value) =>
-                total + value,
-            0
-        );
-    };
-
     const actual =
         sumAvailableValues(
             results.map(result =>
@@ -15509,23 +14612,15 @@ function calculateActualGuaranteedDisplacedElectricityDaySaving(
         }
     });
 
-        const actual =
-            actualSavings.length > 0
-                ? actualSavings.reduce(
-                    (total, saving) =>
-                        total + saving,
-                    0
-                )
-                : null;
+    const actual =
+        sumAvailableValues(
+            actualSavings
+        );
 
-        const forecast =
-            forecastSavings.length > 0
-                ? forecastSavings.reduce(
-                    (total, saving) =>
-                        total + saving,
-                    0
-                )
-                : null;
+    const forecast =
+        sumAvailableValues(
+            forecastSavings
+        );
 
         return calculateActualForecastVariance(
             actual,
@@ -15621,28 +14716,20 @@ function calculateActualGuaranteedDisplacedElectricityNightSaving(site,
         }
     });
 
-        const actual =
-            actualSavings.length > 0
-                ? actualSavings.reduce(
-                    (total, saving) =>
-                        total + saving,
-                    0
-                )
-                : null;
-
-        const forecast =
-            forecastSavings.length > 0
-                ? forecastSavings.reduce(
-                    (total, saving) =>
-                        total + saving,
-                    0
-                )
-                : null;
-
-        return calculateActualForecastVariance(
-            actual,
-            forecast
+    const actual =
+        sumAvailableValues(
+            actualSavings
         );
+
+    const forecast =
+        sumAvailableValues(
+            forecastSavings
+        );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
 }
 
 function calculateActualGuaranteedChpSteamSaving(site,
@@ -15692,10 +14779,10 @@ function calculateActualGuaranteedChpSteamSaving(site,
             row.operationalMetrics;
 
         const tariff =
-            tariffGetter(
-                site,
-                row.date
-            );
+            tariffGetter(
+                site,
+                row.date
+            );
 
         if (!tariff) {
             return;
@@ -15727,22 +14814,14 @@ function calculateActualGuaranteedChpSteamSaving(site,
     });
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -15751,7 +14830,7 @@ function calculateActualGuaranteedChpSteamSaving(site,
 }
 
 function calculateActualGuaranteedChpLthwSaving(site,
-    tariffGetter = getActualTariffForDate) {
+    tariffGetter = getActualTariffForDate) {
     const rows = getFilteredRows(
         site.hourly || []
     );
@@ -15871,22 +14950,14 @@ function calculateActualGuaranteedChpLthwSaving(site,
     });
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -15895,7 +14966,7 @@ function calculateActualGuaranteedChpLthwSaving(site,
 }
 
 function calculateActualGuaranteedChpGasInputSaving(site,
-    tariffGetter = getActualTariffForDate) {
+    tariffGetter = getActualTariffForDate) {
     const rows = getFilteredRows(
         site.hourly || []
     );
@@ -15959,22 +15030,14 @@ function calculateActualGuaranteedChpGasInputSaving(site,
     });
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -15983,7 +15046,7 @@ function calculateActualGuaranteedChpGasInputSaving(site,
 }
 
 function calculateActualGuaranteedCclSaving(site,
-    tariffGetter = getActualTariffForDate) {
+    tariffGetter = getActualTariffForDate) {
     const rows = getFilteredRows(
         site.hourly || []
     );
@@ -16047,22 +15110,14 @@ function calculateActualGuaranteedCclSaving(site,
     });
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -16071,7 +15126,7 @@ function calculateActualGuaranteedCclSaving(site,
 }
 
 function calculateActualGuaranteedBoilerEfficiencySaving(site,
-    tariffGetter = getActualTariffForDate) {
+    tariffGetter = getActualTariffForDate) {
     const rows =
         getActualTariffRows(site);
 
@@ -16213,7 +15268,7 @@ function calculateActualGuaranteedBoilerEfficiencySaving(site,
 }
 
 function calculateActualGuaranteedChpDuosSaving(site,
-    tariffGetter = getActualTariffForDate) {
+    tariffGetter = getActualTariffForDate) {
     const rows = getFilteredRows(
         site.hourly || []
     );
@@ -16323,22 +15378,14 @@ function calculateActualGuaranteedChpDuosSaving(site,
     });
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -16347,7 +15394,7 @@ function calculateActualGuaranteedChpDuosSaving(site,
 }
 
 function calculateActualGuaranteedSolarDuosSaving(site,
-    tariffGetter = getActualTariffForDate) {
+    tariffGetter = getActualTariffForDate) {
     const rows = getFilteredRows(
         site.hourly || []
     );
@@ -16443,22 +15490,14 @@ function calculateActualGuaranteedSolarDuosSaving(site,
     });
 
     const actual =
-        actualSavings.length > 0
-            ? actualSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            actualSavings
+        );
 
     const forecast =
-        forecastSavings.length > 0
-            ? forecastSavings.reduce(
-                (total, saving) =>
-                    total + saving,
-                0
-            )
-            : null;
+        sumAvailableValues(
+            forecastSavings
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -16467,7 +15506,7 @@ function calculateActualGuaranteedSolarDuosSaving(site,
 }
 
 function calculateActualGuaranteedEcmsDuosSaving(site,
-    tariffGetter = getActualTariffForDate) {
+    tariffGetter = getActualTariffForDate) {
     const rows = getFilteredRows(
         site.hourly || []
     );
@@ -16633,7 +15672,7 @@ function calculateActualGuaranteedEcmsDuosSaving(site,
 }
 
 function calculateActualGuaranteedSolarPvSaving(site,
-    tariffGetter = getActualTariffForDate) {
+    tariffGetter = getActualTariffForDate) {
     const rows = getFilteredRows(
         site.hourly || []
     );
@@ -16716,27 +15755,14 @@ function calculateActualGuaranteedSolarPvSaving(site,
             )
         );
 
-    const sumValues = values => {
-        const validValues =
-            values.filter(Number.isFinite);
-
-        return validValues.length > 0
-            ? validValues.reduce(
-                (total, value) =>
-                    total + value,
-                0
-            )
-            : null;
-    };
-
     return calculateActualForecastVariance(
-        sumValues(actualValues),
-        sumValues(forecastValues)
+        sumAvailableValues(actualValues),
+        sumAvailableValues(forecastValues)
     );
 }
 
 function calculateActualGuaranteedHeatPumpSaving(site,
-    tariffGetter = getActualTariffForDate) {
+    tariffGetter = getActualTariffForDate) {
     const rows =
     getActualTariffRows(site);
 
@@ -16955,7 +15981,7 @@ function calculateActualGuaranteedHeatPumpSaving(site,
 }
 
 function calculateActualGuaranteedHeatPumpCarbonSaving(site,
-    tariffGetter = getActualTariffForDate) {
+    tariffGetter = getActualTariffForDate) {
     const rows =
         getActualTariffRows(site);
     
@@ -17078,17 +16104,8 @@ function calculateOverallEnergySavingsOnActualTariffs(site) {
         0
     ];
 
-    const availableValues =
-        results.filter(Number.isFinite);
-
-    if (availableValues.length === 0) {
-        return null;
-    }
-
-    return availableValues.reduce(
-        (total, value) =>
-            total + value,
-        0
+    return sumAvailableValues(
+        results
     );
 }
 
@@ -17583,15 +16600,8 @@ function calculateTotalActualDemandSideSavings(site) {
         calculateActualAvoidedCosts(site)
     ];
 
-    const validComponents = components.filter(Number.isFinite);
-
-    if (validComponents.length === 0) {
-        return null;
-    }
-
-    return validComponents.reduce(
-        (total, value) => total + value,
-        0
+    return sumAvailableValues(
+        components
     );
 }
 
@@ -17689,14 +16699,8 @@ function calculateActualSavingDisplacedElectricityDay(site) {
         })
         .filter(Number.isFinite);
 
-    if (savings.length === 0) {
-        return null;
-    }
-
-    return savings.reduce(
-        (total, saving) =>
-            total + saving,
-        0
+    return sumAvailableValues(
+        savings
     );
 }
 
@@ -17771,14 +16775,8 @@ function calculateActualSavingDisplacedElectricityNight(site) {
         })
         .filter(Number.isFinite);
 
-    if (savings.length === 0) {
-        return null;
-    }
-
-    return savings.reduce(
-        (total, saving) =>
-            total + saving,
-        0
+    return sumAvailableValues(
+        savings
     );
 }
 
@@ -17848,14 +16846,8 @@ function calculateActualSavingChpSteam(site) {
         })
         .filter(Number.isFinite);
 
-    if (savings.length === 0) {
-        return null;
-    }
-
-    return savings.reduce(
-        (total, saving) =>
-            total + saving,
-        0
+    return sumAvailableValues(
+        savings
     );
 }
 
@@ -17925,14 +16917,8 @@ function calculateActualSavingChpLthw(site) {
         })
         .filter(Number.isFinite);
 
-    if (savings.length === 0) {
-        return null;
-    }
-
-    return savings.reduce(
-        (total, saving) =>
-            total + saving,
-        0
+    return sumAvailableValues(
+        savings
     );
 }
 
@@ -17983,14 +16969,8 @@ function calculateActualSavingChpGasInput(site) {
         })
         .filter(Number.isFinite);
 
-    if (savings.length === 0) {
-        return null;
-    }
-
-    return savings.reduce(
-        (total, saving) =>
-            total + saving,
-        0
+    return sumAvailableValues(
+        savings
     );
 }
 
@@ -18041,14 +17021,8 @@ function calculateActualSavingCcl(site) {
         })
         .filter(Number.isFinite);
 
-    if (savings.length === 0) {
-        return null;
-    }
-
-    return savings.reduce(
-        (total, saving) =>
-            total + saving,
-        0
+    return sumAvailableValues(
+        savings
     );
 }
 
@@ -18131,16 +17105,6 @@ function calculateActualSavingBoilerEfficiency(site) {
     const actualBoilerEfficiency =
         boilerHeatKWh /
         boilerGasKWh;
-
-    console.log('CHRISTIE ACTUAL BOILER CHECK', {
-        boilerHeatKWh,
-        boilerGasKWh,
-        actualBoilerEfficiency:
-            boilerHeatKWh / boilerGasKWh,
-        referenceBoilerEfficiency,
-        gasPencePerKWh,
-        gasCclPencePerKWh
-    });
 
     if (
         !Number.isFinite(actualBoilerEfficiency) ||
@@ -18236,14 +17200,8 @@ function calculateActualSavingSolarPv(site) {
         })
         .filter(Number.isFinite);
 
-    if (savings.length === 0) {
-        return null;
-    }
-
-    return savings.reduce(
-        (total, saving) =>
-            total + saving,
-        0
+    return sumAvailableValues(
+        savings
     );
 }
 
@@ -18268,17 +17226,8 @@ function calculateOverallActualSavings(site) {
         0  // ECMs DUoS
     ];
 
-    const availableValues =
-        results.filter(Number.isFinite);
-
-    if (availableValues.length === 0) {
-        return null;
-    }
-
-    return availableValues.reduce(
-        (total, value) =>
-            total + value,
-        0
+    return sumAvailableValues(
+        results
     );
 }
 
@@ -18427,10 +17376,7 @@ function updateDashboard() {
             profileSection.style.display !== 'none'
         ) {
             try {
-                renderDashboardCharts(
-                    site.dashboardData || null,
-                    site
-                );
+                renderDashboardCharts(site);
             } catch (err) {
                 console.error(
                     `Failed to render site profile charts for ${site.name}:`,
@@ -21389,7 +20335,6 @@ function renderNoDataCharts(
     });
 }
 
-
 function restoreChartCanvas(canvasId) {
     const canvas = document.getElementById(canvasId);
 
@@ -21688,7 +20633,7 @@ function getDashboardChartDefaults() {
 // The chart code doesn't read CSV columns itself.
 // It sums the already-processed operational measurements into
 // half-hour buckets (24h) or daily buckets (longer ranges).
-function renderDashboardCharts(db, site) {
+function renderDashboardCharts(site) {
     if (typeof Chart === 'undefined') return;
     // Show an explicit no-data state when the selected period contains no telemetry.
         if (getFilteredRows(site ? site.hourly : []).length === 0) {
@@ -21971,8 +20916,8 @@ function renderDashboardCharts(db, site) {
                     return totalKW * HOURS_PER_PERIOD;
                 }
 
-                // basically if not daily total then do average value for each day
-                // sum of day KW / number of readings 
+                // longer periods display either daily total or avg
+                // depending on selected mode by user
                 return readingCount > 0
                     ? totalKW / readingCount
                     : null;
@@ -24254,13 +23199,10 @@ function calculateOverallContractualSavings(site) {
     const demandSide =
         calculateTotalDemandSideSavings(site)?.actual;
 
-    const valid = [generation, demandSide].filter(Number.isFinite);
-
-    if (valid.length === 0) {
-        return null;
-    }
-
-    return valid.reduce((sum, val) => sum + val, 0);
+    return sumAvailableValues([
+        generation,
+        demandSide
+    ]);
 }
 
 function calculateOverallActualGuaranteedSavings(site) {
@@ -24286,21 +23228,6 @@ function calculateOverallActualGuaranteedSavings(site) {
         calculateActualGuaranteedHeatPumpCarbonSaving(site,tariffGetter),
         calculateActualGuaranteedChpDuosSaving(site,tariffGetter)
     ];
-
-    const sumAvailableValues = values => {
-        const validValues =
-            values.filter(Number.isFinite);
-
-        if (validValues.length === 0) {
-            return null;
-        }
-
-        return validValues.reduce(
-            (total, value) =>
-                total + value,
-            0
-        );
-    };
 
     const forecast =
         sumAvailableValues(
@@ -24355,20 +23282,10 @@ function calculateOverallActualTariffSavings(site) {
     const demandSideSavings =
         calculateTotalActualDemandSideSavings(site);
 
-    const components = [
+    return sumAvailableValues([
         energySavings,
         demandSideSavings
-    ].filter(Number.isFinite);
-
-    if (components.length === 0) {
-        return null;
-    }
-
-    return components.reduce(
-        (total, value) =>
-            total + value,
-        0
-    );
+    ]);
 }
 
 function renderMetrics(filteredData) {
@@ -24382,15 +23299,10 @@ function renderMetrics(filteredData) {
         }
     };
 
-    const sumMetric = (getter) => {
-        const values = filteredData
-            .map(getter)
-            .filter(Number.isFinite);
-
-        return values.length > 0
-            ? values.reduce((sum, v) => sum + v, 0)
-            : null;
-    };
+    const sumMetric = getter =>
+        sumAvailableValues(
+            filteredData.map(getter)
+        );
 
     const formatMWh = (kWh) =>
         Number.isFinite(kWh)
@@ -24602,7 +23514,7 @@ function renderTable() {
         const contractualCost = stats.contractualCost;
         const carbon = stats.carbonVal;
 
-        // REVIEW: real sites have no independent expected/forecast data yet.
+        // real sites have no independent expected/forecast data yet.
         // The CSV parser copies actual into expected, so variance and status
         // would always be ~100% and meaningless
 
@@ -26806,27 +25718,10 @@ function renderSelectedKpiComparisonCharts() {
                                         return null;
                                     }
 
-                                    const values =
-                                        solarProfile
-                                            .map(series =>
-                                                series?.valueKW
-                                            )
-                                            .filter(value =>
-                                                Number.isFinite(
-                                                    value
-                                                )
-                                            );
-
-                                    if (
-                                        values.length === 0
-                                    ) {
-                                        return null;
-                                    }
-
-                                    return values.reduce(
-                                        (total, value) =>
-                                            total + value,
-                                        0
+                                    return sumAvailableValues(
+                                        solarProfile.map(series =>
+                                            series?.valueKW
+                                        )
                                     );
                                 },
 
@@ -27456,32 +26351,16 @@ function renderSelectedKpiComparisonCharts() {
                                         return null;
                                     }
 
-                                    const nonChpValues =
+                                    return sumAvailableValues(
                                         steamProfile
                                             .filter(series =>
-                                                series?.key !==
-                                                    'chpSteam'
+                                                series?.key !== 'chpSteam'
                                             )
                                             .map(series =>
                                                 series?.valueKW
                                             )
-                                            .filter(value =>
-                                                Number.isFinite(
-                                                    value
-                                                )
-                                            );
-
-                                    if (
-                                        nonChpValues.length === 0
-                                    ) {
-                                        return null;
-                                    }
-
-                                    return nonChpValues.reduce(
-                                        (total, value) =>
-                                            total + value,
-                                        0
                                     );
+
                                 },
 
                                 'power'
@@ -29331,19 +28210,10 @@ function extractData() {
             return null;
         }
 
-        const values = profile
-            .map(item => item?.[valueField])
-            .filter(value =>
-                Number.isFinite(value)
-            );
-
-        if (values.length === 0) {
-            return null;
-        }
-
-        return values.reduce(
-            (total, value) => total + value,
-            0
+        return sumAvailableValues(
+            profile.map(item =>
+                item?.[valueField]
+            )
         );
     };
 
@@ -30004,12 +28874,11 @@ async function loadSiteCSV(siteName = state.selectedSite, options = {}) {
             );
             if (existingFiles.size > 0) {
                 filesToFetch = filesToTry.filter(f => existingFiles.has(f));
-                console.log(`Directory scanning filtered list from ${filesToTry.length} to ${filesToFetch.length} existing CSV files.`);
             }
         }
     } catch (e) {
         if (e.name !== 'AbortError') {
-            console.log("Failed to fetch directory listing, falling back to brute-force list:", e);
+            console.info("Directory listing unavailable; using direct CSV requests.");
         }
     }
 
@@ -30088,8 +28957,6 @@ async function loadSiteCSV(siteName = state.selectedSite, options = {}) {
     });
 
     if (validFiles.length === 0) {
-        console.log(`No CSV found for ${siteName}`);
-        
         // A real-data site with no CSV files is an ERROR STATE, not a cue to
         // invent data. The old code generated ~1,440 rows of fake half-hourly
         // readings here, indistinguishable from measured data.
