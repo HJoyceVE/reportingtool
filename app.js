@@ -202,7 +202,6 @@ const SITES = {
         aliases: ["The Christie Y2"],
         contractJobNo: "CE20022",
         hasExpectedData: false,
-        savingsReport: false, // REVIEW: no monthly savings report loaded yet - regional tables show N/A, not £0
         supportingData: {
             dataFromModelFile: null,
             forecastTariffFile: null,
@@ -422,13 +421,6 @@ function getSiteParser(siteName) {
 function getSiteRegion(siteName) {
     const cfg = getSiteConfig(siteName);
     return cfg ? cfg.region : null;
-}
-
-// False when a site has no monthly savings report yet.
-// Regional tables show N/A for these sites instead of a misleading £0.
-function hasSavingsReport(siteName) {
-    const cfg = getSiteConfig(siteName);
-    return !(cfg && cfg.savingsReport === false);
 }
 
 // The name this site appears under in the regional report tables (aliases)
@@ -28369,82 +28361,6 @@ async function loadSiteCSV(siteName = state.selectedSite, options = {}) {
         );
     }
 
-    if (siteName === "The Christie") {
-        try {
-            let jsonUrl = 'christie_dashboard_data.json';
-            if (window.location.origin && window.location.origin !== "null") {
-                jsonUrl = `${window.location.origin}/christie_dashboard_data.json`;
-            }
-            const res = await fetch(jsonUrl, { signal });
-            const christieSite =
-                state.data.find(
-                    site =>
-                        site.name ===
-                        'The Christie'
-                );
-
-            if (res.ok) {
-                const christieJson =
-                    await res.json();
-
-                if (christieSite) {
-                    christieSite.dashboardData =
-                        christieJson.dashboardData;
-
-                    christieSite.calorificValues =
-                        christieJson.calorificValues;
-
-                    christieSite.indexationValues =
-                        christieJson.indexationValues;
-                }
-            } else {
-                console.error(
-                    'Christie dashboard data could not be loaded:',
-                    res.status,
-                    res.statusText
-                );
-
-                if (christieSite) {
-                    christieSite.dashboardData = null;
-                    christieSite.financialMetrics = null;
-                    christieSite.calorificValues = null;
-                    christieSite.indexationValues = null;
-                }
-            }
-        } catch (error) {
-            if (
-                error.name !==
-                'AbortError'
-            ) {
-                console.error(
-                    'Christie dashboard data could not be loaded:',
-                    error
-                );
-
-                const christieSite =
-                    state.data.find(
-                        site =>
-                            site.name ===
-                            'The Christie'
-                    );
-
-                if (christieSite) {
-                    christieSite.dashboardData =
-                        null;
-
-                    christieSite.financialMetrics =
-                        null;
-
-                    christieSite.calorificValues =
-                        null;
-
-                    christieSite.indexationValues =
-                        null;
-                }
-            }
-        }
-    }
-
     if (signal.aborted) return;
 
     // Attempt to discover which files exist via a directory listing to avoid heavy 404 queries
@@ -28982,7 +28898,11 @@ function saveState() {
         console.error("Storage Error: LocalStorage might be full.", e);
         // Fallback: Try to save just the site names and metrics
         try {
-            const minimalData = state.data.map(s => ({ name: s.name, metrics: s.metrics, financialMetrics: s.financialMetrics, dashboardData: s.dashboardData, calorificValues: s.calorificValues, indexationValues: s.indexationValues }));
+            const minimalData =
+                state.data.map(s => ({
+                    name: s.name,
+                    metrics: s.metrics
+                }));
             localStorage.setItem(STORAGE_KEY, JSON.stringify({
                 sites: sites,
                 data: minimalData,
@@ -29049,8 +28969,6 @@ function loadState() {
         
         // Migration & regeneration logic
         state.data.forEach(site => {
-            delete site.isMock;
-
             site.metrics = {
                 ...(site.metrics || {}),
                 ...getSiteDefaultMetrics(
@@ -29598,71 +29516,13 @@ function renderChartInstance(id) {
                                 return '';
                             }
 
-                            const [
-                                date,
-                                time
-                            ] = key.split(' ');
-
-                            const range =
-                                getActiveDateRange();
-
-                            const start =
-                                parseISODateLocal(
-                                    range.from
-                                );
-
-                            const end =
-                                parseISODateLocal(
-                                    range.to
-                                );
-
-                            const days =
-                                Math.floor(
-                                    (
-                                        end -
-                                        start
-                                    ) /
-                                    (
-                                        1000 *
-                                        60 *
-                                        60 *
-                                        24
-                                    )
-                                ) + 1;
-
-                            let hoursBetweenTicks;
-
-                            if (days <= 1) {
-                                hoursBetweenTicks = 2;
-                            } else if (days <= 2) {
-                                hoursBetweenTicks = 4;
-                            } else if (days <= 3) {
-                                hoursBetweenTicks = 6;
-                            } else if (days <= 5) {
-                                hoursBetweenTicks = 8;
-                            } else {
-                                hoursBetweenTicks = 12;
-                            }
-
-                            const [
-                                hour,
-                                minute
-                            ] = time
-                                .split(':')
-                                .map(Number);
-
-                            if (
-                                minute !== 0 ||
-                                hour % hoursBetweenTicks !== 0
-                            ) {
-                                return '';
-                            }
-
-                            return formatBucketLabel(
+                            return shouldShowTimeAxisTick(
                                 key
-                            );
+                            )
+                                ? formatBucketLabel(key)
+                                : '';
                         },
-
+                        
                         maxRotation:
                             showIntervalPoints
                                 ? 45
@@ -29739,41 +29599,36 @@ function renderDashboardComparisonSection() {
     };
 
     const regionalSums = {
-        "Midlands/South West": { monthly: 0, ytd: 0 },
-        "Scotland": { monthly: 0, ytd: 0 },
-        "North East": { monthly: 0, ytd: 0 },
-        "North West": { monthly: 0, ytd: 0 },
-        "London": { monthly: 0, ytd: 0 }
+        "Midlands/South West": { monthly: null, ytd: null },
+        "Scotland": { monthly: null, ytd: null },
+        "North East": { monthly: null, ytd: null },
+        "North West": { monthly: null, ytd: null },
+        "London": { monthly: null, ytd: null }
     };
 
     state.data.forEach(site => {
-        const displayName = getRegionalReportName(site.name);
-        const region = getSiteRegion(site.name);
-        if (!region || !regionalDetails[region]) return;
-                if (!hasSavingsReport(site.name)) {
-            regionalDetails[region].push({ site: displayName, monthly: null, ytd: null });
+        const displayName =
+            getRegionalReportName(
+                site.name
+            );
+
+        const region =
+            getSiteRegion(
+                site.name
+            );
+
+        if (
+            !region ||
+            !regionalDetails[region]
+        ) {
             return;
-        }
-
-        let monthly = 0;
-        let ytd = 0;
-
-        if (site.dashboardData) {
-            monthly = site.dashboardData.monthlySavingsVariance || 0;
-            ytd = site.dashboardData.ytdSavingsVariance || 0;
-        } else if (site.financialMetrics) {
-            monthly = site.financialMetrics.monthlySavingsVariance || 0;
-            ytd = site.financialMetrics.ytdSavingsVariance || 0;
         }
 
         regionalDetails[region].push({
             site: displayName,
-            monthly: monthly,
-            ytd: ytd
+            monthly: null,
+            ytd: null
         });
-
-        regionalSums[region].monthly += monthly;
-        regionalSums[region].ytd += ytd;
     });
 
     // Regions where no site has a savings report show N/A, not £0
@@ -29801,11 +29656,25 @@ function renderDashboardComparisonSection() {
             { region: "North East", monthly: regionalSums["North East"].monthly, ytd: regionalSums["North East"].ytd },
             { region: "North West", monthly: regionalSums["North West"].monthly, ytd: regionalSums["North West"].ytd },
             { region: "London", monthly: regionalSums["London"].monthly, ytd: regionalSums["London"].ytd },
-            { 
-                region: "Total Savings", 
-                monthly: Object.values(regionalSums).reduce((sum, r) => sum + r.monthly, 0), 
-                ytd: Object.values(regionalSums).reduce((sum, r) => sum + r.ytd, 0), 
-                isTotal: true 
+            {
+                region: "Total Savings",
+                monthly:
+                    sumAvailableValues(
+                        Object.values(
+                            regionalSums
+                        ).map(region =>
+                            region.monthly
+                        )
+                    ),
+                ytd:
+                    sumAvailableValues(
+                        Object.values(
+                            regionalSums
+                        ).map(region =>
+                            region.ytd
+                        )
+                    ),
+                isTotal: true
             }
         ],
         details: regionalDetails
@@ -29896,41 +29765,27 @@ function renderRegionalSavingsChart() {
     }
 
     const regionalSums = {
-        'Midlands/South West': { monthly: 0, ytd: 0 },
-        'Scotland': { monthly: 0, ytd: 0 },
-        'North East': { monthly: 0, ytd: 0 },
-        'North West': { monthly: 0, ytd: 0 },
-        'London': { monthly: 0, ytd: 0 }
+        'Midlands/South West': {
+            monthly: null,
+            ytd: null
+        },
+        'Scotland': {
+            monthly: null,
+            ytd: null
+        },
+        'North East': {
+            monthly: null,
+            ytd: null
+        },
+        'North West': {
+            monthly: null,
+            ytd: null
+        },
+        'London': {
+            monthly: null,
+            ytd: null
+        }
     };
-
-    const reportedRegions = new Set();
-
-    state.data.forEach(site => {
-        const region = getSiteRegion(site.name);
-        if (!region || !regionalSums[region]) return;
-        if (!hasSavingsReport(site.name)) return;
-
-        let monthly = 0;
-        let ytd = 0;
-
-        if (site.dashboardData) {
-            monthly = site.dashboardData.monthlySavingsVariance || 0;
-            ytd = site.dashboardData.ytdSavingsVariance || 0;
-        } else if (site.financialMetrics) {
-            monthly = site.financialMetrics.monthlySavingsVariance || 0;
-            ytd = site.financialMetrics.ytdSavingsVariance || 0;
-        }
-
-        regionalSums[region].monthly += monthly;
-        regionalSums[region].ytd += ytd;
-        reportedRegions.add(region);
-    });
-
-    Object.keys(regionalSums).forEach(region => {
-        if (!reportedRegions.has(region)) {
-            regionalSums[region] = { monthly: null, ytd: null };
-        }
-    });
 
     const regionKeys = [
         'Midlands/South West',
@@ -30181,25 +30036,12 @@ function handleActualTariffSubmit(event) {
     saveState();
 }
 
-function getSiteEfficiencies(site) {
-    let eff_elec = 0.36;
-    let eff_thermal = 0.38;
-    let eff_boiler = 0.78;
-    if (site.dashboardData) {
-        if (site.dashboardData.chpElecEff) eff_elec = site.dashboardData.chpElecEff;
-        else if (site.dashboardData.chpElecEffPct) eff_elec = site.dashboardData.chpElecEffPct / 100;
-        
-        if (site.dashboardData.chpThermalEff) eff_thermal = site.dashboardData.chpThermalEff;
-        else if (site.dashboardData.chpThermalEffPct) eff_thermal = site.dashboardData.chpThermalEffPct / 100;
-        
-        if (site.dashboardData.boilerEff) eff_boiler = site.dashboardData.boilerEff;
-        else if (site.dashboardData.boilerEffPct) eff_boiler = site.dashboardData.boilerEffPct / 100;
-    } else if (site.financialMetrics) {
-        if (site.financialMetrics.chpElecEff) eff_elec = site.financialMetrics.chpElecEff;
-        if (site.financialMetrics.chpThermalEff) eff_thermal = site.financialMetrics.chpThermalEff;
-        if (site.financialMetrics.boilerEff) eff_boiler = site.financialMetrics.boilerEff;
-    }
-    return { eff_elec, eff_thermal, eff_boiler };
+function getSiteEfficiencies() {
+    return {
+        eff_elec: 0.36,
+        eff_thermal: 0.38,
+        eff_boiler: 0.78
+    };
 }
 
 function checkIsDayTime(timeStr, dayStart, dayEnd) {
