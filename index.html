@@ -152,7 +152,16 @@
         #comparisonFinancialSummaryCards,
         .comparison-section > .table-container,
         .comparison-chart-grid {
-            margin-top: 1rem !important;
+            margin-top: 0.5rem !important;
+        }
+
+        .comparison-availability-note {
+            display: none;
+            margin: 0.35rem 0 0;
+            color: #fbbf24;
+            font-size: 0.75rem;
+            line-height: 1.35;
+            font-weight: 500;
         }
 
         .comparison-site-chip {
@@ -190,10 +199,10 @@
 
         .comparison-kpi-header {
             display: flex;
-            align-items: flex-start;
+            align-items: center;
             justify-content: space-between;
             gap: 1rem;
-            flex-wrap: wrap;
+            margin: 0;
         }
 
         .comparison-kpi-copy {
@@ -201,7 +210,7 @@
         }
 
         .comparison-kpi-copy .section-title {
-            margin-bottom: 0.35rem;
+            margin-bottom: 0;
         }
 
         .comparison-kpi-copy .text-muted {
@@ -213,20 +222,21 @@
         .comparison-aggregation-controls {
             display: inline-flex;
             align-items: center;
-            gap: 0.35rem;
-            padding: 0.25rem;
+            gap: 0.25rem;
+            padding: 0.15rem;
             border: 1px solid var(--border);
-            border-radius: 0.65rem;
+            border-radius: 0.55rem;
             background: rgba(15, 23, 42, 0.45);
             flex: 0 0 auto;
+            margin: 0;
         }
 
         .comparison-aggregation-controls .btn {
-            min-width: 116px;
-            height: 36px;
-            padding: 0 0.9rem;
-            border-radius: 0.45rem;
-            font-size: 0.75rem;
+            min-width: 110px;
+            height: 30px;
+            padding: 0 0.75rem;
+            border-radius: 0.4rem;
+            font-size: 0.72rem;
             white-space: nowrap;
         }
 
@@ -934,7 +944,10 @@
                         </div>
                     </div>
                 </div>
-
+                <p
+                    id="comparisonCoverageWarning"
+                    class="comparison-availability-note"
+                ></p>
                 <div
                     id="comparisonEmptyState"
                     class="comparison-empty-state"
@@ -949,9 +962,10 @@
                         class="comparison-section"
                     >
                         <h2 class="section-title">Financial Summary Comparison</h2>
-                        <p class="text-muted">
-                            Monthly and year-to-date savings variance for the selected sites.
-                        </p>
+                        <p
+                            id="comparisonFinancialAvailability"
+                            class="comparison-availability-note"
+                        ></p>
                         <div
                             id="comparisonFinancialSummaryCards"
                             style="
@@ -969,9 +983,6 @@
                         class="comparison-section"
                     >
                         <h2 class="section-title">Key Operational KPI Comparison</h2>
-                        <p class="text-muted">
-                            Operational summary metrics for the selected sites.
-                        </p>
                         <div
                             class="table-container"
                             style="margin-top: 1rem; overflow-x: auto;"
@@ -997,9 +1008,6 @@
                         <div class="comparison-kpi-header">
                             <div class="comparison-kpi-copy">
                                 <h2 class="section-title">Detailed KPI Comparison</h2>
-                                <p class="text-muted">
-                                    Compare the same operational metrics across the selected sites.
-                                </p>
                             </div>
                             <div
                                 id="comparisonAggregationControls"
@@ -1337,9 +1345,9 @@
                     <i data-lucide="plus" style="width: 16px; margin-right: 0.5rem; vertical-align: middle;"></i> Add Graph
                 </button>
             </div>
-            
+        
             <p id="explorerExplanation" style="color: var(--text-muted); font-size: 0.875rem; margin-top: 0.5rem; margin-bottom: 1.5rem; line-height: 1.6; max-width: 90%;">
-                Create custom graphs from the telemetry fields available in the selected site’s CSV data. Use this section to inspect site-specific measurements beyond the standard dashboard charts. 
+                Create graphs from telemetry fields available in the selected site’s CSV data. Use this section to inspect site-specific measurements beyond the standard dashboard charts. 
                 Time ranges of a week and under show raw half-hourly data, while longer reporting periods show daily average values. Daily totals are not available because the CSV fields represent different types of measurements and cannot all be meaningfully summed.
             </p>
             
@@ -1811,7 +1819,7 @@
         <section
             style="
                 padding-top: 2rem;
-                border-top: 2px solid rgba(245, 158, 11, 0.35);
+                border-top: 1px solid var(--border);
             "
         >
             <div
@@ -1822,20 +1830,12 @@
                     gap: 1.5rem;
                     flex-wrap: wrap;
                     margin-bottom: 1.5rem;
-                    padding: 1.25rem;
-                    border: 1px solid rgba(245, 158, 11, 0.22);
-                    border-radius: 0.75rem;
-                    background: linear-gradient(
-                        90deg,
-                        rgba(245, 158, 11, 0.14),
-                        rgba(245, 158, 11, 0.03)
-                    );
                 "
             >
                 <div>
                     <h2
                         class="section-title"
-                        style="margin: 0 0 0.25rem; color: #fbbf24;"
+                        style="margin: 0 0 0.25rem;"
                     >
                         Financial Performance Report
                     </h2>
