@@ -98,8 +98,12 @@ const SITES = {
                 nightValuePoundsPerHour: null
             },
             capabilities: {
+                chp: true,
+                steam: true,
+                lthw: true,
                 heatPump: false,
                 solar: false,
+                bess: false
             },
             contractualTariffs: {
                 importElectricityDayPencePerKWh: 10.26,
@@ -208,8 +212,12 @@ const SITES = {
             indexation: 0,
             exportCreditRevenuePounds: null,
             capabilities: {
+                chp: true,
+                steam: true,
+                lthw: true,
                 heatPump: true,
-                solar: true
+                solar: true,
+                bess: true
             },
             excusingCauseModel: {
                 dayValuePoundsPerHour: null,
@@ -1240,7 +1248,7 @@ function openZoomModal(canvasId) {
                             font: {
                                 ...(scale.ticks?.font || {}),
                                 family: 'Outfit',
-                                size: 12
+                                size: 13
                             }
                         },
 
@@ -1250,7 +1258,7 @@ function openZoomModal(canvasId) {
                             font: {
                                 ...(scale.title?.font || {}),
                                 family: 'Outfit',
-                                size: 12
+                                size: 16
                             },
 
                             padding:
@@ -1540,26 +1548,80 @@ async function init() {
 
     if (dateStart) {
         dateStart.addEventListener(
-            'input',
-            () => {
+            'change',
+            async () => {
                 state.customDateStart =
                     dateStart.value;
 
                 saveState();
+
+                const selectedSite =
+                    state.selectedSite;
+
+                if (
+                    selectedSite &&
+                    selectedSite !== 'all' &&
+                    isRealDataSite(
+                        selectedSite
+                    )
+                ) {
+                    await loadSiteCSV(
+                        selectedSite,
+                        {
+                            exposeRawData: true
+                        }
+                    );
+                }
+
+                if (
+                    state.selectedSite !==
+                    selectedSite
+                ) {
+                    return;
+                }
+
                 updateDashboard();
+                saveState();
             }
         );
     }
 
     if (dateEnd) {
         dateEnd.addEventListener(
-            'input',
-            () => {
+            'change',
+            async () => {
                 state.customDateEnd =
                     dateEnd.value;
 
                 saveState();
+
+                const selectedSite =
+                    state.selectedSite;
+
+                if (
+                    selectedSite &&
+                    selectedSite !== 'all' &&
+                    isRealDataSite(
+                        selectedSite
+                    )
+                ) {
+                    await loadSiteCSV(
+                        selectedSite,
+                        {
+                            exposeRawData: true
+                        }
+                    );
+                }
+
+                if (
+                    state.selectedSite !==
+                    selectedSite
+                ) {
+                    return;
+                }
+
                 updateDashboard();
+                saveState();
             }
         );
     }
@@ -1643,6 +1705,17 @@ async function init() {
         state.viewMode = 'site';
         showDashboardPage('site');
         state.selectedSite = selectedSite; // update current global selection
+        Object.values(
+            chartInstances
+        ).forEach(chart => {
+            chart?.destroy();
+        });
+
+        chartInstances = {};
+
+        state.explorerConfigs = [];
+
+        initExplorerState();
         resetOptimization();
         saveState();
         // Render selection immediately. CSV loading may continue independently.
@@ -3609,10 +3682,77 @@ function shouldShowIntervalPoints() {
 // Every date in the active window, so charts get a continuous axis and
 // missing days show as gaps, the 24h preset keeps a data-driven axis
 function getDateAxis(fallbackKeys) {
-    const r = getActiveDateRange();
+    const r =
+        getActiveDateRange();
+
     if (shouldShowIntervalPoints()) {
-        return Array.from(new Set(fallbackKeys || [])).sort();
+        // Yesterday keeps its dedicated,
+        // data-aligned 24-hour axis.
+        if (!r.custom) {
+            return Array.from(
+                new Set(
+                    fallbackKeys || []
+                )
+            ).sort();
+        }
+
+        // Short custom ranges need a complete
+        // half-hour axis so missing telemetry
+        // remains visible as gaps.
+        const out = [];
+
+        const start =
+            parseISODateLocal(
+                r.from
+            );
+
+        const end =
+            parseISODateLocal(
+                r.to
+            );
+
+        const date =
+            new Date(start);
+
+        while (date <= end) {
+            const dateKey =
+                toISODateLocal(
+                    date
+                );
+
+            for (
+                let period = 0;
+                period < CONSTANTS.PERIODS_PER_DAY;
+                period++
+            ) {
+                const minutes =
+                    period * 30;
+
+                const hour =
+                    Math.floor(
+                        minutes / 60
+                    );
+
+                const minute =
+                    minutes % 60;
+
+                const time =
+                    `${String(hour).padStart(2, '0')}:` +
+                    `${String(minute).padStart(2, '0')}`;
+
+                out.push(
+                    `${dateKey} ${time}`
+                );
+            }
+
+            date.setDate(
+                date.getDate() + 1
+            );
+        }
+
+        return out;
     }
+
     const out = [];
     const d = parseISODateLocal(r.from);
     const end = parseISODateLocal(r.to);
@@ -4523,11 +4663,49 @@ function getActualTariffPeriodStatus(site) {
     const range =
         getActiveDateRange();
 
-    const startDate =
-        parseISODateLocal(range.from);
+    let startDate;
+    let endDate;
 
-    const endDate =
-        parseISODateLocal(range.to);
+    if (
+        state.timeRange === '24h' &&
+        !range.custom
+    ) {
+        const axis =
+            get24HourAxis();
+
+        if (axis.length === 0) {
+            return {
+                availablePeriods: [],
+                missingPeriods: []
+            };
+        }
+
+        const firstKey =
+            axis[0].key;
+
+        const lastKey =
+            axis[axis.length - 1].key;
+
+        startDate =
+            parseISODateLocal(
+                firstKey.split(' ')[0]
+            );
+
+        endDate =
+            parseISODateLocal(
+                lastKey.split(' ')[0]
+            );
+    } else {
+        startDate =
+            parseISODateLocal(
+                range.from
+            );
+
+        endDate =
+            parseISODateLocal(
+                range.to
+            );
+    }
 
     if (
         !startDate ||
@@ -5126,6 +5304,56 @@ function calculateChpParasiticNight(site) {
         rows,
         'forecastChpParasiticNightKWh'
     );
+
+    return calculateActualForecastVariance(
+        actual,
+        forecast
+    );
+}
+
+function calculateAverageHourlyGeneration(site) {
+    const generationDay =
+        calculateChpGenerationDay(site);
+
+    const generationNight =
+        calculateChpGenerationNight(site);
+
+    const runHours =
+        calculateChpRunHours(site);
+
+    const calculateAverage = (
+        day,
+        night,
+        hours
+    ) => {
+        if (
+            !Number.isFinite(day) ||
+            !Number.isFinite(night) ||
+            !Number.isFinite(hours) ||
+            hours <= 0
+        ) {
+            return null;
+        }
+
+        return (
+            day +
+            night
+        ) / hours;
+    };
+
+    const actual =
+        calculateAverage(
+            generationDay.actual,
+            generationNight.actual,
+            runHours.actual
+        );
+
+    const forecast =
+        calculateAverage(
+            generationDay.forecast,
+            generationNight.forecast,
+            runHours.forecast
+        );
 
     return calculateActualForecastVariance(
         actual,
@@ -18449,7 +18677,7 @@ function renderCefTracker() {
                                 color: '#94a3b8',
                                 maxRotation: 45,
                                 minRotation: 45,
-                                font: { family: 'Outfit', size: 10 }
+                                font: { family: 'Outfit', size: 12 }
                             },
                             grid: { color: 'rgba(255,255,255,0.03)' }
                         },
@@ -18457,7 +18685,7 @@ function renderCefTracker() {
                             ticks: {
                                 color: '#94a3b8',
                                 callback: function(value) { return value + '%'; },
-                                font: { family: 'Outfit', size: 10 }
+                                font: { family: 'Outfit', size: 12 }
                             },
                             grid: { color: 'rgba(255,255,255,0.05)' },
                             title: {
@@ -18598,6 +18826,11 @@ function renderSiteProfileChartsSection(site) {
     const rows =
         site?.hourly || [];
 
+    const capabilities =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.capabilities || {};
+
     const hasNumericMetric = fields =>
         rows.some(row =>
             fields.some(field =>
@@ -18653,6 +18886,7 @@ function renderSiteProfileChartsSection(site) {
     );
 
     if (
+        capabilities.chp ||
         hasNumericMetric([
             'generationKW',
             'importKW',
@@ -18666,6 +18900,7 @@ function renderSiteProfileChartsSection(site) {
     }
 
     if (
+        capabilities.chp ||
         hasNumericMetric([
             'generationKW'
         ])
@@ -18676,21 +18911,30 @@ function renderSiteProfileChartsSection(site) {
         });
     }
 
-    if (hasChpRunHours) {
+    if (
+        capabilities.chp ||
+        hasChpRunHours
+    ) {
         chartCards.push({
             id: 'dbChpRunTimeChart',
             title: 'CHP Run Time'
         });
     }
 
-    if (hasSolarProfile) {
+    if (
+        capabilities.solar ||
+        hasSolarProfile
+    ) {
         chartCards.push({
             id: 'dbSolarProfileChart',
             title: 'Solar Profile'
         });
     }
 
-    if (hasBatteryProfile) {
+    if (
+        capabilities.bess ||
+        hasBatteryProfile
+    ) {
         chartCards.push({
             id: 'dbBatteryChart',
             title: 'BESS Profile'
@@ -18698,6 +18942,10 @@ function renderSiteProfileChartsSection(site) {
     }
 
     if (
+        capabilities.chp ||
+        capabilities.steam ||
+        capabilities.lthw ||
+        capabilities.heatPump ||
         hasNumericMetric([
             'chpLthwUtilisedKW',
             'chpSteamKW',
@@ -18730,7 +18978,10 @@ function renderSiteProfileChartsSection(site) {
             );
         });
 
-    if (hasHeatPumpMetrics) {
+    if (
+        capabilities.heatPump ||
+        hasHeatPumpMetrics
+    ) {
         chartCards.push({
             id: 'dbHeatPumpChart',
             title: 'Heat Pump Profile'
@@ -18750,7 +19001,10 @@ function renderSiteProfileChartsSection(site) {
             )
         );
 
-    if (hasSteamProfile) {
+    if (
+        capabilities.steam ||
+        hasSteamProfile
+    ) {
         chartCards.push({
             id: 'dbSteamChart',
             title: 'Detailed Steam Output'
@@ -18758,8 +19012,9 @@ function renderSiteProfileChartsSection(site) {
     }
 
    if (
+        capabilities.lthw ||
         hasNumericMetric([
-            'chpLthwUtilisedKW',
+            'chpLthwUtilisedKW'
         ])
     ) {
         chartCards.push({
@@ -18782,7 +19037,10 @@ function renderSiteProfileChartsSection(site) {
                 )
             );
         });
-    if (hasLthwSplitData) {
+    if (
+        capabilities.lthw ||
+        hasLthwSplitData
+    ) {
         chartCards.push({
             id: 'dbLthwSplitChart',
             title: 'LTHW Split',
@@ -19293,7 +19551,6 @@ function buildTwoColumnMasonryLayout(cardsHtml, containerId = '') {
     `;
 }
 
-
 function renderPerformanceReportTables(site) {
     const container =
         document.getElementById(
@@ -19301,6 +19558,39 @@ function renderPerformanceReportTables(site) {
         );
 
     if (!container) {
+        return;
+    }
+
+    const periodRows =
+        getFilteredRows(
+            site.hourly || []
+        );
+
+    if (periodRows.length === 0) {
+        container.innerHTML = `
+            <h2
+                class="section-title"
+                style="margin-bottom: 1rem;"
+            >
+                Site Performance Report
+            </h2>
+
+            <div
+                class="no-data-state"
+                style="
+                    min-height: 80px;
+                    height: auto;
+                "
+            >
+                ${getNoTelemetryMessage(site)}
+            </div>
+        `;
+
+        container.style.background = 'transparent';
+        container.style.border = 'none';
+        container.style.padding = '0';
+        container.style.display = 'block';
+
         return;
     }
 
@@ -19376,6 +19666,12 @@ function renderPerformanceReportTables(site) {
             unit: '%',
             result:
                 calculateChpElectricalEfficiency(site)
+        },
+        {
+            label: 'Average Hourly Generation',
+            unit: 'kW',
+            result:
+                calculateAverageHourlyGeneration(site)
         },
         ...(Number.isFinite(
                 getSiteConfig(site.name)
@@ -19669,6 +19965,60 @@ function renderFinancialPerformanceTables(site) {
     if (!container || !site) {
         return;
     }
+
+    const periodRows =
+        getFilteredRows(
+            site.hourly || []
+        );
+
+    const noTelemetry =
+        periodRows.length === 0;
+
+    if (periodRows.length === 0) {
+        const sectionTpl =
+            document.getElementById(
+                'financialPerformanceSectionTemplate'
+            );
+
+        const fragment =
+            sectionTpl.content.cloneNode(true);
+
+        fragment.querySelector(
+            '.financial-mode-buttons'
+        ).innerHTML = `
+            ${buildFinancialModeButton(
+                'contractual',
+                'Contractual Savings'
+            )}
+            ${buildFinancialModeButton(
+                'actual',
+                'Actual-Tariff Savings'
+            )}
+        `;
+
+        fragment.querySelector(
+            '.financial-tables-slot'
+        ).innerHTML = `
+           <div
+                class="no-data-state"
+                style="
+                    min-height: 80px;
+                    height: auto;
+                "
+            >
+                ${getNoTelemetryMessage(site)}
+            </div>
+        `;
+
+        container.replaceChildren(
+            fragment
+        );
+
+        container.style.display = 'block';
+
+        return;
+    }
+
 
     const carbonLayout =
         getSiteConfig(site.name)
@@ -20805,66 +21155,114 @@ function formatBucketLabel(key) {
     return `${day}/${month}`;
 }
 
+function getNoTelemetryMessage(site) {
+    const range =
+        getActiveDateRange();
+
+    const label =
+        range?.custom
+            ? 'this custom range'
+            : (
+                RANGE_LABELS[
+                    state.timeRange
+                ] ||
+                'Selected Period'
+            );
+
+    let latest = null;
+
+    (site?.hourly || []).forEach(row => {
+        if (
+            !latest ||
+            row.date > latest
+        ) {
+            latest = row.date;
+        }
+    });
+
+    const formatDate = iso => {
+        if (!iso) {
+            return '';
+        }
+
+        return parseISODateLocal(
+            iso
+        ).toLocaleDateString(
+            'en-GB',
+            {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric'
+            }
+        );
+    };
+
+    if (state.telemetryLoading) {
+        return 'Loading telemetry...';
+    }
+
+    let message =
+        `No data for ${label}`;
+
+    if (
+        state.timeRange === '24h' &&
+        !range.custom
+    ) {
+        const axis =
+            get24HourAxis();
+
+        if (axis.length > 0) {
+            const formatKey = key => {
+                const [date, time] =
+                    key.split(' ');
+
+                return (
+                    `${formatDate(date)} ` +
+                    `${time}`
+                );
+            };
+
+            message +=
+                ` (` +
+                `${formatKey(axis[0].key)} - ` +
+                `${formatKey(
+                    axis[axis.length - 1].key
+                )}` +
+                `)`;
+        }
+    } else {
+        message +=
+            ` (` +
+            `${formatDate(range.from)} - ` +
+            `${formatDate(range.to)}` +
+            `)`;
+    }
+
+    message += latest
+        ? `. Latest reading: ${formatDate(latest)}.`
+        : '. No readings loaded for this site.';
+
+    return message;
+}
 // When the selected period has no telemetry, show an explicit message in
 // place of each chart. Previously these charts silently fell back to the
 // static 24h snapshot from the financial report, which looked like real
 // data for the selected period.
-function renderNoDataCharts(canvasIds, site) {
-    const r = getActiveDateRange();
-
-    // Uses the same labels as the reporting-period buttons
-    // (keys: 24h, month, year, calyear, contract).
-    const label = (r && r.custom)
-        ? 'this custom range'
-        : (RANGE_LABELS[state.timeRange] || 'Selected Period');
-
-    let latest = null;
-
-    ((site && site.hourly) || []).forEach(h => {
-        if (!latest || h.date > latest) {
-            latest = h.date;
-        }
-    });
-
-    const fmt = iso => {
-        if (!iso) return '';
-        const d = parseISODateLocal(iso);
-
-        return d.toLocaleDateString('en-GB', {
-            day: '2-digit',
-            month: 'short',
-            year: 'numeric'
-        });
-    };
-
-    // While CSVs are still loading, say so rather than "No data".
-    let msg = state.telemetryLoading
-        ? 'Loading telemetry...'
-        : `No data for ${label}`;
-
-    if (!state.telemetryLoading) {
-        if (state.timeRange === '24h' && !r.custom) {
-              const axis = get24HourAxis();
-              if (axis.length > 0) {
-                  const formatKey = key => {
-                      const [date, time] = key.split(' ');
-                      return `${fmt(date)} ${time}`;
-                  };
-                  msg += ` (${formatKey(axis[0].key)} - ${formatKey(axis[axis.length - 1].key)})`;
-              }
-          } else if (r) {
-              msg += ` (${fmt(r.from)} - ${fmt(r.to)})`;
-          }
-
-        msg += latest
-            ? `. Latest reading: ${fmt(latest)}.`
-            : '. No readings loaded for this site.';
-    }
+function renderNoDataCharts(
+    canvasIds,
+    site
+) {
+    const msg =
+        getNoTelemetryMessage(site);
 
     canvasIds.forEach(id => {
-        const canvas = document.getElementById(id);
+        const canvas =
+            document.getElementById(id);
 
-        if (!canvas || !canvas.parentElement) {
+        if (
+            !canvas ||
+            !canvas.parentElement
+        ) {
             return;
         }
 
@@ -20875,60 +21273,122 @@ function renderNoDataCharts(canvasIds, site) {
         const canvasContainer =
             canvas.parentElement;
 
-        const parent =
+        const chartContainer =
             isDetailedDoughnut
                 ? canvasContainer.parentElement
                 : canvasContainer;
 
-        // Hide rather than remove the canvas.
-        canvas.style.display = 'none';
-        canvas.style.cursor = 'default';
-        parent.style.cursor = 'default';
+        /*
+         * Remove any previous no-data state
+         * before creating the current one.
+         */
+        chartContainer
+            .querySelectorAll(
+                ':scope > .no-data-state'
+            )
+            .forEach(element =>
+                element.remove()
+            );
+
+        canvas.style.cursor =
+            'default';
+
+        chartContainer.style.cursor =
+            'default';
 
         if (isDetailedDoughnut) {
-            canvasContainer.style.display = 'none';
+            /*
+             * Preserve the normal two-column doughnut
+             * structure underneath, but hide its contents.
+             */
+            canvasContainer.style.visibility =
+                'hidden';
 
             const detailsId =
                 id === 'dbChpRunTimeChart'
                     ? 'dbChpRunTimeDetails'
                     : 'dbLthwSplitDetails';
 
-            const detailsElement =
+            const detailsContainer =
                 document.getElementById(
                     detailsId
                 );
 
-            if (detailsElement) {
-                detailsElement.style.display =
-                    'none';
+            if (detailsContainer) {
+                detailsContainer.style.visibility =
+                    'hidden';
             }
 
-            parent.style.display = 'flex';
-            parent.style.alignItems = 'center';
-            parent.style.justifyContent = 'center';
-            parent.style.width = '100%';
-            parent.style.height = 'calc(100% - 2rem)';
+            /*
+             * Overlay the empty state across the
+             * entire two-column chart area.
+             */
+            chartContainer.style.position =
+                'relative';
+
+            const noData =
+                document.createElement(
+                    'div'
+                );
+
+            noData.className =
+                'no-data-state';
+
+            noData.textContent =
+                msg;
+
+            noData.style.cssText = `
+                position: absolute;
+                inset: 0;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                width: 100%;
+                height: 100%;
+                box-sizing: border-box;
+                text-align: center;
+            `;
+
+            chartContainer.appendChild(
+                noData
+            );
+
+            return;
         }
 
-        let emptyState = parent.querySelector('.no-data-state');
+        /*
+         * Normal rectangular charts already have
+         * a single full-width chart container.
+         */
+        canvas.style.display =
+            'none';
 
-        if (!emptyState) {
-              const template = document.getElementById(
-                  'chartNoDataStateTemplate'
-              );
-              if (!template) {
-                  console.error('Missing chartNoDataStateTemplate');
-                  return;
-              }
-              emptyState = template.content
-                  .cloneNode(true)
-                  .querySelector('.no-data-state');
-              parent.appendChild(emptyState);
-          }
+        const noData =
+            document.createElement(
+                'div'
+            );
 
-        emptyState.textContent = msg;
+        noData.className =
+            'no-data-state';
+
+        noData.textContent =
+            msg;
+
+        noData.style.display =
+            'flex';
+
+        noData.style.width =
+            '100%';
+
+        noData.style.height =
+            '100%';
+
+        chartContainer.appendChild(
+            noData
+        );
     });
 }
+
 
 function restoreChartCanvas(canvasId) {
     const canvas = document.getElementById(canvasId);
@@ -20956,6 +21416,8 @@ function restoreChartCanvas(canvasId) {
     if (isDetailedDoughnut) {
         canvas.parentElement.style.display =
             'block';
+        canvas.parentElement.style.visibility =
+            'visible';
         chartContainer.style.display =
             'grid';
 
@@ -20978,6 +21440,8 @@ function restoreChartCanvas(canvasId) {
         if (detailsElement) {
             detailsElement.style.display =
                 'flex';
+            detailsElement.style.visibility =
+                'visible';
         }
     }
 
@@ -21064,6 +21528,84 @@ function getPaddedAxisMinimum(values) {
     ) * axisStep;
 }
 
+function shouldShowTimeAxisTick(
+    key
+) {
+    if (
+        !shouldShowIntervalPoints() ||
+        !key ||
+        !key.includes(' ')
+    ) {
+        return true;
+    }
+
+    const range =
+        getActiveDateRange();
+
+    const start =
+        parseISODateLocal(
+            range.from
+        );
+
+    const end =
+        parseISODateLocal(
+            range.to
+        );
+
+    const days =
+        Math.floor(
+            (
+                end -
+                start
+            ) /
+            (
+                1000 *
+                60 *
+                60 *
+                24
+            )
+        ) + 1;
+
+    let hoursBetweenTicks;
+
+    if (days <= 1) {
+        hoursBetweenTicks = 2;
+    } else if (days <= 2) {
+        hoursBetweenTicks = 4;
+    } else if (days <= 3) {
+        hoursBetweenTicks = 6;
+    } else if (days <= 5) {
+        hoursBetweenTicks = 8;
+    } else {
+        hoursBetweenTicks = 12;
+    }
+
+    const [, time] =
+        key.split(' ');
+
+    const [hour, minute] =
+        time
+            .split(':')
+            .map(Number);
+
+    return (
+        minute === 0 &&
+        hour % hoursBetweenTicks === 0
+    );
+}
+
+const chartAxisTitleStyle = {
+    color: '#94a3b8',
+
+    font: {
+        family: 'Outfit',
+        size: 12,
+        weight: '550'
+    },
+
+    padding: 8
+};
+
 function getDashboardChartDefaults() {
     return {
         responsive: true,
@@ -21090,28 +21632,52 @@ function getDashboardChartDefaults() {
             x: {
                 ticks: {
                     color: '#94a3b8',
+
                     autoSkip: true,
+
                     maxTicksLimit: 15,
+
                     font: {
-                        size: 10
+                        size: 12
                     }
                 },
+
                 grid: {
-                    color: 'rgba(255,255,255,0.03)'
+                    display: false
                 },
                 title: {
                     display: true,
                     text: getTimeAxisTitle(),
-                    color: '#64748b'
+                    color: '#94a3b8',
+
+                    font: {
+                        family: 'Outfit',
+                        size: 12,
+                        weight: '600'
+                    },
+
+                    padding: {
+                        top: 8
+                    }
                 }
             },
 
             y: {
                 ticks: {
-                    color: '#94a3b8'
+                    color: '#94a3b8',
+
+                    font: {
+                        size: 12
+                    }
                 },
+
                 grid: {
                     color: 'rgba(255,255,255,0.05)'
+                },
+
+                title: {
+                    ...chartAxisTitleStyle,
+                    display: false
                 }
             }
         }
@@ -21146,6 +21712,7 @@ function renderDashboardCharts(db, site) {
     
     let cd = null;
     let labels = [];
+    let axisKeys = [];
 
     // Build all performance-profile chart data from the selected site's telemetry.
     if (site && site.hourly && site.hourly.length > 0) {
@@ -21368,7 +21935,13 @@ function renderDashboardCharts(db, site) {
                 }
             });
 
-            labels = getDateAxis(Object.keys(dailyData));
+            axisKeys =
+                getDateAxis(
+                    Object.keys(dailyData)
+                );
+
+            labels =
+                [...axisKeys];
             // Display any genuine telemetry available for the period.
             // Missing readings remain visible through gaps and coverage reporting.
             const hasEnoughData = key => {
@@ -21839,6 +22412,44 @@ function renderDashboardCharts(db, site) {
     const chartDefaults =
         getDashboardChartDefaults();
 
+    if (shouldShowIntervalPoints()) {
+        chartDefaults.scales.x.ticks = {
+            ...chartDefaults.scales.x.ticks,
+
+            autoSkip: false,
+
+            callback: function(
+                value,
+                index
+            ) {
+                const key =
+                    axisKeys[index];
+
+                if (!key) {
+                    return '';
+                }
+
+                return shouldShowTimeAxisTick(
+                    key
+                )
+                    ? formatBucketLabel(
+                        key
+                    )
+                    : '';
+            },
+
+            maxTicksLimit:
+                undefined,
+
+            maxRotation: 45,
+            minRotation: 45,
+
+            font: {
+                size: 12
+            }
+        };
+    }
+
         const profileUnit =
             !shouldShowIntervalPoints() &&
             state.profileAggregation === 'total'
@@ -21938,10 +22549,10 @@ function renderDashboardCharts(db, site) {
                         stacked: true,
                         min: electricalAxisMin,
                         title: {
+                            ...chartAxisTitleStyle,
                             display: true,
                             text:
                                 `Electrical ${profileValueType} (${profileUnit})`,
-                            color: '#64748b'
                         }
                     }
                 }
@@ -22068,14 +22679,13 @@ function renderDashboardCharts(db, site) {
                                     beginAtZero: true,
 
                                     title: {
+                                        ...chartAxisTitleStyle,
                                         display: true,
 
                                         text:
                                             `CHP Generated Electricity ` +
                                             `${profileValueType} ` +
                                             `(${profileUnit})`,
-
-                                        color: '#64748b'
                                     }
                                 }
                             }
@@ -22250,13 +22860,13 @@ function renderDashboardCharts(db, site) {
                     <div style="
                         display: grid;
                         grid-template-columns:
-                            10px minmax(0, 1fr) auto;
-                        gap: 0.5rem;
+                            12px 1fr auto;
+                        gap: 0.65rem;
                         align-items: center;
                     ">
                         <span style="
-                            width: 10px;
-                            height: 10px;
+                            width: 12px;
+                            height: 12px;
                             border-radius: 3px;
                             background:
                                 ${runTimeColours.running};
@@ -22264,14 +22874,12 @@ function renderDashboardCharts(db, site) {
 
                         <span style="
                             color: #cbd5e1;
-                            font-size: 0.82rem;
                         ">
                             Running
                         </span>
 
                         <strong style="
                             color: #f8fafc;
-                            font-size: 0.88rem;
                             white-space: nowrap;
                         ">
                             ${formatHours(
@@ -22284,13 +22892,13 @@ function renderDashboardCharts(db, site) {
                     <div style="
                         display: grid;
                         grid-template-columns:
-                            10px minmax(0, 1fr) auto;
-                        gap: 0.5rem;
+                            12px 1fr auto;
+                        gap: 0.65rem;
                         align-items: center;
                     ">
                         <span style="
-                            width: 10px;
-                            height: 10px;
+                            width: 12px;
+                            height: 12px;
                             border-radius: 3px;
                             background:
                                 ${runTimeColours.notRunning};
@@ -22298,14 +22906,12 @@ function renderDashboardCharts(db, site) {
 
                         <span style="
                             color: #cbd5e1;
-                            font-size: 0.82rem;
                         ">
                             Not Running
                         </span>
 
                         <strong style="
                             color: #f8fafc;
-                            font-size: 0.88rem;
                             white-space: nowrap;
                         ">
                             ${formatHours(
@@ -22327,14 +22933,12 @@ function renderDashboardCharts(db, site) {
                     ">
                         <span style="
                             color: #94a3b8;
-                            font-size: 0.82rem;
                         ">
                             Covered Period
                         </span>
 
                         <strong style="
                             color: #f8fafc;
-                            font-size: 0.88rem;
                             white-space: nowrap;
                         ">
                             ${formatHours(
@@ -22427,10 +23031,10 @@ function renderDashboardCharts(db, site) {
                                 beginAtZero: true,
 
                                 title: {
+                                    ...chartAxisTitleStyle,
                                     display: true,
                                     text:
                                         `Solar ${profileValueType} (${profileUnit})`,
-                                    color: '#64748b'
                                 }
                             }
                         }
@@ -22560,10 +23164,10 @@ function renderDashboardCharts(db, site) {
                             min: batteryAxisMin,
 
                             title: {
+                                    ...chartAxisTitleStyle,
                                     display: true,
                                     text:
-                                        `BESS ${profileValueType} (${profileUnit})`,
-                                    color: '#64748b'
+                                        `BESS ${profileValueType} (${profileUnit})`
                                 }
                             },
 
@@ -22582,10 +23186,11 @@ function renderDashboardCharts(db, site) {
                                 },
 
                                 title: {
+                                    ...chartAxisTitleStyle,
                                     display: true,
                                     text:
                                         'State of Charge (%)',
-                                    color: '#b7a96b9c',
+                                    color: '#b7a96b'
                                 }
                             }
                         }
@@ -22789,9 +23394,9 @@ function renderDashboardCharts(db, site) {
                         stacked: true,
                         min: thermalAxisMin,
                         title: {
+                            ...chartAxisTitleStyle,
                             display: true,
                             text: `Thermal ${profileValueType} (${profileUnit})`,
-                            color: '#64748b'
                         }
                     },
 
@@ -22803,12 +23408,13 @@ function renderDashboardCharts(db, site) {
                                     drawOnChartArea: false
                                 },
                                 ticks: {
-                                    color: '#b0bba4bd'
+                                    color: '#b1cc94bd'
                                 },
                                 title: {
+                                    ...chartAxisTitleStyle,
                                     display: true,
                                     text: 'Outside Air Temperature (°C)',
-                                    color: '#b0bba4bd'
+                                    color: '#c8e6a9bd'
                                 }
                             }
                         }
@@ -22868,9 +23474,9 @@ function renderDashboardCharts(db, site) {
                         beginAtZero: true,
 
                         title: {
+                            ...chartAxisTitleStyle,
                             display: true,
                             text:`Steam ${profileValueType} (${profileUnit})`,
-                            color: '#64748b'
                         }
                     }
                 }
@@ -22990,9 +23596,9 @@ function renderDashboardCharts(db, site) {
                                 beginAtZero: true,
 
                                 title: {
+                                    ...chartAxisTitleStyle,
                                     display: true,
                                     text: `Heat Pump ${profileValueType} (${profileUnit})`,
-                                    color: '#64748b'
                                 }
                             },
                             yCop: {
@@ -23005,9 +23611,9 @@ function renderDashboardCharts(db, site) {
                                 },
 
                                 title: {
+                                    ...chartAxisTitleStyle,
                                     display: true,
-                                    text: 'COP',
-                                    color: '#64748b'
+                                    text: 'COP'
                                 }
                             }
                         }
@@ -23105,9 +23711,9 @@ function renderDashboardCharts(db, site) {
                             beginAtZero: true,
 
                             title: {
+                                ...chartAxisTitleStyle,
                                 display: true,
                                 text: `LTHW ${profileValueType} (${profileUnit})`,
-                                color: '#64748b'
                             }
                         }
                     }
@@ -23634,6 +24240,14 @@ function getSiteStats(site) {
 }
 
 function calculateOverallContractualSavings(site) {
+    const rows =
+        getFilteredRows(
+            site.hourly || []
+        );
+
+    if (rows.length === 0) {
+        return null;
+    }
     const generation =
         calculateTotalEnergyGenerationSavings(site)?.actual;
 
@@ -23709,6 +24323,24 @@ function calculateOverallActualGuaranteedSavings(site) {
 }
 
 function calculateOverallActualTariffSavings(site) {
+    const rows =
+        getFilteredRows(
+            site.hourly || []
+        );
+
+    if (rows.length === 0) {
+        return null;
+    }
+    const supportingData =
+        getSiteConfig(site.name)
+            ?.supportingData;
+
+    if (
+        !supportingData?.actualTariffs &&
+        !supportingData?.actualYTDTariffs
+    ) {
+        return null;
+    }
     const actualSavingsMethod =
         getSiteConfig(site.name)
             ?.supportingData
@@ -24322,6 +24954,109 @@ function enableAllComparisonChartZoom() {
     });
 }
 
+function renderComparisonCoverageWarning() {
+    const warning =
+        document.getElementById(
+            'comparisonCoverageWarning'
+        );
+
+    if (!warning) {
+        return;
+    }
+
+    const selectedSites =
+        getComparisonSiteData();
+
+    if (selectedSites.length === 0) {
+        warning.textContent = '';
+        warning.style.display = 'none';
+        return;
+    }
+
+    const range =
+        getActiveDateRange();
+
+    const startDate =
+        parseISODateLocal(range.from);
+
+    const endDate =
+        parseISODateLocal(range.to);
+
+    const totalDays =
+        Math.floor(
+            (
+                endDate -
+                startDate
+            ) /
+            (
+                1000 *
+                60 *
+                60 *
+                24
+            )
+        ) + 1;
+
+    const expectedPeriods =
+        state.timeRange === '24h' &&
+        !range.custom
+            ? CONSTANTS.PERIODS_PER_DAY
+            : totalDays *
+                CONSTANTS.PERIODS_PER_DAY;
+
+    const coverage = selectedSites.map(
+        site => {
+            const rows =
+                getFilteredRows(
+                    site.hourly || []
+                );
+
+            const periods =
+                new Set(
+                    rows.map(row =>
+                        `${row.date} ` +
+                        `${row.time || '00:00'}`
+                    )
+                );
+
+            const actualPeriods =
+                periods.size;
+
+            return {
+                site,
+                actualPeriods,
+                expectedPeriods
+            };
+        }
+    );
+
+    const incompleteSites =
+        coverage.filter(item =>
+            item.actualPeriods <
+            item.expectedPeriods
+        );
+
+    if (incompleteSites.length === 0) {
+        warning.textContent = '';
+        warning.style.display = 'none';
+        return;
+    }
+
+    const coverageText =
+        incompleteSites
+            .map(item =>
+                `${item.site.name}: ` +
+                `${item.actualPeriods.toLocaleString('en-GB')}` +
+                `/${item.expectedPeriods.toLocaleString('en-GB')} periods`
+            )
+            .join(' · ');
+
+    warning.textContent =
+        `Data coverage is incomplete for the selected period: ` +
+        coverageText;
+
+    warning.style.display = 'block';
+}
+
 function renderComparisonFinancialSummary() {
     const container = document.getElementById(
         'comparisonFinancialSummaryCards'
@@ -24337,11 +25072,77 @@ function renderComparisonFinancialSummary() {
 
     const selectedSites = getComparisonSiteData();
 
+    const contractualAvailable =
+        selectedSites.filter(site =>
+            Number.isFinite(
+                calculateOverallContractualSavings(site)
+            )
+        ).length;
+
+    const actualAvailable =
+        selectedSites.filter(site =>
+            Number.isFinite(
+                calculateOverallActualTariffSavings(site)
+            )
+        ).length;
+
+    const totalSites =
+        selectedSites.length;
+
     container.replaceChildren();
 
-    const sitesWithFinancialData = selectedSites.filter(site =>
-        site.dashboardData || site.financialMetrics
-    );
+    const sitesWithFinancialData = selectedSites;
+
+    const contractualTariffSiteCount =
+        selectedSites.filter(site =>
+            Number.isFinite(
+                calculateOverallContractualSavings(site)
+            )
+        ).length;
+
+    const actualTariffSiteCount =
+        selectedSites.filter(site =>
+            Number.isFinite(
+                calculateOverallActualTariffSavings(site)
+            )
+        ).length;
+
+    const availability =
+        document.getElementById(
+            'comparisonFinancialAvailability'
+        );
+
+    if (availability) {
+        const messages = [];
+
+        if (
+            contractualAvailable <
+            totalSites
+        ) {
+            messages.push(
+                `Contractual tariffs available for ` +
+                `${contractualAvailable} of ${totalSites} selected sites`
+            );
+        }
+
+        if (
+            actualAvailable <
+            totalSites
+        ) {
+            messages.push(
+                `Actual tariffs available for ` +
+                `${actualAvailable} of ${totalSites} selected sites`
+            );
+        }
+
+        availability.textContent =
+            messages.join(' · ');
+
+        availability.style.display =
+            messages.length > 0
+                ? 'block'
+                : 'none';
+    }
 
     section.style.display =
         sitesWithFinancialData.length > 0
@@ -24349,10 +25150,6 @@ function renderComparisonFinancialSummary() {
             : 'none';
 
     sitesWithFinancialData.forEach((site, index) => {
-        const financialData =
-            site.dashboardData ||
-            site.financialMetrics;
-
         const colour = getComparisonSiteColor(site, index);
 
         const formatCurrency = value => {
@@ -24466,13 +25263,13 @@ function renderComparisonFinancialSummary() {
         };
 
         addValue(
-            'Monthly Savings Var.',
-            financialData.monthlySavingsVariance
+            'Contractual Savings',
+            calculateOverallContractualSavings(site)
         );
 
         addValue(
-            'YTD Savings Var.',
-            financialData.ytdSavingsVariance
+            'Actual Tariff Savings',
+            calculateOverallActualTariffSavings(site)
         );
 
         card.append(title, values);
@@ -24499,9 +25296,7 @@ function renderComparisonKpiSummary() {
 
     const selectedSites = getComparisonSiteData();
 
-    const sitesWithKpiData = selectedSites.filter(
-        site => site.dashboardData
-    );
+    const sitesWithKpiData = selectedSites;
 
     section.style.display =
         sitesWithKpiData.length > 0
@@ -24571,97 +25366,177 @@ function renderComparisonKpiSummary() {
             return 'N/A';
         }
 
-        return `${(Number(value) * 100).toFixed(1)}%`;
+        return `${Number(value).toFixed(1)}%`;
     };
 
     const kpis = [
         {
+            label: 'Electrical Load',
+
+            value: site => {
+                const result =
+                    calculateElectricalDemand(site);
+
+                return Number.isFinite(
+                    result?.actual
+                )
+                    ? `${formatNumber(
+                        result.actual / 1000,
+                        1
+                    )} MWh`
+                    : 'N/A';
+            }
+        },
+        {
+            label: 'Thermal Load',
+
+            value: site => {
+                const result =
+                    calculateThermalDemand(site);
+
+                return Number.isFinite(
+                    result?.actual
+                )
+                    ? `${formatNumber(
+                        result.actual / 1000,
+                        1
+                    )} MWh`
+                    : 'N/A';
+            }
+        },
+        {
+            label: 'Contractual Carbon Saved',
+
+            value: site => {
+                const result =
+                    calculateNetCarbonSaving(site);
+
+                return Number.isFinite(
+                    result?.actual
+                )
+                    ? `${formatNumber(
+                        result.actual,
+                        1
+                    )} tonnes`
+                    : 'N/A';
+            }
+        },
+        {
+            label: 'Actual Carbon Saved',
+
+            value: site => {
+                const result =
+                    calculateActualNetCarbonSaving(site);
+
+                return Number.isFinite(
+                    result?.actual
+                )
+                    ? `${formatNumber(
+                        result.actual,
+                        1
+                    )} tonnes`
+                    : 'N/A';
+            }
+        },
+        {
             label: 'CHP Run Hours',
 
-            value: db => {
-                const actual = formatNumber(
-                    db.chpRunHrsActual,
-                    0
-                );
+            value: site => {
+                const result =
+                    calculateChpRunHours(site);
 
-                const plan = formatNumber(
-                    db.chpRunHrsPlan,
-                    0
-                );
+                const actual =
+                    formatNumber(
+                        result?.actual,
+                        1
+                    );
+
+                const forecast =
+                    formatNumber(
+                        result?.forecast,
+                        1
+                    );
 
                 if (
                     actual === 'N/A' &&
-                    plan === 'N/A'
+                    forecast === 'N/A'
                 ) {
                     return 'N/A';
                 }
 
-                return `${actual} hrs / ${plan} plan`;
+                return forecast === 'N/A'
+                    ? `${actual} hrs`
+                    : `${actual} hrs / ${forecast} forecast`;
             }
+        },
+        {
+            label: 'CHP Availability',
+
+            value: site =>
+                formatPercentage(
+                    calculateChpAvailability(
+                        site
+                    )?.actual
+                )
         },
         {
             label: 'CHP Electrical Efficiency',
 
-            value: db =>
-                formatPercentage(db.chpElecEff)
+            value: site =>
+                formatPercentage(
+                    calculateChpElectricalEfficiency(
+                        site
+                    )?.actual
+                )
         },
         {
             label: 'CHP Thermal Efficiency',
 
-            value: db =>
-                formatPercentage(db.chpThermalEff)
-        },
-        {
-            label: 'CHP Electricity Generated',
-
-            value: db => {
-                const generation =
-                    Number(db.chpElecGenerated);
-
-                if (!Number.isFinite(generation)) {
-                    return 'N/A';
-                }
-
-                return (
-                    `${formatNumber(
-                        generation / 1000,
-                        1
-                    )} MWh`
-                );
-            }
-        },
-        {
-            label: 'CHP LTHW Generated',
-
-            value: db => {
-                const generation =
-                    Number(db.chpLthwGenerated);
-
-                if (!Number.isFinite(generation)) {
-                    return 'N/A';
-                }
-
-                return (
-                    `${formatNumber(
-                        generation / 1000,
-                        1
-                    )} MWh`
-                );
-            }
+            value: site =>
+                formatPercentage(
+                    calculateChpHeatEfficiency(
+                        site
+                    )?.actual
+                )
         },
         {
             label: 'Average Hourly Generation',
 
-            value: db => {
-                const value = formatNumber(
-                    db.avgHourlyGen,
-                    1
-                );
+            value: site => {
+                const result =
+                    calculateAverageHourlyGeneration(
+                        site
+                    );
 
-                return value === 'N/A'
-                    ? 'N/A'
-                    : `${value} kW`;
+                return Number.isFinite(
+                    result?.actual
+                )
+                    ? `${formatNumber(
+                        result.actual,
+                        1
+                    )} kW`
+                    : 'N/A';
             }
+        },
+        {
+            label: 'LTHW Utilisation',
+
+            value: site =>
+                formatPercentage(
+                    calculateChpLthwUtilisationPercentage(
+                        site
+                    )?.actual
+                )
+        },
+        {
+            label: 'Gas Boiler Efficiency',
+
+            value: site =>
+                formatPercentage(
+                    calculateGasBoilerEfficiency(
+                        site
+                    )?.actual
+                )
         }
     ];
 
@@ -24685,9 +25560,8 @@ function renderComparisonKpiSummary() {
             const valueCell =
                 document.createElement('td');
 
-            valueCell.textContent = kpi.value(
-                site.dashboardData
-            );
+            valueCell.textContent =
+                kpi.value(site);
 
             valueCell.style.cssText = `
                 padding: 0.75rem;
@@ -24765,15 +25639,6 @@ function renderCompareSitesPage() {
         if (!button) {
             return;
         }
-
-        button.style.padding =
-            '0.6rem 1rem';
-
-        button.style.minWidth =
-            '120px';
-
-        button.style.borderRadius =
-            '0.5rem';
 
         button.style.border =
             active
@@ -24855,6 +25720,7 @@ function renderCompareSitesPage() {
     }
 
     if (canCompare) {
+        renderComparisonCoverageWarning();
         renderComparisonFinancialSummary();
         renderComparisonKpiSummary();
         renderSelectedKpiComparisonCharts();
@@ -25202,35 +26068,68 @@ function renderSelectedKpiComparisonCharts() {
             x: {
                 ticks: {
                     color: '#94a3b8',
-                    autoSkip: true,
+
+                    autoSkip:
+                        !shouldShowIntervalPoints(),
+
+                    callback: function(
+                        value,
+                        index
+                    ) {
+                        const key =
+                            axisKeys[index];
+
+                        if (!key) {
+                            return '';
+                        }
+
+                        if (
+                            !shouldShowIntervalPoints()
+                        ) {
+                            return this.getLabelForValue(
+                                value
+                            );
+                        }
+
+                        return shouldShowTimeAxisTick(
+                            key
+                        )
+                            ? formatBucketLabel(key)
+                            : '';
+                    },
+
                     maxTicksLimit:
                         shouldShowIntervalPoints()
-                            ? 14
-                            : state.timeRange === 'month'
-                                ? 30
-                                : 14,
+                            ? undefined
+                            : 15,
+
                     maxRotation:
-                        shouldShowIntervalPoints() ||
-                        state.timeRange === 'month'
+                        shouldShowIntervalPoints()
                             ? 45
                             : 0,
-                    minRotation:
-                        shouldShowIntervalPoints() ||
-                        state.timeRange === 'month'
-                            ? 45
-                            : 0
-                },
 
+                    minRotation:
+                        shouldShowIntervalPoints()
+                            ? 45
+                            : 0,
+
+                    font: {
+                        size: 12
+                    }
+                },
                 grid: {
-                    color: 'rgba(255,255,255,0.03)'
+                    display: false
                 },
                 title: {
+                    ...chartAxisTitleStyle,
                     display: true,
                     text: getTimeAxisTitle(),
-                    color: '#64748b'
+                    font: {
+                        ...chartAxisTitleStyle.font,
+                        weight: '600'
+                    }
                 }
             },
-
             y: {
                 beginAtZero: true,
 
@@ -25243,9 +26142,9 @@ function renderSelectedKpiComparisonCharts() {
                 },
 
                 title: {
+                    ...chartAxisTitleStyle,
                     display: true,
                     text: unit,
-                    color: '#64748b'
                 }
             },
 
@@ -25755,7 +26654,7 @@ function renderSelectedKpiComparisonCharts() {
 
                                         font: {
                                             family: 'Outfit',
-                                            size: 10
+                                            size: 12
                                         },
 
                                         autoSkip: false,
@@ -25782,9 +26681,9 @@ function renderSelectedKpiComparisonCharts() {
                                 },
 
                                 title: {
+                                    ...chartAxisTitleStyle,
                                     display: true,
                                     text: 'CHP Running Time (%)',
-                                    color: '#64748b'
                                 }
                             }
                         }
@@ -26195,10 +27094,10 @@ function renderSelectedKpiComparisonCharts() {
                                         },
 
                                         title: {
+                                            ...chartAxisTitleStyle,
                                             display: true,
                                             text:
                                                 'BESS State of Charge (%)',
-                                            color: '#64748b'
                                         }
                                     }
                                 }
@@ -27370,7 +28269,7 @@ function renderSelectedKpiComparisonCharts() {
                                                 family:
                                                     'Outfit',
 
-                                                size: 10
+                                                size: 12
                                             }
                                         },
 
@@ -27400,13 +28299,11 @@ function renderSelectedKpiComparisonCharts() {
                                         },
 
                                         title: {
+                                            ...chartAxisTitleStyle,
                                             display: true,
 
                                             text:
                                                 'LTHW Generated (%)',
-
-                                            color:
-                                                '#64748b'
                                         }
                                     }
                                 }
@@ -30009,10 +30906,9 @@ function populateDataExplorer() {
         if (!card) {
             card = document.createElement('div');
             card.id = `card_${config.id}`;
-            card.className = 'table-container';
-            card.style.padding = '1.5rem';
             card.style.position = 'relative';
-            card.style.minHeight = '450px';
+            card.style.minHeight = '400px';
+            card.style.minWidth = '0';
             
                           const template = document.getElementById('siteExplorerCardTemplate');
               const fragment = template.content.cloneNode(true);
@@ -30104,6 +31000,16 @@ function renderChartInstance(id) {
         !site.hourly ||
         site.hourly.length === 0
     ) {
+        if (chartInstances[id]) {
+            chartInstances[id].destroy();
+            delete chartInstances[id];
+        }
+
+        renderNoDataCharts(
+            [`canvas_${id}`],
+            site
+        );
+
         return;
     }
 
@@ -30132,29 +31038,48 @@ function renderChartInstance(id) {
         return;
     }
 
-    const is24h = state.timeRange === '24h';
+    const showIntervalPoints =
+        shouldShowIntervalPoints();
 
     let axisKeys;
     let labels;
 
-    if (is24h) {
-        // Use the same expected 48 half-hour positions as the other 24h charts.
-        // Missing readings remain gaps instead of disappearing from the x-axis.
-        const axis = get24HourAxis();
+    if (showIntervalPoints) {
+    if (
+            state.timeRange === '24h' &&
+            !getActiveDateRange().custom
+        ) {
+            const axis =
+                get24HourAxis();
 
-        
-        axisKeys = axis.map(p => p.key);
-        labels = axis.map(p => p.label);
+            axisKeys =
+                axis.map(p => p.key);
 
+            labels =
+                axis.map(p => p.label);
+        } else {
+            axisKeys =
+                getDateAxis(
+                    rowsBase.map(h =>
+                        `${h.date} ${h.time}`
+                    )
+                );
+
+            labels =
+                axisKeys.map(
+                    formatBucketLabel
+                );
+        }
     } else {
-        // Longer ranges use one position per calendar day,
-        // including days where data is missing.
-        axisKeys = getDateAxis(rowsBase.map(h => h.date));
+        axisKeys =
+            getDateAxis(
+                rowsBase.map(h => h.date)
+            );
 
-        labels = axisKeys.map(date => {
-            const parts = date.split('-');
-            return `${parts[2]}/${parts[1]}`;
-        });
+        labels =
+            axisKeys.map(
+                formatBucketLabel
+            );
     }
 
     if (chartInstances[id]) chartInstances[id].destroy();
@@ -30170,7 +31095,7 @@ function renderChartInstance(id) {
         const rows = rowsBase;
         let plotData;
 
-        if (is24h) {
+        if (showIntervalPoints) {
             // Keep half-hourly readings for the 24h view.
             const rowsByTime = {};
 
@@ -30269,7 +31194,7 @@ function renderChartInstance(id) {
                 legend: {
                     display: false,
                     labels: { color: '#94a3b8', usePointStyle: true,
-                    generateLabels: getLegendLabelsWithDatasetStyles, font: { family: 'Outfit', size: 10 } }
+                    generateLabels: getLegendLabelsWithDatasetStyles, font: { family: 'Outfit', size: 12 } }
                 }
             },
             scales: {
@@ -30277,35 +31202,149 @@ function renderChartInstance(id) {
                     ticks: {
                         color: '#94a3b8',
 
-                        // Last 30 Days is wide enough to show every date.
-                        // Longer ranges still automatically skip labels.
-                        autoSkip: state.timeRange !== 'month',
+                        autoSkip:
+                            !showIntervalPoints,
 
                         maxTicksLimit:
-                            state.timeRange === 'month'
-                                ? 30
-                                : 20,
+                            showIntervalPoints
+                                ? undefined
+                                : (
+                                    state.timeRange === 'month'
+                                        ? 30
+                                        : 20
+                                ),
 
-                        maxRotation: state.timeRange === 'month' ? 45 : 0,
-                        minRotation: state.timeRange === 'month' ? 45 : 0
+                        callback: function(
+                            value,
+                            index
+                        ) {
+                            if (!showIntervalPoints) {
+                                return this.getLabelForValue(
+                                    value
+                                );
+                            }
+
+                            const key =
+                                axisKeys[index];
+
+                            if (!key) {
+                                return '';
+                            }
+
+                            const [
+                                date,
+                                time
+                            ] = key.split(' ');
+
+                            const range =
+                                getActiveDateRange();
+
+                            const start =
+                                parseISODateLocal(
+                                    range.from
+                                );
+
+                            const end =
+                                parseISODateLocal(
+                                    range.to
+                                );
+
+                            const days =
+                                Math.floor(
+                                    (
+                                        end -
+                                        start
+                                    ) /
+                                    (
+                                        1000 *
+                                        60 *
+                                        60 *
+                                        24
+                                    )
+                                ) + 1;
+
+                            let hoursBetweenTicks;
+
+                            if (days <= 1) {
+                                hoursBetweenTicks = 2;
+                            } else if (days <= 2) {
+                                hoursBetweenTicks = 4;
+                            } else if (days <= 3) {
+                                hoursBetweenTicks = 6;
+                            } else if (days <= 5) {
+                                hoursBetweenTicks = 8;
+                            } else {
+                                hoursBetweenTicks = 12;
+                            }
+
+                            const [
+                                hour,
+                                minute
+                            ] = time
+                                .split(':')
+                                .map(Number);
+
+                            if (
+                                minute !== 0 ||
+                                hour % hoursBetweenTicks !== 0
+                            ) {
+                                return '';
+                            }
+
+                            return formatBucketLabel(
+                                key
+                            );
+                        },
+
+                        maxRotation:
+                            showIntervalPoints
+                                ? 45
+                                : (
+                                    state.timeRange === 'month'
+                                        ? 45
+                                        : 0
+                                ),
+
+                        minRotation:
+                            showIntervalPoints
+                                ? 45
+                                : (
+                                    state.timeRange === 'month'
+                                        ? 45
+                                        : 0
+                                ),
+
+                        font: {
+                            size: 12
+                        }
                     },
 
                     grid: {
                         display: false
                     },
+                    font: { size: 12 },
                     title: {
-                    display: true,
-                    text: getTimeAxisTitle(),
-                    color: '#64748b'
-                }
+                        ...chartAxisTitleStyle,
+                        display: true,
+                        text: getTimeAxisTitle(),
+                        font: {
+                            ...chartAxisTitleStyle.font,
+                            weight: '600'
+                        }
+                    }
                 },
                 y: { 
                     ticks: { color: '#94a3b8' }, 
                     grid: { color: 'rgba(255,255,255,0.05)' },
-                    title: { display: true, text: yLabel, color: '#64748b', font: { family: 'Outfit', size: 10, weight: 'bold' } }
+                    font: { size: 12 },
+                    title: {
+                            ...chartAxisTitleStyle,
+                            display: true,
+                            text: yLabel
+                        }
+                    }
                 }
             }
-        }
     });
     registerChart(
         `canvas_${id}`,
@@ -30573,7 +31612,7 @@ function renderRegionalSavingsChart() {
                         boxWidth: 12,
                         usePointStyle: true,
                         generateLabels: getLegendLabelsWithDatasetStyles,
-                        font: { size: 11, family: 'Outfit' }
+                        font: { size: 12, family: 'Outfit' }
                     }
                 },
                 tooltip: {
@@ -30591,7 +31630,7 @@ function renderRegionalSavingsChart() {
                 x: {
                     ticks: {
                         color: '#94a3b8',
-                        font: { size: 10, family: 'Outfit' },
+                        font: { size: 12, family: 'Outfit' },
                         callback(value) {
                             const sign = value < 0 ? '-' : '';
                             return `${sign}£${Math.abs(value).toLocaleString(undefined, {
