@@ -42,6 +42,7 @@ const CONSTANTS = {
     PERIODS_PER_DAY: 48,            // Half-hourly settlement periods
     HOURS_PER_PERIOD: 0.5,
     MONTHS_IN_YEAR: 12,
+
     /*
     * Source CSVs appear to be normalised upstream to 48 half-hour
     * periods on UK daylight-saving transition dates.
@@ -49,13 +50,7 @@ const CONSTANTS = {
     * Do not apply an additional BST/GMT adjustment until IT confirms
     * whether repeated/missing periods are combined, removed, shifted
     * or otherwise transformed during upstream processing.
-    */
-
-    MOCK_DAYS: 120,                 // Days of synthetic telemetry to generate - remove later temporary
-    MOCK_CARBON_GAS: 0.18362,       // 0.18362 christie, 0.18404 cheltenham
-    MOCK_CARBON_ELEC: 0.30482,      // 0.30482 christie, 0.48357 cheltenham  
-    MOCK_PRICE_GAS: 0.3,            
-    MOCK_PRICE_ELEC: 10,
+    */            
 
     DEFAULT_GAS_CV: 40,           // DEFAULT calorific value - Christie currently 40, cheltenham 38.91
     FY_START_MONTH: 7,              // July, Vital Energi's financial year start
@@ -67,20 +62,22 @@ const CONSTANTS = {
 const DATA_SOURCE = 'csv';
 // Later: 'api'
 
+const STORAGE_KEY =
+    'vital_dashboard_state_v2';
 
 // =====================================================================
 // SITE REGISTRY
 // ---------------------------------------------------------------------
-// The single source for every site. The `source.type` field is
-// the ONLY thing that decides where a site's telemetry comes from:
+// Single source of configuration for dashboard sites.
 //
-//   'csv'       -> real half-hourly data, fetched and parsed from files
-//   'synthetic' -> generated test data (generateHourlyTelemetry)
+// Each site's `source` block describes where its telemetry comes from.
+// Currently supported:
+//   'csv' -> half-hourly telemetry fetched and parsed from CSV files.
 //
-// TO ONBOARD A REAL SITE LATER: change that site's `source` block to
-// type 'csv' with a filename pattern and parser. Nothing else in the
-// codebase needs to change.
+// New sites should define their source, parser, capabilities,
+// contractual/reporting configuration and calculation factors here.
 // =====================================================================
+
 
 const SITES = {
    "Cheltenham General Hospital": {
@@ -359,30 +356,6 @@ const SITES = {
             nightTariffFactorFallback: 0.7
         }
     },
-
-    // ---- Sites awaiting real data feeds -----------------------------
-    // These use generated test data. The `demo` block holds the headline
-    // figures that used to live in `defaultSiteData`. When a real feed
-    // arrives, swap `source` to type 'csv' and delete the `demo` block.
-
-    "Bridlington":               { region: "North East",          contractJobNo: "CE20005", source: { type: "synthetic", seed: "Bridlington" },               demo: { monthly: -577,   ytd: -577   } },
-    "Leeds St James":            { region: "North East",          contractJobNo: "CE20015", source: { type: "synthetic", seed: "Leeds St James" },            demo: { monthly: 9185,   ytd: -60514 } },
-    "Scarborough":               { region: "North East",          contractJobNo: "CE20005", source: { type: "synthetic", seed: "Scarborough" },               demo: { monthly: -26747, ytd: -26747 } },
-    "York":                      { region: "North East",          contractJobNo: "CE20002", source: { type: "synthetic", seed: "York" },                      demo: { monthly: -21516, ytd: -22789 } },
-    "Coventry":                  { region: "Midlands/South West", contractJobNo: "CE20016", source: { type: "synthetic", seed: "Coventry" },                  demo: { monthly: 8699,   ytd: 177642 } },
-    "Gloucestershire":           { region: "Midlands/South West", contractJobNo: "CE20011", source: { type: "synthetic", seed: "Gloucestershire" },           demo: { monthly: -2282,  ytd: -53031 } },
-    "New Cross":                 { region: "Midlands/South West", contractJobNo: "CE20023", source: { type: "synthetic", seed: "New Cross" },                 demo: { monthly: 10712,  ytd: -2361  } },
-    "Imperial College London":   { region: "Midlands/South West", contractJobNo: "CE20010", source: { type: "synthetic", seed: "Imperial College London" },   demo: { monthly: 0,      ytd: 0      } },
-    "Ninewells":                 { region: "Scotland",            contractJobNo: "CE20006", source: { type: "synthetic", seed: "Ninewells" },                 demo: { monthly: -13047, ytd: -13322 } },
-    "Lothian":                   { region: "Scotland",            contractJobNo: "CE20014", source: { type: "synthetic", seed: "Lothian" },                   demo: { monthly: -3866,  ytd: -36653 } },
-    "Grampian":                  { region: "Scotland",            contractJobNo: "CE20009", source: { type: "synthetic", seed: "Grampian" },                  demo: { monthly: 0,      ytd: 0      } },
-    "Natural History Museum":    { region: "London",              contractJobNo: "CE20019", source: { type: "synthetic", seed: "Natural History Museum" },    demo: { monthly: 14196,  ytd: 155540 } },    
-    "Northampton":               { region: "Midlands/South West", contractJobNo: "CE20004", source: { type: "synthetic", seed: "Northampton" },               demo: { monthly: 14257,  ytd: -83529 } },
-    "Oxford":                    { region: "Midlands/South West", contractJobNo: "CE20008", source: { type: "synthetic", seed: "Oxford" },                    demo: { monthly: -23745, ytd: 3378   } },
-    "Nottingham":                { region: "Midlands/South West", contractJobNo: "CE20018", source: { type: "synthetic", seed: "Nottingham" },                demo: { monthly: 29256,  ytd: 29256  } },
-    "Manchester Energy Network": { region: "North West",          contractJobNo: "CE20017", source: { type: "synthetic", seed: "Manchester Energy Network" }, demo: { monthly: 6021,   ytd: 6021   } },
-    "Salford":                   { region: "North West",          contractJobNo: "CE20007", source: { type: "synthetic", seed: "Salford" },                   demo: { monthly: -2441,  ytd: -52884 } },
-    "Northwick Park":            { region: "London",              contractJobNo: "CE20020", source: { type: "synthetic", seed: "Northwick Park" },            demo: { monthly: 14896,  ytd: 14896  } }
 };
 
 // =====================================================================
@@ -438,12 +411,6 @@ function isRealDataSite(siteName) {
     return cfg.source.type === 'csv';
 }
 
-// True when a site's telemetry is generated test data.
-function isSyntheticSite(siteName) {
-    const cfg = getSiteConfig(siteName);
-    return !cfg || cfg.source.type === 'synthetic';
-}
-
 // Which parser to use for this site's CSV columns eg. 'cgh', 'christie'
 // csv types will automatically use correct parser when added above
 function getSiteParser(siteName) {
@@ -472,22 +439,17 @@ function getRegionalReportName(siteName) {
 }
 
 // Default metrics for a site, from SITE
-function getSiteDefaultMetrics(siteName) {
-    const cfg = getSiteConfig(siteName);
-    if (cfg && cfg.metrics) return { ...cfg.metrics }; // copy metrics, this is what is returned
-    // If no metrics, calls sitescale to randomise things
-    const scale = getSiteScale(siteName);
-    const priceHash = Math.abs(siteName.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0));
-    return {
-        expectedGas: Math.round(600 * scale),
-        expectedElec: Math.round(400 * scale),
-        carbonFactorGas: CONSTANTS.MOCK_CARBON_GAS,
-        carbonFactorElec: CONSTANTS.MOCK_CARBON_ELEC,
-        contractualPriceGas: 0.035 + (priceHash % 10) * 0.001,
-        contractualPriceElec: 0.13 + (priceHash % 10) * 0.005,
-        actualPriceGas: 0.040 + (priceHash % 10) * 0.001,
-        actualPriceElec: 0.15 + (priceHash % 10) * 0.005
-    };
+function getSiteDefaultMetrics(
+    siteName
+) {
+    const metrics =
+        getSiteConfig(
+            siteName
+        )?.metrics;
+
+    return metrics
+        ? { ...metrics }
+        : {};
 }
 
 // Build the list of CSV filenames to try for a site 
@@ -579,19 +541,6 @@ const DEFAULT_SITE = Object.keys(SITES).find(n => SITES[n].source.type === 'csv'
 // needed to work with most existing code (most areas expect a list)
 let sites = Object.keys(SITES);
 
-// creates function, run it and save as deafultSiteData
-// rearranging demo values from SITES and rearranging into old format expected
-const defaultSiteData = (() => {
-    const map = {};
-    for (const name in SITES) {
-        const cfg = SITES[name];
-        if (!cfg.demo) continue; // skop if real site
-        const key = cfg.displayAlias || name;
-        map[key] = { region: cfg.region, monthly: cfg.demo.monthly, ytd: cfg.demo.ytd };
-    }
-    return map;
-})();
-
 // sets Cheltenham as the default site (user can change via dropdown)
 let state = {
     selectedSite: null,   // set from DEFAULT_SITE during init()
@@ -618,286 +567,18 @@ let state = {
     telemetryLoading: true // switch on at start before loading
 };
 
-// --- Telemetry and Scale Generators ---
-function getSiteScale(siteName) {
-    // Real-data sites are never scaled. Driven by the registry, so adding a
-    // new real site needs no change here.
-    if (isRealDataSite(siteName)) {
-        return 1.0;
-    }
-    let hash = 0; // this is set by the characters in site name for randomness element
-    for (let i = 0; i < siteName.length; i++) {
-        hash = siteName.charCodeAt(i) + ((hash << 5) - hash);
-    }
-    // Deterministic scale factor used only for synthetic demonstration sites
-    return 0.4 + (Math.abs(hash) % 18) * 0.1;
-}
-
-function getSitePerformanceFactor(siteName) {
-    // Real-data sites report actual = expected. Driven by the registry.
-    if (isRealDataSite(siteName)) {
-        return 1.0;
-    }
-    let hash = 0; // repeating hash to ensure randomness element conserved between functions
-    for (let i = 0; i < siteName.length; i++) {
-        hash = siteName.charCodeAt(i) + ((hash << 5) - hash);
-    }
-    const absHash = Math.abs(hash);
-    const mod = absHash % 3;
-    if (mod === 0) {
-        return 0.92 + (absHash % 4) * 0.01; // yields 0.92, 0.93, 0.94, 0.95 (Green, Healthy <97%)
-    } else if (mod === 1) {
-        return 0.98 + (absHash % 4) * 0.01; // yields 0.98, 0.99, 1.00, 1.01 (Amber, High Priority 97%-103%)
-    } else {
-        return 1.04 + (absHash % 5) * 0.01; // yields 1.04, 1.05, 1.06, 1.07, 1.08 (Red, High Priority >103%)
-    }
-}
-
-// 48 values to represent half-hourly dummy data - we won't need this when dashboard is using all real data
-const dailyProfile = [
-    0.55, 0.53, 0.52, 0.51, 0.50, 0.50, 0.51, 0.52, 0.54, 0.56, 0.60, 0.65, // 00:00 - 06:00
-    0.75, 0.90, 1.05, 1.15, 1.22, 1.25, // 06:00 - 09:00
-    1.27, 1.28, 1.29, 1.30, 1.30, 1.30, 1.29, 1.28, 1.27, 1.26, 1.25, 1.24, // 09:00 - 15:00
-    1.22, 1.20, 1.17, 1.14, 1.10, 1.05, 0.98, 0.90, 0.82, 0.75, 0.68, 0.62, // 15:00 - 21:00
-    0.58, 0.56, 0.55, 0.55, 0.54, 0.54  // 21:00 - 24:00
-];
-
-// dummy data generator - we won't need this when dashboard is using all real data
-function generateHourlyTelemetry(expectedGas, expectedElec, siteName) {
-    const hourlyData = [];
-    const now = getAnchorDate();
-    
-    // Base values per period (48 periods per day)
-    const baseGas = expectedGas / CONSTANTS.MOCK_DAYS / CONSTANTS.PERIODS_PER_DAY;
-    const baseElec = expectedElec / CONSTANTS.MOCK_DAYS / CONSTANTS.PERIODS_PER_DAY;
-
-    // call function to get generated site perfomance factor
-    const perfFactor = getSitePerformanceFactor(siteName);
-
-    for (let i = 0; i < CONSTANTS.MOCK_DAYS; i++) { // 120 days of data loop
-        const date = new Date(now);
-                // Last generated day = the anchor day itself (i = 119 -> 0 days back)
-        date.setDate(now.getDate() - (CONSTANTS.MOCK_DAYS -1 - i));
-        // Local date, not UTC: toISOString() shifts dates back a day during BST
-        const isoDate = toISODateLocal(date);
-        
-        // 1. Weekday vs Weekend Factor
-        const dayOfWeek = date.getDay();
-        const weekdayFactor = (dayOfWeek === 0 || dayOfWeek === 6) ? 0.75 : 1.1; 
-        
-        // 2. Seasonal Factor (weather-driven sine/cos wave over 120 days)
-        // Gas declines as we move from winter (Jan) to spring/summer
-        const seasonalFactorGas = 1.0 + Math.cos((i / CONSTANTS.MOCK_DAYS) * Math.PI) * 0.25; 
-        const seasonalFactorElec = 1.0 + Math.cos((i / CONSTANTS.MOCK_DAYS) * Math.PI) * 0.08; 
-
-        for (let p = 0; p < CONSTANTS.PERIODS_PER_DAY; p++) { // generating the time data 
-            const hour = Math.floor(p / 2);
-            const min = p % 2 === 0 ? '00' : '30';
-            const time = `${String(hour).padStart(2, '0')}:${min}`;
-            
-            const profileVal = dailyProfile[p] || 1.0; // dummy data from daily profile
-            
-            // Expected telemetry (smooth, clean)
-            const expGasVal = baseGas * weekdayFactor * seasonalFactorGas * profileVal;
-            const expElecVal = baseElec * weekdayFactor * seasonalFactorElec * profileVal;
-            
-            // Forecast telemetry (smooth, clean, slightly offset), done so difference between data
-            // hardcoded though so isn't data going to be same-y?
-            const foreGasVal = expGasVal * 1.03;
-            const foreElecVal = expElecVal * 0.97;
-            
-            // Add a small deterministic daily noise + random period noise
-            const dayNoise = Math.sin(i * 123.456) * 0.03; // deterministic noise per day - hardcoded
-            const periodNoise = (Math.random() - 0.5) * 0.04; // small random noise per period - less hardcoded, random element
-            
-            const actualGas = Math.max(0, expGasVal * perfFactor * (1.0 + dayNoise + periodNoise));
-            const actualElec = Math.max(0, expElecVal * perfFactor * (1.0 + dayNoise + periodNoise));
-
-            hourlyData.push({ // push means that things here added to end of hourly data array
-                date: isoDate,
-                time,
-                actualGas,
-                actualElec,
-                forecastGas: foreGasVal,
-                forecastElec: foreElecVal,
-                expectedGas: expGasVal,
-                expectedElec: expElecVal,
-                // MOCK ONLY: heat in kWh, assumed 80% of gas energy
-                heatDemand: actualGas * 1000 * 0.8, // hardcoded value, replace with const
-                // MOCK ONLY: extra operational values so synthetic sites can show dashboard graphs.
-                // These are demo values, not validated engineering calculations.
-                operationalMetrics: {
-                    chpRunHours:
-                        p % 2 === 0
-                            ? (
-                                (
-                                    i * 24 +
-                                    p / 2
-                                ) % 18 === 0
-                                    ? 0
-                                    : 1
-                            )
-                            : null,
-                    generationKW: actualElec * 1000 * 0.65,
-                    importKW: actualElec * 1000 * 0.35,
-                    exportKW: 0,
-                    generationKWh: actualElec * 1000 * 0.75,
-                    importKWh: actualElec * 1000 * 0.25,
-                    exportKWh: 0,
-                    solarGen: actualElec * 1000 * 0.08,
-                    chpLthwUtilisedKWh: actualGas * 1000 * 0.35,
-                    chpSteamKWh: actualGas * 1000 * 0.25,
-                    boilerSteamKWh: actualGas * 1000 * 0.20,
-                    fsCombiSteamKWh: actualGas * 1000 * 0.08,
-                    boiler1SteamKWh: actualGas * 1000 * 0.10,
-                    boiler2SteamKWh: actualGas * 1000 * 0.07,
-                    boiler3SteamKWh: actualGas * 1000 * 0.03,
-                    chpLthwGenerated: actualGas * 1000 * 0.35,
-                    chpLthwUtilised: actualGas * 1000 * 0.30,
-                    ashp1Heat: actualElec * 1000 * 0.05,
-                    ashp2Heat: actualElec * 1000 * 0.04,
-                    wshpHeat: actualElec * 1000 * 0.03
-                },
-                rawData: {
-                    'Generated Gas (kWh)': actualGas * 1000, // hardcoded value, replace with const
-                    'Generated Elec (kWh)': actualElec * 1000, // hardcoded value, replace with const
-                    'Generated Heat (kWh)': actualGas * 1000 * 0.8 // hardcoded value, replace with const
-                }
-            });
-        }
-    }
-    return hourlyData;
-}
-
-// --- Mock Data Generator ---
-// we don't need this function if we use all real data
-// right now it generates mock/dummy data for all sites (by default) BUT it does
-// have an override for Chelenham (CGH) and the Christie
-function generateMockData() {
-    const data = []; // array that will hold all site data
-
-    sites.forEach((site, index) => { // loop so we can process one site at a time
-        const siteScale = getSiteScale(site);
-        const siteData = {
+function createSiteDataFromRegistry() {
+    return sites.map(
+        (siteName, index) => ({
             id: index,
-            name: site,
-            isMock: isSyntheticSite(site),   // derived from the registry
+            name: siteName,
             hourly: [],
-            metrics: {
-                expectedGas: Math.round((500 + Math.random() * 200) * siteScale), // generate random value
-                expectedElec: Math.round((300 + Math.random() * 150) * siteScale), // generate random value
-                carbonFactorGas: CONSTANTS.MOCK_CARBON_GAS,
-                carbonFactorElec: CONSTANTS.MOCK_CARBON_ELEC,
-                contractualPriceGas: CONSTANTS.MOCK_PRICE_GAS,
-                contractualPriceElec: 0.15,
-                actualPriceGas: 0.045 + (Math.random() * 0.02 - 0.01), // randomised variations? do tariffs vary like this?
-                actualPriceElec: 0.18 + (Math.random() * 0.05 - 0.02),
-            }
-        };
-
-        const defaults = defaultSiteData[site]; // if site is in defaultSiteData, use those predefined values
-        if (defaults) {
-            siteData.isMock = true;
-            const priceHash = Math.abs(site.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0)); // different tariffs for different sites?
-            siteData.metrics = { // override metrics with site specific values
-                expectedGas: Math.round(600 * siteScale),
-                expectedElec: Math.round(400 * siteScale),
-                carbonFactorGas: CONSTANTS.MOCK_CARBON_GAS,
-                carbonFactorElec: CONSTANTS.MOCK_CARBON_ELEC,
-                contractualPriceGas: 0.035 + (priceHash % 10) * 0.001, // still kinda random but site dependent for these four variables
-                contractualPriceElec: 0.13 + (priceHash % 10) * 0.005,
-                actualPriceGas: 0.040 + (priceHash % 10) * 0.001,
-                actualPriceElec: 0.15 + (priceHash % 10) * 0.005,
-            };
-            // TEMPORARY LEGACY SUPPORT
-            siteData.financialMetrics = {
-                reportDate: "2026-04-30", // hardcodded date?
-                monthlySavingsVariance: defaults.monthly,
-                ytdSavingsVariance: defaults.ytd,
-                chpRunHrsPlan: 720, // demo values - same for all synthetic sites
-                chpRunHrsActual: 680,
-                chpElecEff: 0.36,
-                chpThermalEff: 0.38,
-                boilerEff: 0.78,
-                chpElecGen: Math.round(300000 * siteScale),
-                chpLthwGen: Math.round(150000 * siteScale),
-                chpAvailabilityPlan: 0.90,
-                chpAvailabilityActual: 0.88
-            };
-            siteData.dashboardData = { 
-                siteName: site,
-                reportDate: "2026-04-30", // hardcodded date?
-                monthlySavingsVariance: defaults.monthly,
-                ytdSavingsVariance: defaults.ytd,
-                chpRunHrsPlan: 720, // all of this is hardcoded, assuming all sites are the same
-                chpRunHrsActual: 680, // how good is this when I assume mock data needs to be somewhat different?
-                chpElecEff: 0.36,
-                chpThermalEff: 0.38,
-                boilerEff: 0.78,
-                availabilityPlan: 0.90,
-                availabilityActual: 0.88,
-                chpElecGenerated: Math.round(300000 * siteScale),
-                chpLthwGenerated: Math.round(150000 * siteScale),
-                chpAvailPlanYTD: 0.92,
-                chpAvailActualYTD: 0.90,
-                elecSiteLoadPlan: Math.round(500000 * siteScale),
-                elecSiteLoadActual: Math.round(480000 * siteScale),
-                avgHourlyGen: Math.round(800.0 * siteScale),
-                chpSteam: Math.round(200000 * siteScale),
-                thermalSiteLoadPlan: Math.round(1000000 * siteScale),
-                thermalSiteLoadActual: Math.round(950000 * siteScale),
-                chpLthwUtilised: 0.85,
-                savingsBreakdown: [ // used for charts/tables
-                    { label: 'Displaced electricity day', value: defaults.monthly * 0.6 },
-                    { label: 'CHP LTHW', value: defaults.monthly * 0.2 },
-                    { label: 'CHP Gas Input', value: -defaults.monthly * 0.4 }
-                ],
-                energyBalance: [ 
-                    { label: 'Utilised CHP LTHW', unit: 'kWh', value: Math.round(150000 * siteScale) },
-                    { label: 'Imported Electricity', unit: 'kWh', value: Math.round(100000 * siteScale) }
-                ],
-                chartData: { // labels for 24h data used in charts
-                    labels: ["00:30","01:00","01:30","02:00","02:30","03:00","03:30","04:00","04:30","05:00","05:30","06:00","06:30","07:00","07:30","08:00","08:30","09:00","09:30","10:00","10:30","11:00","11:30","12:00","12:30","13:00","13:30","14:00","14:30","15:00","15:30","16:00","16:30","17:00","17:30","18:00","18:30","19:00","19:30","20:00","20:30","21:00","21:30","22:00","22:30","23:00","23:30","00:00"],
-                    electricalProfile: { // values randomised using dailyProfile and siteScale
-                        generationKWh: dailyProfile.map(v => Math.round(600 * siteScale * v)),
-                        importKWh: dailyProfile.map(v => Math.round(100 * siteScale * (2 - v))),
-                        exportKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 0)
-                    },
-                    thermalProfile: { // values randomised using dailyProfile and siteScale
-                        chpLthwKWh: dailyProfile.map(v => Math.round(200 * siteScale * v)),
-                        chpSteamKWh: dailyProfile.map(v => Math.round(300 * siteScale * v)),
-                        boilerSteamKWh: dailyProfile.map(v => Math.round(400 * siteScale * v))
-                    },
-                    steam: { // values randomised using dailyProfile and siteScale
-                        chpSteamKWh: dailyProfile.map(v => Math.round(300 * siteScale * v))
-                    },
-                    lthw: { // values randomised using dailyProfile and siteScale
-                        chpLthwGenerated: dailyProfile.map(v => Math.round(150 * siteScale * v))
-                    }
-                }
-            };
-        }
-
-        // Real-data sites take their metrics from the registry.
-        if (isRealDataSite(site)) {
-            siteData.isMock = false;
-            siteData.metrics = getSiteDefaultMetrics(site);
-        }
-
-        // generates half hourly data for 120 days now site data established
-        // only does this if site is synthetic, waits for csv loading if real site
-        if (isSyntheticSite(site)) {
-            siteData.hourly = generateHourlyTelemetry(
-                siteData.metrics.expectedGas,
-                siteData.metrics.expectedElec,
-                siteData.name
-            );
-        } else {
-            siteData.hourly = [];
-        }
-        data.push(siteData); // push data to end of dataset
-    });
-    return data; // return after all sites looped
+            metrics:
+                getSiteDefaultMetrics(
+                    siteName
+                )
+        })
+    );
 }
 
 // --- Dashboard Logic --- 
@@ -1665,17 +1346,25 @@ async function init() {
     initExplorerState();
 
     if (state.data.length === 0) {
-        state.data = generateMockData();
+        state.data = createSiteDataFromRegistry();
     } else {
-        // Resilient Sync: Ensure all new sites exist in state.data
+        // Ensure newly registered sites exist in state.data.
         const existingNames = new Set(state.data.map(s => s.name));
         const missingSites = sites.filter(name => !existingNames.has(name));
         if (missingSites.length > 0) {
-            const freshMock = generateMockData();
+            const registryData =
+                createSiteDataFromRegistry();
             missingSites.forEach(name => {
-                const siteObj = freshMock.find(s => s.name === name);
+                const siteObj =
+                    registryData.find(
+                        site =>
+                            site.name === name
+                    );
+
                 if (siteObj) {
-                    state.data.push(siteObj);
+                    state.data.push(
+                        siteObj
+                    );
                 }
             });
             saveState();
@@ -3229,18 +2918,10 @@ function parseSiteCSVMultiple(csvTexts, siteName = state.selectedSite, options =
     const targetSite = state.data.find(s => s.name === siteName);
     
     if (targetSite) {
-        // Discard any old synthetic or stale telemetry before importing 
-        // the real CSV rows, prevents later synthetic date 
-        // (for example September) from becoming the anchor for 
-        // "Last 30 Days" when the real feed is April.
-        if (isRealDataSite(siteName)) {
-            targetSite.hourly = [];
-            targetSite.dataError = null;
-        } else if (targetSite.isMock) {
-            targetSite.hourly = [];
-            targetSite.dashboardData = null;
-            targetSite.financialMetrics = null;
-        }
+        // Discard previously loaded telemetry before importing the
+        // current CSV rows for this site
+        targetSite.hourly = [];
+        targetSite.dataError = null;
         targetSite.rawHeaders = headers;
 
         // Filter out existing hourly records for the dates we are about to import to avoid duplicates
@@ -3391,15 +3072,8 @@ function populateSiteSelect() {
 
     [...sites].sort(compareSiteNames).forEach(site => {
         const opt = document.createElement('option');
-
         opt.value = site;
-
-        const siteObj = state.data.find(s => s.name === site);
-
-        opt.textContent = siteObj && siteObj.isMock
-            ? `${site} [D]`
-            : site;
-
+        opt.textContent = site;
         select.appendChild(opt);
     });
 
@@ -17401,12 +17075,7 @@ function updateDashboard() {
     if (state.selectedSite === 'all') {
         currentTitleEl.textContent = 'Dashboard Home';
     } else {
-        const currentSiteObj = state.data.find(s => s.name === state.selectedSite);
-        if (currentSiteObj && currentSiteObj.isMock) {
-            currentTitleEl.innerHTML = `${state.selectedSite} <span style="display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: #fbbf24; color: #1e3a8a; -webkit-text-fill-color: #1e3a8a; font-size: 12px; font-weight: 800; margin-left: 0.75rem; vertical-align: middle; position: relative; top: -3px; box-shadow: 0 0 8px rgba(251, 191, 36, 0.6);" title="Dummy / Simulated Data">D</span>`;
-        } else {
-            currentTitleEl.textContent = state.selectedSite;
-        }
+        currentTitleEl.textContent = state.selectedSite;
     }
     
     // update the date range subtitle to show the actual range of the displayed data
@@ -23126,47 +22795,6 @@ function getSiteStats(site) {
     let deductionPoints = 0;
     let deductionIncidents = [];
 
-    // =================================================================
-    // Availability deductions.
-    //
-    // These figures are SIMULATED. They used to be hardcoded for
-    // Cheltenham - a site flagged isMock: false - so invented incident
-    // logs ("Boiler 2 Trip - Sensor Failure", etc.) rendered in the
-    // deductions deep-dive and portfolio table with no simulated marker.
-    //
-    // They are now generated only for synthetic sites, and every
-    // incident carries `simulated: true` so the UI can label it.
-    // When real deduction data arrives, read it here instead.
-    // =================================================================
-    if (isSyntheticSite(site.name)) {
-        // Deterministic simulation based on site name hash so it remains stable on reload
-        const hash = site.name.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-        const pointMultiplier = (hash % 3) + 1; // 1, 2, or 3
-        
-        if (pointMultiplier === 1) {
-            deductionPoints = 10;
-            deductionsVal = 1600;
-            deductionIncidents = [
-                { date: '08/04/2026', time: '11:00', reason: 'BMS Connection Outage', points: 5, cost: 800, simulated: true },
-                { date: '22/04/2026', time: '16:45', reason: 'Auxiliary Water Pump Air Lock', points: 5, cost: 800, simulated: true }
-            ];
-        } else if (pointMultiplier === 2) {
-            deductionPoints = 15;
-            deductionsVal = 2450;
-            deductionIncidents = [
-                { date: '05/04/2026', time: '03:30', reason: 'Grid Voltage Fluctuation Trip', points: 5, cost: 810, simulated: true },
-                { date: '19/04/2026', time: '13:15', reason: 'Boiler 1 Forced Shutdown - Inspection', points: 10, cost: 1640, simulated: true }
-            ];
-        } else {
-            deductionPoints = 20;
-            deductionsVal = 3280;
-            deductionIncidents = [
-                { date: '10/04/2026', time: '08:00', reason: 'Gas Valve Regulator Failure', points: 10, cost: 1630, simulated: true },
-                { date: '24/04/2026', time: '20:10', reason: 'ASHP Controller Communication Loss', points: 10, cost: 1650, simulated: true }
-            ];
-        }
-    }
-
     return { 
         energyVal, carbonVal, costVal, savingsVal, deductionsVal, deductionPoints, deductionIncidents, potentialVal, 
         rows: periodRows,
@@ -23526,8 +23154,8 @@ function renderTable() {
             getSiteConfig(site.name);
 
         const hasExpected =
-            isSyntheticSite(site.name) ||
-            siteConfig?.hasExpectedData === true;
+            siteConfig
+                ?.hasExpectedData === true;
         const varPct = hasExpected && exp > 0
             ? ((actual / exp) - 1) * 100
             : null;
@@ -23593,19 +23221,13 @@ function renderTable() {
                       ? "Review: Cost is within expected variance (97% - 103%)."
                       : "Healthy: Cost is below 97% of expectation.");
 
-        if (site.isMock) {
-            row.style.background = 'rgba(79, 172, 254, 0.08)';
-            row.style.borderLeft = '6px solid var(--primary)';
-            row.setAttribute('data-tooltip', 'This site uses simulated (Mock) data');
-        }
-
         const noForecast = '<span class="text-muted">No forecast</span>';
         const varCell = site.varPct === null
             ? '<td class="text-muted">N/A</td>'
             : `<td class="${site.varPct > 0 ? 'diff-up' : 'diff-down'}">${site.varPct > 0 ? '+' : ''}${site.varPct.toFixed(1)}%</td>`;
 
         row.innerHTML = `
-            <td>${site.name} ${site.isMock ? '<span style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: #fbbf24; color: #1e3a8a; -webkit-text-fill-color: #1e3a8a; font-size: 10px; font-weight: 800; margin-left: 0.5rem; vertical-align: middle; position: relative; top: -1px; box-shadow: 0 0 4px rgba(251, 191, 36, 0.5);" title="Dummy / Simulated Data">D</span>' : ''}</td>
+            <td>${site.name}</td>
             <td>${site.actual.toFixed(1)}</td>
             <td ${site.hasExpected ? '' : 'data-tooltip="No independent expected/forecast data for this site yet."'}>${site.hasExpected ? site.exp.toFixed(1) : noForecast}</td>
             ${varCell}
@@ -23643,7 +23265,7 @@ function renderTable() {
     }
     const noForecastSites = sitePerformance.filter(s => !s.hasExpected).map(s => s.name);
     tableNote.textContent = noForecastSites.length
-        ? `Expected, Contractual Cost, Variance and Status are not available for ${noForecastSites.join(', ')}: no forecast data is loaded for these sites yet. Mock [D] sites use simulated expected values.`
+        ? `Expected, Contractual Cost, Variance and Status are not available for ${noForecastSites.join(', ')}: no forecast data is loaded for these sites yet.`
         : '';
 
     // Update Priority Badge
@@ -26539,34 +26161,12 @@ function renderSelectedKpiComparisonCharts() {
             lthwCanvas.closest('.card');
 
         const getLthwUtilisedKW =
-            metrics => {
-                if (
-                    Number.isFinite(
-                        metrics
-                            ?.chpLthwUtilisedKW
-                    )
-                ) {
-                    return metrics
-                        .chpLthwUtilisedKW;
-                }
-
-                // Temporary support for synthetic sites,
-                // whose utilised value is half-hour energy.
-                if (
-                    Number.isFinite(
-                        metrics
-                            ?.chpLthwUtilised
-                    )
-                ) {
-                    return (
-                        metrics
-                            .chpLthwUtilised *
-                        2
-                    );
-                }
-
-                return null;
-            };
+            metrics =>
+                Number.isFinite(
+                    metrics?.chpLthwUtilisedKW
+                )
+                    ? metrics.chpLthwUtilisedKW
+                    : null;
 
         const lthwCapableSites =
             selectedSites
@@ -29284,13 +28884,6 @@ function renderManageList() {
         if (sourceElement) {
             if (
                 siteConfig?.source?.type ===
-                'synthetic' ||
-                site.isMock
-            ) {
-                sourceElement.textContent =
-                    'Data source: Simulated demonstration data';
-            } else if (
-                siteConfig?.source?.type ===
                 'csv'
             ) {
                 sourceElement.textContent =
@@ -29364,16 +28957,15 @@ function handleRemoveSite(name) {
 
 function saveState() {
     try {
-        // localStorage holds CONFIG ONLY - never telemetry.
-        // Synthetic telemetry is regenerated on load; real telemetry is
-        // re-fetched by loadSiteCSV(). 
+        // localStorage holds configuration only, never telemetry.
+        // Telemetry is re-fetched from each site's configured source.
         const dataToSave = state.data.map(site => {
             const copy = { ...site };
             delete copy.hourly;
             return copy;
         });
 
-        localStorage.setItem('vital_dashboard_state', JSON.stringify({
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
             sites: sites,
             data: dataToSave,
             selectedSite: state.selectedSite,
@@ -29390,8 +28982,8 @@ function saveState() {
         console.error("Storage Error: LocalStorage might be full.", e);
         // Fallback: Try to save just the site names and metrics
         try {
-            const minimalData = state.data.map(s => ({ name: s.name, metrics: s.metrics, isMock: s.isMock, financialMetrics: s.financialMetrics, dashboardData: s.dashboardData, calorificValues: s.calorificValues, indexationValues: s.indexationValues }));
-            localStorage.setItem('vital_dashboard_state', JSON.stringify({
+            const minimalData = state.data.map(s => ({ name: s.name, metrics: s.metrics, financialMetrics: s.financialMetrics, dashboardData: s.dashboardData, calorificValues: s.calorificValues, indexationValues: s.indexationValues }));
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({
                 sites: sites,
                 data: minimalData,
                 selectedSite: state.selectedSite,
@@ -29412,7 +29004,7 @@ function saveState() {
 
 function loadState() {
     try {
-        const saved = localStorage.getItem('vital_dashboard_state');
+        const saved = localStorage.getItem(STORAGE_KEY);
         if (saved) {
         const parsed = JSON.parse(saved);
         // Robust structural validation of saved state
@@ -29428,29 +29020,11 @@ function loadState() {
                 site.name = canonicalSiteName(site.name);
             });
 
-            // Restore user-added sites (any persisted site not in the
-            // registry) instead of silently deleting them.
-            // The old code filtered state.data against the static `sites`
-            // list, which undid handleAddSite() on every reload.
-            (parsed.sites || []).forEach(name => {
-                if (!sites.includes(name)) sites.push(name);
-            });
-
-            const activeSiteNames = new Set(sites);
+            const activeSiteNames =
+                new Set(
+                    Object.keys(SITES)
+                );
             state.data = state.data.filter(s => activeSiteNames.has(s.name));
-            if (!state.data.some(s => s.name === "The Christie")) {
-                const index = sites.indexOf("The Christie");
-                state.data.push({
-                    id: index >= 0 ? index : state.data.length,
-                    name: "The Christie",
-                    isMock: false,
-                    hourly: [],
-                    metrics:
-                        getSiteDefaultMetrics(
-                            "The Christie"
-                        )
-                });
-            }
         }
         
         state.selectedSite =
@@ -29473,99 +29047,26 @@ function loadState() {
         state.liveModel = parsed.liveModel || false;
         state.actualTariffs = parsed.actualTariffs || false;
         
-        // Migration & Regeneration Logic
+        // Migration & regeneration logic
         state.data.forEach(site => {
-        // The registry is the source of truth for whether a site is real
-        // or synthetic. Do this before deciding whether to generate telemetry.
-        site.isMock = isSyntheticSite(site.name);
+            delete site.isMock;
 
-        // Registry is the source of truth for configured site metrics.
-        // Preserve any additional persisted fields that are not in the registry.
-        site.metrics = {
-            ...(site.metrics || {}),
-            ...getSiteDefaultMetrics(site.name)
-        };
+            site.metrics = {
+                ...(site.metrics || {}),
+                ...getSiteDefaultMetrics(
+                    site.name
+                )
+            };
 
-        // Synthetic sites regenerate their telemetry after reload.
-        // Real sites remain empty until loadSiteCSV() loads genuine telemetry.
-        if (site.isMock) {
-            site.hourly = generateHourlyTelemetry(
-                site.metrics.expectedGas,
-                site.metrics.expectedElec,
-                site.name
-            );
-        } else {
+            // Telemetry is never restored from localStorage.
+            // It is loaded again from the site's configured source.
             site.hourly = [];
-        }
-            // Resilient check: If it is a mock site and does not have dashboardData, sync its default values
-            if (site.isMock && defaultSiteData[site.name] && (!site.dashboardData || !site.dashboardData.monthlySavingsVariance)) {
-                const defaults = defaultSiteData[site.name];
-                site.financialMetrics = {
-                    reportDate: "2026-04-30",
-                    monthlySavingsVariance: defaults.monthly,
-                    ytdSavingsVariance: defaults.ytd,
-                    chpRunHrsPlan: 720, chpRunHrsActual: 680, chpElecEff: 0.36, chpThermalEff: 0.38, boilerEff: 0.78, chpElecGen: 300000, chpLthwGen: 150000, chpAvailabilityPlan: 0.90, chpAvailabilityActual: 0.88
-                };
-                site.dashboardData = {
-                    siteName: site.name, reportDate: "2026-04-30", monthlySavingsVariance: defaults.monthly, ytdSavingsVariance: defaults.ytd,
-                    chpRunHrsPlan: 720, chpRunHrsActual: 680, chpElecEff: 0.36, chpThermalEff: 0.38, boilerEff: 0.78, availabilityPlan: 0.90, availabilityActual: 0.88,
-                    chpElecGenerated: 300000, chpLthwGenerated: 150000, chpAvailPlanYTD: 0.92, chpAvailActualYTD: 0.90, elecSiteLoadPlan: 500000, elecSiteLoadActual: 480000,
-                    avgHourlyGen: 800.0, chpSteam: 200000, thermalSiteLoadPlan: 1000000, thermalSiteLoadActual: 950000, chpLthwUtilised: 0.85,
-                    savingsBreakdown: [{ label: 'Displaced electricity day', value: defaults.monthly * 0.6 }, { label: 'CHP LTHW', value: defaults.monthly * 0.2 }, { label: 'CHP Gas Input', value: -defaults.monthly * 0.4 }],
-                    energyBalance: [{ label: 'Utilised CHP LTHW', unit: 'kWh', value: 150000 }, { label: 'Imported Electricity', unit: 'kWh', value: 100000 }],
-                    chartData: {
-                        labels: ["00:30","01:00","01:30","02:00","02:30","03:00","03:30","04:00","04:30","05:00","05:30","06:00","06:30","07:00","07:30","08:00","08:30","09:00","09:30","10:00","10:30","11:00","11:30","12:00","12:30","13:00","13:30","14:00","14:30","15:00","15:30","16:00","16:30","17:00","17:30","18:00","18:30","19:00","19:30","20:00","20:30","21:00","21:30","22:00","22:30","23:00","23:30","00:00"],
-                        electricalProfile: { generationKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 600), importKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 100), exportKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 0) },
-                        thermalProfile: { chpLthwUtilisedKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 200), chpSteamKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 300), boilerSteamKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 400) },
-                        steam: { chpSteamKWh: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 300) },
-                        lthw: { chpLthwGenerated: Array.from({length: CONSTANTS.PERIODS_PER_DAY}, () => 150) }
-                    }
-                };
-            }
-
-            // Ensure all sites have data (regenerate if missing or too small)
-            // REVIEW: will always happen because hourly data not saved?
-            // synthetic hourly data for real sites after reload, real data not used until that site is
-            // then reselected? I think this is a potential major issue.
-            // =========================================================
-            // BUG FIX: this block used to regenerate synthetic telemetry
-            // for EVERY site, because saveState() strips `hourly` before
-            // writing to localStorage. That meant The Christie and
-            // Cheltenham silently reloaded as fake data while still
-            // reporting isMock === false.
-            //
-            // Telemetry is now regenerated ONLY for synthetic sites.
-            // Real sites are left with an empty `hourly` array, which is
-            // correct: loadSiteCSV() is what fills them.
-            //
-            // Note we check the registry, not the row count. A real site
-            // with a part-month of CSVs has < 5000 rows and its genuine
-            // data must not be thrown away.
-            // =========================================================
-            if (isSyntheticSite(site.name)) {
-                if (!site.hourly || site.hourly.length === 0) {
-                    const defaults = getSiteDefaultMetrics(site.name);
-                    const metrics = site.metrics || {};
-                    const gas = metrics.expectedGas || defaults.expectedGas;
-                    const elec = metrics.expectedElec || defaults.expectedElec;
-
-                    if (site.metrics) {
-                        site.metrics.expectedGas = gas;
-                        site.metrics.expectedElec = elec;
-                    }
-
-                    site.hourly = generateHourlyTelemetry(gas, elec, site.name);
-                }
-            } else if (!site.hourly) {
-                // Real site: start empty, wait for loadSiteCSV().
-                site.hourly = [];
-            }
         });
     }
     } catch (e) {
         console.warn("Storage warning: Local storage is corrupt or unavailable. Resetting state.", e);
         try {
-            localStorage.removeItem('vital_dashboard_state');
+            localStorage.removeItem(STORAGE_KEY);
         } catch (e2) {}
         state.data = [];
     }
@@ -29660,7 +29161,6 @@ function populateDataExplorer() {
 
     if (
         !activeSite ||
-        isSyntheticSite(activeSite.name) ||
         !hasRawCsvHeaders
     ) {
         Object.values(
