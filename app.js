@@ -17832,26 +17832,9 @@ function buildPerformanceTableCard(
         .map(row => {
             if (row.section) {
                 return `
-                    <tr>
-                        <td
-                            colspan="5"
-                            style="
-                                padding: 0.85rem 0.5rem 0.45rem;
-                                color: #a5b4fc;
-                                font-size: 0.72rem;
-                                font-weight: 700;
-                                text-transform: uppercase;
-                                letter-spacing: 0.06em;
-                                border-bottom:
-                                    1px solid rgba(
-                                        129,
-                                        140,
-                                        248,
-                                        0.2
-                                    );
-                            "
-                        >
-                            ${row.section}
+                    <tr class="performance-report-section-row">
+                        <td colspan="5">
+                            ${row.label}
                         </td>
                     </tr>
                 `;
@@ -17868,58 +17851,37 @@ function buildPerformanceTableCard(
                 return '';
             }
 
-            const rowStyle = row.highlight
-    ? `
-        font-weight: 800;
-        background:
-            rgba(245, 158, 11, 0.10);
-    `
-    : '';
-
-const cellStyle = row.highlight
-    ? `
-        color: #fbbf24;
-        font-weight: 800;
-        border-top:
-            2px solid
-            rgba(245, 158, 11, 0.65);
-        border-bottom:
-            2px solid
-            rgba(245, 158, 11, 0.65);
-    `
-    : '';
-
         return `
-            <tr style="${rowStyle}">
-                <td style="${cellStyle}">
-                    ${row.label}
-                </td>
-
-                <td style="${cellStyle}">
-                    ${row.unit}
-                </td>
-
-                <td style="${cellStyle}">
-                    ${formatValue(
-                        result?.forecast,
-                        row.unit
-                    )}
-                </td>
-
-                <td style="${cellStyle}">
-                    ${formatValue(
-                        result?.actual,
-                        row.unit
-                    )}
-                </td>
-
-                <td style="${cellStyle}">
-                    ${formatValue(
-                        result?.variance,
-                        row.unit
-                    )}
-                </td>
-            </tr>
+        <tr class="${
+            row.highlight
+                ? 'performance-report-row-highlight'
+                : ''
+        }">
+            <td>
+                ${row.label}
+            </td>
+            <td>
+                ${row.unit}
+            </td>
+            <td>
+                ${formatValue(
+                    result?.forecast,
+                    row.unit
+                )}
+            </td>
+            <td>
+                ${formatValue(
+                    result?.actual,
+                    row.unit
+                )}
+            </td>
+            <td>
+                ${formatValue(
+                    result?.variance,
+                    row.unit
+                )}
+            </td>
+        </tr>
         `;
         })
         .join('');
@@ -17985,37 +17947,19 @@ function buildActualTableCard(
 
     const bodyRows = visibleRows
         .map(row => {
-            const cellStyle = row.highlight
-                ? `
-                    color: #fbbf24;
-                    font-weight: 800;
-                    border-top:
-                        2px solid
-                        rgba(245, 158, 11, 0.65);
-                    border-bottom:
-                        2px solid
-                        rgba(245, 158, 11, 0.65);
-                `
-                : '';
-
-            const rowStyle = row.highlight
-                ? `
-                    background:
-                        rgba(245, 158, 11, 0.10);
-                `
-                : '';
-
             return `
-                <tr style="${rowStyle}">
-                    <td style="${cellStyle}">
+                <tr class="${
+                    row.highlight
+                        ? 'performance-report-row-highlight'
+                        : ''
+                }">
+                    <td>
                         ${row.label}
                     </td>
-
-                    <td style="${cellStyle}">
+                    <td>
                         ${row.unit}
                     </td>
-
-                    <td style="${cellStyle}">
+                    <td>
                         ${formatValue(
                             getRowValue(row),
                             row.unit
@@ -18063,21 +18007,12 @@ function buildTwoColumnMasonryLayout(cardsHtml, containerId = '') {
     });
 
     return `
-        <div
-            ${containerId ? `id="${containerId}"` : ''}
-            style="
-                display: grid;
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-                gap: 1.5rem;
-                align-items: start;
-                margin-bottom: 2rem;
-            "
-        >
-            <div style="display: flex; flex-direction: column; gap: 1.5rem; min-width: 0;">
+        <div class="performance-report-grid">
+            <div class="performance-report-column">
                 ${leftColumn.join('')}
             </div>
 
-            <div style="display: flex; flex-direction: column; gap: 1.5rem; min-width: 0;">
+            <div class="performance-report-column">
                 ${rightColumn.join('')}
             </div>
         </div>
@@ -18435,15 +18370,12 @@ function renderPerformanceReportTables(site) {
     ];
 
     container.innerHTML = `
-        <h2
-            class="section-title"
-            style="margin-bottom: 1.5rem;"
-        >
+        <h2 class="section-title performance-report-heading">
             Site Performance Report
         </h2>
-
         ${buildTwoColumnMasonryLayout(performanceCards)}
     `;
+
 
     container.style.background = 'transparent';
     container.style.border = 'none';
@@ -19609,29 +19541,21 @@ function renderFinancialPerformanceTables(site) {
     const availableTariffPeriods =
         tariffPeriodStatus.availablePeriods;
 
+    
     const actualTariffWarningHtml =
         missingTariffPeriods.length > 0
             ? `
-                <div style="
-                    margin-bottom: 16px;
-                    padding: 12px 14px;
-                    border: 1px solid rgba(245, 158, 11, 0.55);
-                    border-radius: 10px;
-                    background: rgba(245, 158, 11, 0.10);
-                    color: #fbbf24;
-                    font-size: 0.9rem;
-                    line-height: 1.5;
-                ">
+                <div class="financial-warning">
                     <strong>
                         Actual tariff data is unavailable ${
                             availableTariffPeriods.length > 0
                                 ? 'for part of'
                                 : 'for'
                         } the selected time range:
-                    </strong>
                     ${missingTariffPeriods
                         .map(formatTariffPeriodKey)
                         .join(', ')}.
+                        </strong>
                     ${
                         availableTariffPeriods.length > 0
                             ? `
@@ -29106,9 +29030,7 @@ function populateDataExplorer() {
         if (!card) {
             card = document.createElement('div');
             card.id = `card_${config.id}`;
-            card.style.position = 'relative';
-            card.style.minHeight = '400px';
-            card.style.minWidth = '0';
+            card.className = 'explorer-chart-card';
             
                           const template = document.getElementById('siteExplorerCardTemplate');
               const fragment = template.content.cloneNode(true);
