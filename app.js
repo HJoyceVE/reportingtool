@@ -1070,7 +1070,7 @@ function openZoomModal(canvasId) {
             'grid';
 
         zoomChartLayout.style.gridTemplateColumns =
-            '560px 460px';
+            '520px 500px';
 
         zoomChartLayout.style.alignItems =
             'center';
@@ -1079,7 +1079,7 @@ function openZoomModal(canvasId) {
             'center';
 
         zoomChartLayout.style.gap =
-            '2.5rem';
+            '1rem';
 
         zoomChartLayout.style.width =
             '100%';
@@ -1155,7 +1155,7 @@ function openZoomModal(canvasId) {
             '1px solid rgba(255,255,255,0.1)';
 
         zoomDetails.style.fontSize =
-            '1rem';
+            '1.1rem';
 
         zoomDetails.style.lineHeight =
             '1.4';
@@ -1290,6 +1290,30 @@ async function init() {
         );
     }
 
+    document
+        .getElementById(
+            'profileTotalsButton'
+        )
+        ?.addEventListener(
+            'click',
+            () =>
+                setProfileAggregation(
+                    'total'
+                )
+        );
+
+    document
+        .getElementById(
+            'profileAveragesButton'
+        )
+        ?.addEventListener(
+            'click',
+            () =>
+                setProfileAggregation(
+                    'average'
+                )
+        );
+
     if (!state.selectedSite) {
         state.selectedSite = 'all';
     }
@@ -1365,6 +1389,8 @@ async function init() {
     // Automatically persist the state (helps save newly added or healed sites like The Christie)
     saveState();
     populateSiteSelect();
+    await loadAllRealSiteCSVs();
+    state.telemetryLoading = false;
     updateDashboard();
 
     // this is for when the selected site gets changed
@@ -1430,18 +1456,16 @@ async function init() {
         }
     });
 
-    await loadAllRealSiteCSVs();
-        state.telemetryLoading = false;
+    state.telemetryLoading = false;
 
-        // Restore the page the user was viewing.
-        showDashboardPage(state.viewMode);
+    // Restore the page the user was viewing.
+    showDashboardPage(state.viewMode);
 
-        if (state.viewMode === 'compare') {
-            renderCompareSitesPage();
-        } else {
-            updateDashboard();
-        }
-
+    if (state.viewMode === 'compare') {
+        renderCompareSitesPage();
+    } else {
+        updateDashboard();
+    }
 }
 
 function parseOptionalNumber(value) {
@@ -17660,172 +17684,83 @@ function renderSiteProfileChartsSection(site) {
         return;
     }
 
-    let aggregationControls =
+    const aggregationControls =
         document.getElementById(
             'profileAggregationControls'
         );
 
-    if (!aggregationControls) {
-        aggregationControls =
-            document.createElement('div');
-
-        aggregationControls.id =
-            'profileAggregationControls';
-
-
-
-        section.style.position = 'relative';
-
-        aggregationControls.style.cssText = `
-            position: absolute;
-            top: -0.25rem;
-            right: 0;
-            display: flex;
-            align-items: center;
-            width: fit-content;
-            padding: 0.3rem;
-            gap: 0.3rem;
-            background: rgba(15, 23, 42, 0.55);
-            border: 1px solid var(--border);
-            border-radius: 0.7rem;
-        `;
-
-        section.insertBefore(
-            aggregationControls,
-            grid
-        );
-    }
-
-    aggregationControls.replaceChildren();
-
-    if (!shouldShowIntervalPoints()) {
-        const makeAggregationButton = (
-            label,
-            mode
-        ) => {
-            const button =
-                document.createElement('button');
-
-            button.type = 'button';
-            button.className = 'btn';
-
-            button.textContent = label;
-
-            const isActive =
-                state.profileAggregation === mode;
-
-            button.style.cssText = `
-                padding: 0.6rem 1rem;
-                min-width: 120px;
-                border-radius: 0.5rem;
-                border: 1px solid ${
-                    isActive
-                        ? 'rgba(129, 140, 248, 0.55)'
-                        : 'transparent'
-                };
-                background: ${
-                    isActive
-                        ? 'rgba(129, 140, 248, 0.18)'
-                        : 'transparent'
-                };
-                color: ${
-                    isActive
-                        ? '#a5b4fc'
-                        : 'var(--text-muted)'
-                };
-                font-family: inherit;
-                font-size: 0.75rem;
-                font-weight: 600;
-                white-space: nowrap;
-                cursor: pointer;
-                box-shadow: ${
-                    isActive
-                        ? '0 0 10px rgba(129, 140, 248, 0.08)'
-                        : 'none'
-                };
-            `;
-
-            button.addEventListener(
-                'click',
-                () => setProfileAggregation(mode)
-            );
-
-            return button;
-        };
-
-        const totalsButton =
-            makeAggregationButton(
-                'Daily Totals',
-                'total'
-            );
-
-        const averagesButton =
-            makeAggregationButton(
-                'Daily Averages',
-                'average'
-            );
-
-        aggregationControls.append(
-            totalsButton,
-            averagesButton
+    const totalsButton =
+        document.getElementById(
+            'profileTotalsButton'
         );
 
+    const averagesButton =
+        document.getElementById(
+            'profileAveragesButton'
+        );
+
+    if (aggregationControls) {
         aggregationControls.style.display =
-            'flex';
-    } else {
-        aggregationControls.style.display =
-            'none';
+            shouldShowIntervalPoints()
+                ? 'none'
+                : 'flex';
     }
+
+    totalsButton?.classList.toggle(
+        'active',
+        state.profileAggregation === 'total'
+    );
+
+    averagesButton?.classList.toggle(
+        'active',
+        state.profileAggregation === 'average'
+    );
 
     grid.replaceChildren();
 
     chartCards.forEach(chart => {
-        const card =
-            document.createElement('div');
+        const template =
+            document.getElementById(
+                'siteProfileChartCardTemplate'
+            );
 
-        card.className = 'card';
-        card.style.cssText = `
-            padding: 1rem;
-            height: 350px;
-            cursor: zoom-in;
-        `;
+        const fragment =
+            template.content.cloneNode(true);
 
         const title =
-            document.createElement('p');
+            fragment.querySelector(
+                '.site-profile-chart-title'
+            );
 
-        title.className = 'metric-label';
-        title.textContent = chart.title;
+        const chartContainer =
+            fragment.querySelector(
+                '.site-profile-chart-container'
+            );
 
-    const chartContainer =
-        document.createElement('div');
+        const canvas =
+            fragment.querySelector(
+                'canvas'
+            );
 
-    chartContainer.style.height =
-        'calc(100% - 2rem)';
+        title.textContent =
+            chart.title;
 
-    const canvas =
-        document.createElement('canvas');
-
-    canvas.id = chart.id;
+        canvas.id =
+            chart.id;
 
     if (
         chart.id === 'dbLthwSplitChart' ||
         chart.id === 'dbChpRunTimeChart'
     ) {
-        chartContainer.style.display = 'grid';
-        chartContainer.style.gridTemplateColumns =
-            'minmax(220px, 0.9fr) minmax(260px, 1.1fr)';
-        chartContainer.style.alignItems = 'center';
-        chartContainer.style.gap = '2rem';
-
         const canvasContainer =
             document.createElement('div');
 
-        canvasContainer.style.cssText = `
-            position: relative;
-            width: 100%;
-            height: 100%;
-            min-height: 240px;
-        `;
+        canvasContainer.className =
+            'site-profile-detail-canvas';
+
+        chartContainer.classList.add(
+            'site-profile-detail-chart-container'
+        );
 
         const detailsContainer =
             document.createElement('div');
@@ -17835,16 +17770,8 @@ function renderSiteProfileChartsSection(site) {
                 ? 'dbLthwSplitDetails'
                 : 'dbChpRunTimeDetails';
 
-        detailsContainer.style.cssText = `
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            gap: 0.6rem;
-            font-size: 0.76rem;
-            line-height: 1.2;
-            white-space: nowrap;
-            height: 100%;
-        `;
+        detailsContainer.className =
+            'site-profile-detail-panel';
 
         canvasContainer.appendChild(canvas);
 
@@ -17855,9 +17782,8 @@ function renderSiteProfileChartsSection(site) {
     } else {
         chartContainer.appendChild(canvas);
     }
-
-    card.append(title, chartContainer);
-        grid.appendChild(card);
+    grid.appendChild(
+    fragment);
     });
 
     section.style.display = 'block';
@@ -18174,29 +18100,58 @@ function renderPerformanceReportTables(site) {
         );
 
     if (periodRows.length === 0) {
-        container.innerHTML = `
-            <h2
-                class="section-title"
-                style="margin-bottom: 1rem;"
-            >
-                Site Performance Report
-            </h2>
+        const template =
+            document.getElementById(
+                'chartNoDataStateTemplate'
+            );
 
-            <div
-                class="no-data-state"
-                style="
-                    min-height: 80px;
-                    height: auto;
-                "
-            >
-                ${getNoTelemetryMessage(site)}
-            </div>
-        `;
+        if (!template) {
+            console.error(
+                'Missing chartNoDataStateTemplate'
+            );
 
-        container.style.background = 'transparent';
-        container.style.border = 'none';
-        container.style.padding = '0';
-        container.style.display = 'block';
+            return;
+        }
+
+        const noData =
+            template.content
+                .cloneNode(true)
+                .querySelector(
+                    '.no-data-state'
+                );
+
+        noData.classList.add(
+            'report-no-data'
+        );
+
+        noData.textContent =
+            getNoTelemetryMessage(site);
+
+        const title =
+            document.createElement('h2');
+
+        title.className =
+            'section-title';
+
+        title.textContent =
+            'Site Performance Report';
+
+        container.replaceChildren(
+            title,
+            noData
+        );
+
+        container.style.background =
+            'transparent';
+
+        container.style.border =
+            'none';
+
+        container.style.padding =
+            '0';
+
+        container.style.display =
+            'block';
 
         return;
     }
@@ -18578,9 +18533,6 @@ function renderFinancialPerformanceTables(site) {
             site.hourly || []
         );
 
-    const noTelemetry =
-        periodRows.length === 0;
-
     if (periodRows.length === 0) {
         const sectionTpl =
             document.getElementById(
@@ -18590,32 +18542,76 @@ function renderFinancialPerformanceTables(site) {
         const fragment =
             sectionTpl.content.cloneNode(true);
 
-        fragment.querySelector(
-            '.financial-mode-buttons'
-        ).innerHTML = `
-            ${buildFinancialModeButton(
-                'contractual',
-                'Contractual Savings'
-            )}
-            ${buildFinancialModeButton(
-                'actual',
-                'Actual-Tariff Savings'
-            )}
-        `;
+        const contractualButton =
+            fragment.querySelector(
+                '#financialContractualButton'
+            );
+
+        const actualButton =
+            fragment.querySelector(
+                '#financialActualButton'
+            );
+
+        contractualButton?.addEventListener(
+            'click',
+            () =>
+                setFinancialSavingsMode(
+                    'contractual'
+                )
+        );
+
+        actualButton?.addEventListener(
+            'click',
+            () =>
+                setFinancialSavingsMode(
+                    'actual'
+                )
+        );
+
+        contractualButton?.classList.toggle(
+            'active',
+            financialSavingsMode ===
+                'contractual'
+        );
+
+        actualButton?.classList.toggle(
+            'active',
+            financialSavingsMode ===
+                'actual'
+        );
+
+        const noDataTemplate =
+            document.getElementById(
+                'chartNoDataStateTemplate'
+            );
+
+        if (!noDataTemplate) {
+            console.error(
+                'Missing chartNoDataStateTemplate'
+            );
+
+            return;
+        }
+
+        const noData =
+            noDataTemplate.content
+                .cloneNode(true)
+                .querySelector(
+                    '.no-data-state'
+                );
+
+        noData.classList.add(
+            'report-no-data'
+        );
+
+        noData.textContent =
+            getNoTelemetryMessage(site);
 
         fragment.querySelector(
             '.financial-tables-slot'
-        ).innerHTML = `
-           <div
-                class="no-data-state"
-                style="
-                    min-height: 80px;
-                    height: auto;
-                "
-            >
-                ${getNoTelemetryMessage(site)}
-            </div>
-        `;
+        ).replaceChildren(
+            noData
+        );
 
         container.replaceChildren(
             fragment
@@ -19674,10 +19670,43 @@ function renderFinancialPerformanceTables(site) {
     const sectionTpl = document.getElementById('financialPerformanceSectionTemplate');
     const fragment = sectionTpl.content.cloneNode(true);
 
-    fragment.querySelector('.financial-mode-buttons').innerHTML = `
-        ${buildFinancialModeButton('contractual', 'Contractual Savings')}
-        ${buildFinancialModeButton('actual', 'Actual-Tariff Savings')}
-    `;
+    const contractualButton =
+        fragment.querySelector(
+            '#financialContractualButton'
+        );
+
+    const actualButton =
+        fragment.querySelector(
+            '#financialActualButton'
+        );
+
+    contractualButton?.addEventListener(
+        'click',
+        () =>
+            setFinancialSavingsMode(
+                'contractual'
+            )
+    );
+
+    actualButton?.addEventListener(
+        'click',
+        () =>
+            setFinancialSavingsMode(
+                'actual'
+            )
+    );
+
+    contractualButton?.classList.toggle(
+        'active',
+        financialSavingsMode ===
+            'contractual'
+    );
+
+    actualButton?.classList.toggle(
+        'active',
+        financialSavingsMode ===
+            'actual'
+    );
 
     fragment.querySelector('.financial-tables-slot').innerHTML =
         financialSavingsMode === 'actual'
@@ -19695,48 +19724,6 @@ function renderFinancialPerformanceTables(site) {
     container.replaceChildren(fragment);
     container.style.display = 'block';
 
-}
-
-function buildFinancialModeButton(
-    mode,
-    label
-) {
-    const isActive =
-        financialSavingsMode === mode;
-
-    return `
-        <button
-            type="button"
-            onclick="
-                setFinancialSavingsMode(
-                    '${mode}'
-                )
-            "
-            style="
-                padding: 0.55rem 0.9rem;
-                border: 0;
-                border-radius: 0.45rem;
-                background:
-                    ${
-                        isActive
-                            ? 'rgba(245, 158, 11, 0.22)'
-                            : 'transparent'
-                    };
-                color:
-                    ${
-                        isActive
-                            ? '#fbbf24'
-                            : 'var(--text-muted)'
-                    };
-                font-family: inherit;
-                font-size: 0.78rem;
-                font-weight: 600;
-                cursor: pointer;
-            "
-        >
-            ${label}
-        </button>
-    `;
 }
 
 // 24h and custom times of a week and under groups telemetry by half-hour; other presets group by day.
@@ -19933,28 +19920,32 @@ function renderNoDataCharts(
             chartContainer.style.position =
                 'relative';
 
-            const noData =
-                document.createElement(
-                    'div'
+            const template =
+                document.getElementById(
+                    'chartNoDataStateTemplate'
                 );
 
-            noData.className =
-                'no-data-state';
+            if (!template) {
+                console.error(
+                    'Missing chartNoDataStateTemplate'
+                );
+
+                return;
+            }
+
+            const noData =
+                template.content
+                    .cloneNode(true)
+                    .querySelector(
+                        '.no-data-state'
+                    );
 
             noData.textContent =
                 msg;
 
-            noData.style.cssText = `
-                position: absolute;
-                inset: 0;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                width: 100%;
-                height: 100%;
-                box-sizing: border-box;
-                text-align: center;
-            `;
+            noData.classList.add(
+                'detailed-chart-no-data'
+            );
 
             chartContainer.appendChild(
                 noData
@@ -19970,25 +19961,28 @@ function renderNoDataCharts(
         canvas.style.display =
             'none';
 
-        const noData =
-            document.createElement(
-                'div'
+        const template =
+            document.getElementById(
+                'chartNoDataStateTemplate'
             );
 
-        noData.className =
-            'no-data-state';
+        if (!template) {
+            console.error(
+                'Missing chartNoDataStateTemplate'
+            );
+
+            return;
+        }
+
+        const noData =
+            template.content
+                .cloneNode(true)
+                .querySelector(
+                    '.no-data-state'
+                );
 
         noData.textContent =
             msg;
-
-        noData.style.display =
-            'flex';
-
-        noData.style.width =
-            '100%';
-
-        noData.style.height =
-            '100%';
 
         chartContainer.appendChild(
             noData
@@ -23619,20 +23613,6 @@ function renderComparisonFinancialSummary() {
 
     const sitesWithFinancialData = selectedSites;
 
-    const contractualTariffSiteCount =
-        selectedSites.filter(site =>
-            Number.isFinite(
-                calculateOverallContractualSavings(site)
-            )
-        ).length;
-
-    const actualTariffSiteCount =
-        selectedSites.filter(site =>
-            Number.isFinite(
-                calculateOverallActualTariffSavings(site)
-            )
-        ).length;
-
     const availability =
         document.getElementById(
             'comparisonFinancialAvailability'
@@ -23716,90 +23696,81 @@ function renderComparisonFinancialSummary() {
                 : 'var(--success)';
         };
 
-        const card = document.createElement('div');
+        const template =
+            document.getElementById(
+                'comparisonFinancialCardTemplate'
+            );
 
-        card.style.cssText = `
-            background: rgba(30, 41, 59, 0.4);
-            border: 1px solid var(--border);
-            border-radius: 0.75rem;
-            padding: 1.2rem;
-            backdrop-filter: blur(12px);
-        `;
+        const fragment =
+            template.content.cloneNode(true);
 
-        const title = document.createElement('h3');
+        const title =
+            fragment.querySelector(
+                '.comparison-financial-title'
+            );
 
-        title.style.cssText = `
-            font-size: 0.9rem;
-            color: ${colour};
-            margin-bottom: 1rem;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-        `;
+        const marker =
+            fragment.querySelector(
+                '.comparison-financial-marker'
+            );
 
-        const colourMarker = document.createElement('span');
+        const siteName =
+            fragment.querySelector(
+                '.comparison-financial-site-name'
+            );
 
-        colourMarker.style.cssText = `
-            display: inline-block;
-            width: 8px;
-            height: 8px;
-            flex: 0 0 8px;
-            border-radius: 50%;
-            background: ${colour};
-        `;
+        const contractualValue =
+            fragment.querySelector(
+                '.comparison-contractual-value'
+            );
 
-        const siteName = document.createElement('span');
-        siteName.textContent = site.name;
+        const actualValue =
+            fragment.querySelector(
+                '.comparison-actual-value'
+            );
 
-        title.append(colourMarker, siteName);
+        const contractualSavings =
+            calculateOverallContractualSavings(
+                site
+            );
 
-        const values = document.createElement('div');
+        const actualSavings =
+            calculateOverallActualTariffSavings(
+                site
+            );
 
-        values.style.cssText = `
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 1rem;
-        `;
+        title.style.color =
+            colour;
 
-        const addValue = (label, value) => {
-            const block = document.createElement('div');
+        marker.style.background =
+            colour;
 
-            const labelElement = document.createElement('p');
-            labelElement.textContent = label;
+        siteName.textContent =
+            site.name;
 
-            labelElement.style.cssText = `
-                font-size: 0.65rem;
-                color: var(--text-muted);
-                text-transform: uppercase;
-            `;
+        contractualValue.textContent =
+            formatCurrency(
+                contractualSavings
+            );
 
-            const valueElement = document.createElement('p');
-            valueElement.textContent = formatCurrency(value);
+        contractualValue.style.color =
+            valueColour(
+                contractualSavings
+            );
 
-            valueElement.style.cssText = `
-                font-size: 1.25rem;
-                font-weight: 700;
-                color: ${valueColour(value)};
-            `;
+        actualValue.textContent =
+            formatCurrency(
+                actualSavings
+            );
 
-            block.append(labelElement, valueElement);
-            values.appendChild(block);
-        };
+        actualValue.style.color =
+            valueColour(
+                actualSavings
+            );
 
-        addValue(
-            'Contractual Savings',
-            calculateOverallContractualSavings(site)
+        container.appendChild(
+            fragment
         );
-
-        addValue(
-            'Actual Tariff Savings',
-            calculateOverallActualTariffSavings(site)
-        );
-
-        card.append(title, values);
-        container.appendChild(card);
     });
 }
 
@@ -23842,13 +23813,7 @@ function renderComparisonKpiSummary() {
 
     metricHeading.textContent = 'KPI Metric';
 
-    metricHeading.style.cssText = `
-        padding: 0.75rem;
-        text-align: left;
-        color: var(--text-muted);
-        border-bottom: 1px solid rgba(255,255,255,0.1);
-        min-width: 220px;
-    `;
+    metricHeading.className = 'comparison-kpi-heading';
 
     headerRow.appendChild(metricHeading);
 
@@ -23858,13 +23823,9 @@ function renderComparisonKpiSummary() {
 
         siteHeading.textContent = site.name;
 
-        siteHeading.style.cssText = `
-            padding: 0.75rem;
-            text-align: left;
-            color: ${colour};
-            border-bottom: 1px solid rgba(255,255,255,0.1);
-            min-width: 180px;
-        `;
+        siteHeading.className = 'comparison-kpi-site-heading';
+
+        siteHeading.style.color = colour;
 
         headerRow.appendChild(siteHeading);
     });
@@ -24073,12 +24034,7 @@ function renderComparisonKpiSummary() {
 
         labelCell.textContent = kpi.label;
 
-        labelCell.style.cssText = `
-            padding: 0.75rem;
-            font-weight: 600;
-            color: white;
-            border-bottom: 1px solid rgba(255,255,255,0.03);
-        `;
+        labelCell.className = 'comparison-kpi-label';
 
         row.appendChild(labelCell);
 
@@ -24089,13 +24045,7 @@ function renderComparisonKpiSummary() {
             valueCell.textContent =
                 kpi.value(site);
 
-            valueCell.style.cssText = `
-                padding: 0.75rem;
-                color: white;
-                border-bottom:
-                    1px solid rgba(255,255,255,0.03);
-                font-variant-numeric: tabular-nums;
-            `;
+            valueCell.className ='comparison-kpi-value';
 
             row.appendChild(valueCell);
         });
@@ -24158,44 +24108,16 @@ function renderCompareSitesPage() {
                 : 'flex';
     }
 
-    const styleAggregationButton = (
-        button,
-        active
-    ) => {
-        if (!button) {
-            return;
-        }
-
-        button.style.border =
-            active
-                ? '1px solid rgba(129, 140, 248, 0.55)'
-                : '1px solid transparent';
-
-        button.style.background =
-            active
-                ? 'rgba(129, 140, 248, 0.18)'
-                : 'transparent';
-
-        button.style.color =
-            active
-                ? '#a5b4fc'
-                : 'var(--text-muted)';
-
-        button.style.fontSize =
-            '0.75rem';
-
-        button.style.fontWeight =
-            '600';
-    };
-
-    styleAggregationButton(
-        totalsButton,
-        state.profileAggregation === 'total'
+    totalsButton?.classList.toggle(
+        'active',
+        state.profileAggregation ===
+            'total'
     );
 
-    styleAggregationButton(
-        averagesButton,
-        state.profileAggregation === 'average'
+    averagesButton?.classList.toggle(
+        'active',
+        state.profileAggregation ===
+            'average'
     );
 
     const currentTitleEl = document.getElementById('currentSiteTitle');
@@ -24346,13 +24268,6 @@ function updateComparisonChartDataNote(
 
         note.className =
             'comparison-data-note';
-
-        note.style.cssText = `
-            margin: 0.35rem 0 0;
-            color: #fbbf24;
-            font-size: 0.72rem;
-            line-height: 1.35;
-        `;
 
         const title =
             card.querySelector(
@@ -29522,7 +29437,7 @@ function renderChartInstance(id) {
                                 ? formatBucketLabel(key)
                                 : '';
                         },
-                        
+
                         maxRotation:
                             showIntervalPoints
                                 ? 45
