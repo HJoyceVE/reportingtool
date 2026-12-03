@@ -164,6 +164,14 @@
             font-weight: 500;
         }
 
+        .comparison-data-note {
+            display: none;
+            margin: 0.35rem 0 0;
+            color: #fbbf24;
+            font-size: 0.72rem;
+            line-height: 1.35;
+        }
+
         .comparison-site-chip {
             display: inline-flex;
             align-items: center;
@@ -235,9 +243,19 @@
             min-width: 110px;
             height: 30px;
             padding: 0 0.75rem;
+            border: 1px solid transparent;
             border-radius: 0.4rem;
+            background: transparent;
+            color: var(--text-muted);
             font-size: 0.72rem;
+            font-weight: 600;
             white-space: nowrap;
+        }
+
+        .comparison-aggregation-controls .btn.active {
+            border-color: rgba(129, 140, 248, 0.55);
+            background: rgba(129, 140, 248, 0.18);
+            color: #a5b4fc;
         }
 
         .comparison-chart-grid > .card {
@@ -265,6 +283,93 @@
             width: 100%;
             min-width: 0;
             height: 350px;
+        }
+
+        .comparison-financial-card {
+            background: rgba(30, 41, 59, 0.4);
+            border: 1px solid var(--border);
+            border-radius: 0.75rem;
+            padding: 1.2rem;
+            backdrop-filter: blur(12px);
+        }
+
+        .comparison-financial-title {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 1rem;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .comparison-financial-marker {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            flex: 0 0 8px;
+            border-radius: 50%;
+        }
+
+        .comparison-financial-values {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+        }
+
+        .comparison-financial-label {
+            font-size: 0.65rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+        }
+
+        .comparison-financial-value {
+            font-size: 1.25rem;
+            font-weight: 700;
+        }
+
+        .comparison-kpi-heading,
+        .comparison-kpi-site-heading {
+            padding: 0.75rem;
+            text-align: left;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .comparison-kpi-heading {
+            min-width: 220px;
+            color: var(--text-muted);
+        }
+
+        .comparison-kpi-site-heading {
+            min-width: 180px;
+        }
+
+        .comparison-kpi-label,
+        .comparison-kpi-value {
+            padding: 0.75rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+        }
+
+        .comparison-kpi-label {
+            font-weight: 600;
+            color: white;
+        }
+
+        .comparison-kpi-value {
+            color: #e2e8f0;
+        }
+
+        .no-data-state.detailed-chart-no-data {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            box-sizing: border-box;
+        }
+
+        .no-data-state.report-no-data {
+            min-height: 80px;
+            height: auto;
         }
 
         .explorer-card-controls {
@@ -436,6 +541,110 @@
             flex: 0 0 auto;
             margin-top: 0.1rem;
             color: #818cf8;
+        }
+
+        #siteProfileChartsSection {
+            position: relative;
+        }
+        
+        .profile-aggregation-controls {
+            position: absolute;
+            top: -0.25rem;
+            right: 0;
+            display: none;
+            align-items: center;
+            width: fit-content;
+            padding: 0.3rem;
+            gap: 0.3rem;
+            background: rgba(15, 23, 42, 0.55);
+            border: 1px solid var(--border);
+            border-radius: 0.7rem;
+        }
+
+        .profile-aggregation-btn {
+            padding: 0.6rem 1rem;
+            min-width: 120px;
+            border-radius: 0.5rem;
+            border: 1px solid transparent;
+            background: transparent;
+            color: var(--text-muted);
+            font-family: inherit;
+            font-size: 0.75rem;
+            font-weight: 600;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+
+        .profile-aggregation-btn.active {
+            border-color: rgba(129, 140, 248, 0.55);
+            background: rgba(129, 140, 248, 0.18);
+            color: #a5b4fc;
+            box-shadow: 0 0 10px rgba(129, 140, 248, 0.08);
+        }
+
+        .financial-mode-buttons {
+            display: inline-flex;
+            gap: 0.25rem;
+            padding: 0.25rem;
+            border: 1px solid rgba(245, 158, 11, 0.25);
+            border-radius: 0.65rem;
+            background: rgba(15, 23, 42, 0.65);
+        }
+
+        .financial-mode-button {
+            padding: 0.55rem 0.9rem;
+            border: 0;
+            border-radius: 0.45rem;
+            background: transparent;
+            color: var(--text-muted);
+            font-family: inherit;
+            font-size: 0.78rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .financial-mode-button.active {
+            background: rgba(245, 158, 11, 0.22);
+            color: #fbbf24;
+        }
+
+        .site-profile-chart-card {
+            padding: 1rem;
+            height: 350px;
+            cursor: zoom-in;
+        }
+
+        .site-profile-chart-container {
+            height: calc(100% - 2rem);
+        }
+
+        .site-profile-detail-chart-container {
+            display: grid;
+            grid-template-columns:
+                minmax(220px, 0.9fr)
+                minmax(260px, 1.1fr);
+            align-items: center;
+            gap: 2rem;
+            box-sizing: border-box;
+        }
+
+        .site-profile-detail-canvas {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            min-height: 240px;
+            align-self: center;
+        }
+
+        .site-profile-detail-panel {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 0.6rem;
+            font-size: 0.95rem;
+            line-height: 1.2;
+            white-space: nowrap;
+            height: 100%;
         }
 
         @media (max-width: 800px) {
@@ -1320,6 +1529,26 @@
             <h2 class="section-title">
                 Site Performance Profiles
             </h2>
+            <div
+                id="profileAggregationControls"
+                class="profile-aggregation-controls"
+            >
+                <button
+                    id="profileTotalsButton"
+                    type="button"
+                    class="btn profile-aggregation-btn"
+                >
+                    Daily Totals
+                </button>
+
+                <button
+                    id="profileAveragesButton"
+                    type="button"
+                    class="btn profile-aggregation-btn"
+                >
+                    Daily Averages
+                </button>
+            </div>
 
             <div
                 id="siteProfileChartsGrid"
@@ -1774,6 +2003,43 @@
     </div>
 
     <template id="comparisonSiteChipTemplate"><div class="comparison-site-chip"><span class="comparison-site-chip-name"></span><button type="button" class="comparison-site-chip-remove">&times;</button></div></template>
+    <template id="comparisonFinancialCardTemplate">
+        <div class="comparison-financial-card">
+            <h3 class="comparison-financial-title">
+                <span class="comparison-financial-marker"></span>
+                <span class="comparison-financial-site-name"></span>
+            </h3>
+
+            <div class="comparison-financial-values">
+                <div>
+                    <p class="comparison-financial-label">
+                        Contractual Savings
+                    </p>
+                    <p
+                        class="comparison-financial-value comparison-contractual-value"
+                    ></p>
+                </div>
+
+                <div>
+                    <p class="comparison-financial-label">
+                        Actual Tariff Savings
+                    </p>
+                    <p
+                        class="comparison-financial-value comparison-actual-value"
+                    ></p>
+                </div>
+            </div>
+        </div>
+    </template>
+    <template id="siteProfileChartCardTemplate">
+        <div class="card site-profile-chart-card">
+            <p class="metric-label site-profile-chart-title"></p>
+
+            <div class="site-profile-chart-container">
+                <canvas></canvas>
+            </div>
+        </div>
+    </template>
     <template id="siteExplorerCardTemplate"><div class="explorer-card-controls"><select class="select-site site-explorer-metric"></select><select class="select-site site-explorer-type"><option value="line">Line</option><option value="bar">Bar</option></select><button type="button" class="btn explorer-remove site-explorer-remove" title="Remove graph"><i data-lucide="trash-2"></i></button></div><div class="explorer-canvas-wrap"><canvas></canvas></div></template>
         <!-- Reusable Performance Report Table Card (Forecast / Actual / Variance) -->
     <template id="performanceTableCardTemplate">
@@ -1850,17 +2116,23 @@
                     </p>
                 </div>
 
-                <div
-                    class="financial-mode-buttons"
-                    style="
-                        display: inline-flex;
-                        gap: 0.25rem;
-                        padding: 0.25rem;
-                        border: 1px solid rgba(245, 158, 11, 0.25);
-                        border-radius: 0.65rem;
-                        background: rgba(15, 23, 42, 0.65);
-                    "
-                ></div>
+                <div class="financial-mode-buttons">
+                    <button
+                        id="financialContractualButton"
+                        type="button"
+                        class="financial-mode-button"
+                    >
+                        Contractual Savings
+                    </button>
+
+                    <button
+                        id="financialActualButton"
+                        type="button"
+                        class="financial-mode-button"
+                    >
+                        Actual-Tariff Savings
+                    </button>
+                </div>
             </div>
 
             <div class="financial-tables-slot"></div>
