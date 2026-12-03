@@ -50,7 +50,9 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<style>
+
+    <style>
+    /* CSS Styles */
         .comparison-page,
         .comparison-section {
             width: 100%;
@@ -61,6 +63,21 @@
         .comparison-page {
             padding: 0;
             background: transparent;
+        }
+
+        #compareSitesPage {
+            display: none;
+        }
+
+        #comparisonContent {
+            display: none;
+        }
+
+        .comparison-financial-summary-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 1.5rem;
+            margin-top: 1rem;
         }
 
         /* Back button belongs at the very top-right of the comparison page. */
@@ -149,6 +166,12 @@
             margin: 0;
         }
 
+        .comparison-kpi-table {
+            width: 100%;
+            min-width: 700px;
+            border-collapse: collapse;
+        }
+
         #comparisonFinancialSummaryCards,
         .comparison-section > .table-container,
         .comparison-chart-grid {
@@ -196,6 +219,7 @@
             border-radius: 0.75rem;
             color: var(--text-muted);
             text-align: center;
+            margin-top: 1rem;
         }
 
         .comparison-chart-grid {
@@ -345,9 +369,11 @@
         }
 
         .comparison-kpi-label,
+
         .comparison-kpi-value {
             padding: 0.75rem;
             border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+            color: #e2e8f0;
         }
 
         .comparison-kpi-label {
@@ -355,8 +381,9 @@
             color: white;
         }
 
-        .comparison-kpi-value {
-            color: #e2e8f0;
+        .comparison-kpi-table-wrap {
+            margin-top: 1rem;
+            overflow-x: auto;
         }
 
         .no-data-state.detailed-chart-no-data {
@@ -375,6 +402,12 @@
         .explorer-card-controls {
             margin-bottom: 1rem;
             flex-wrap: nowrap;
+        }
+
+        .explorer-chart-card {
+            position: relative;
+            min-width: 0;
+            min-height: 400px;
         }
 
         .explorer-card-controls .select-site {
@@ -406,6 +439,96 @@
             border: 1px solid rgba(239, 68, 68, 0.2);
             background: rgba(239, 68, 68, 0.1);
             color: #ef4444;
+        }
+
+        .explorer-section {
+            margin-top: 3rem;
+            margin-bottom: 4rem;
+            padding: 1.5rem;
+            border: 1px solid var(--border);
+            border-radius: 1rem;
+            background: var(--bg-card);
+        }
+
+        .explorer-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+            flex-wrap: wrap;
+            margin-bottom: 0.5rem;
+        }
+
+        .explorer-heading {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+            margin-bottom: 0;
+        }
+
+        .explorer-site-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.25rem 0.75rem;
+            border: 1px solid rgba(129, 140, 248, 0.3);
+            border-radius: 2rem;
+            background: rgba(129, 140, 248, 0.15);
+            color: #a5b4fc;
+            font-size: 0.8rem;
+            font-weight: normal;
+            vertical-align: middle;
+        }
+
+        .explorer-site-badge-icon {
+            width: 12px;
+            height: 12px;
+            color: #a5b4fc;
+        }
+
+        .explorer-add-button {
+            height: 38px;
+            padding: 0 1.5rem;
+            font-size: 0.9rem;
+        }
+
+        .explorer-add-icon {
+            width: 16px;
+            margin-right: 0.5rem;
+            vertical-align: middle;
+        }
+
+        .explorer-explanation {
+            max-width: 90%;
+            margin-top: 0.5rem;
+            margin-bottom: 1.5rem;
+            color: var(--text-muted);
+            font-size: 0.875rem;
+            line-height: 1.6;
+        }
+
+        .explorer-charts-grid {
+            display: grid;
+            grid-template-columns:
+                repeat(auto-fit, minmax(min(100%, 600px), 1fr));
+            gap: 1.5rem;
+        }
+
+        .explorer-empty-state {
+            display: none;
+            flex-direction: column;
+            gap: 1rem;
+            padding: 4rem;
+            color: var(--text-muted);
+            text-align: center;
+        }
+
+        .explorer-empty-icon {
+            width: 48px;
+            height: 48px;
+            margin: 0 auto;
+            opacity: 0.3;
         }
 
         .supporting-data-list {
@@ -502,6 +625,11 @@
         background: rgba(30, 41, 59, 0.3);
         }
 
+        .manage-site-source {
+            margin: 0.35rem 0 0;
+            font-size: 0.75rem;
+        }
+
         .manage-site-header {
             display: flex;
             width: 100%;
@@ -543,8 +671,15 @@
             color: #818cf8;
         }
 
+        .header-actions {
+            display: flex;
+            gap: 1rem;
+        }
+
         #siteProfileChartsSection {
             position: relative;
+            display: none;
+            margin-bottom: 2rem;
         }
         
         .profile-aggregation-controls {
@@ -614,6 +749,12 @@
             cursor: zoom-in;
         }
 
+        .site-profile-charts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr));
+            gap: 1.5rem;
+        }
+
         .site-profile-chart-container {
             height: calc(100% - 2rem);
         }
@@ -645,6 +786,150 @@
             line-height: 1.2;
             white-space: nowrap;
             height: 100%;
+        }
+
+        .performance-report-row-highlight {
+            background:
+                rgba(245, 158, 11, 0.10);
+        }
+
+        .performance-report-section-row td {
+            padding: 0.75rem;
+            color: #a5b4fc;
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            background: rgba(99, 102, 241, 0.08);
+            border-top: 1px solid rgba(129, 140, 248, 0.22);
+            border-bottom: 1px solid rgba(129, 140, 248, 0.12);
+        }
+
+        .performance-report-heading {
+            margin-bottom: 1.5rem;
+        }
+
+        .performance-report-row-highlight > td {
+            color: #fbbf24;
+            font-weight: 800;
+            border-top:
+                2px solid
+                rgba(245, 158, 11, 0.65);
+            border-bottom:
+                2px solid
+                rgba(245, 158, 11, 0.65);
+        }
+
+        .performance-report-card {
+            padding: 1.25rem;
+            min-width: 0;
+            width: 100%;
+            margin: 0;
+        }
+
+        .performance-report-title {
+            margin: 0 0 1rem;
+            color: var(--primary);
+            font-size: 0.95rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .performance-report-table-wrap {
+            overflow-x: auto;
+        }
+
+        .performance-report-table {
+            width: 100%;
+            font-size: 0.8rem;
+        }
+
+        .performance-report-grid {
+            display: grid;
+            grid-template-columns:
+                repeat(2, minmax(0, 1fr));
+            gap: 1.5rem;
+            align-items: start;
+        }
+
+        .performance-report-column {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            min-width: 0;
+        }
+
+        .financial-warning {
+            margin-bottom: 1rem;
+            padding: 0.75rem 0.875rem;
+            border: 1px solid rgba(245, 158, 11, 0.55);
+            border-radius: 0.625rem;
+            background: rgba(245, 158, 11, 0.10);
+            color: #fbbf24;
+            font-size: 0.9rem;
+            line-height: 1.5;
+        }
+
+        .financial-performance-section {
+            padding-top: 2rem;
+            border-top: 1px solid var(--border);
+        }
+
+        .financial-performance-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1.5rem;
+            flex-wrap: wrap;
+            margin-bottom: 1.5rem;
+        }
+
+        .financial-performance-heading {
+            margin: 0 0 0.25rem;
+        }
+
+        .financial-performance-subtitle {
+            margin: 0;
+            color: var(--text-muted);
+            font-size: 0.8rem;
+        }
+
+        .actual-tariff-empty {
+            width: 100%;
+            padding: 1.25rem;
+            margin-bottom: 2rem;
+            color: var(--text-muted);
+        }
+
+        #financialPerformanceSection {
+            display: none;
+            margin-top: 2.5rem;
+            margin-bottom: 2rem;
+        }
+
+        .summary-metric-card {
+            cursor: default;
+            border: 1px solid var(--border);
+        }
+
+        .summary-metric-card-delay-1 {
+            animation-delay: 0.1s;
+        }
+
+        .summary-metric-card-delay-2 {
+            animation-delay: 0.2s;
+        }
+
+        .summary-metric-card-delay-3 {
+            animation-delay: 0.25s;
+        }
+
+        .summary-metric-card-delay-4 {
+            animation-delay: 0.3s;
+        }
+
+        .summary-metric-card-delay-5 {
+            animation-delay: 0.4s;
         }
 
         @media (max-width: 800px) {
@@ -696,7 +981,6 @@
             }
         }
 
-    
         .portfolio-regional-overview {
             width: 100%;
             min-width: 0;
@@ -765,7 +1049,6 @@
                 grid-template-columns: 1fr;
             }
         }
-
 
         /* Dashboard Home spacing refinements */
         #leagueTableSection {
@@ -1107,14 +1390,19 @@
                 <h1 id="currentSiteTitle"></h1>
                 <p class="text-muted" id="dateRangeSubtitle"></p>
             </div>
-            <div style="display: flex; gap: 1rem;">
-                <button id="extractDataButton" class="btn btn-outline" onclick="extractData()">
-                    <i data-lucide="file-text"></i> Export Selected Period Data
+            <div class="header-actions">
+                <button
+                    id="extractDataButton"
+                    class="btn btn-outline"
+                    onclick="extractData()"
+                >
+                    <i data-lucide="file-text"></i>
+                    Export Selected Period Data
                 </button>
             </div>
         </header>
 
-        <div id="compareSitesPage" style="display: none;">
+        <div id="compareSitesPage">
             <section class="comparison-page">
                 <div class="comparison-top-row">
                     <button
@@ -1160,12 +1448,11 @@
                 <div
                     id="comparisonEmptyState"
                     class="comparison-empty-state"
-                    style="margin-top: 1rem;"
                 >
                     Add at least one more site to begin comparison.
                 </div>
 
-                <div id="comparisonContent" style="display: none;">
+                <div id="comparisonContent">
                     <section
                         id="comparisonFinancialSummarySection"
                         class="comparison-section"
@@ -1177,13 +1464,7 @@
                         ></p>
                         <div
                             id="comparisonFinancialSummaryCards"
-                            style="
-                                display: grid;
-                                grid-template-columns:
-                                    repeat(auto-fit, minmax(320px, 1fr));
-                                gap: 1.5rem;
-                                margin-top: 1rem;
-                            "
+                            class="comparison-financial-summary-grid"
                         ></div>
                     </section>
 
@@ -1192,17 +1473,10 @@
                         class="comparison-section"
                     >
                         <h2 class="section-title">Key Operational KPI Comparison</h2>
-                        <div
-                            class="table-container"
-                            style="margin-top: 1rem; overflow-x: auto;"
-                        >
+                        <div class="table-container comparison-kpi-table-wrap">
                             <table
                                 id="comparisonKpiSummaryTable"
-                                style="
-                                    width: 100%;
-                                    min-width: 700px;
-                                    border-collapse: collapse;
-                                "
+                                class="comparison-kpi-table"
                             >
                                 <thead id="comparisonKpiSummaryHead"></thead>
                                 <tbody id="comparisonKpiSummaryBody"></tbody>
@@ -1307,13 +1581,7 @@
 
         <!-- Metric Summary -->
         <div class="card-grid">
-            <div
-                class="card animate-fade"
-                style="
-                    cursor: default;
-                    border: 1px solid var(--border);
-                "
-            >
+        <div class="card animate-fade summary-metric-card">
                 <p class="metric-label">
                     Electrical Load
                 </p>
@@ -1330,14 +1598,7 @@
                 </div>
             </div>
 
-            <div
-                class="card animate-fade"
-                style="
-                    animation-delay: 0.1s;
-                    cursor: default;
-                    border: 1px solid var(--border);
-                "
-            >
+            <div class="card animate-fade summary-metric-card summary-metric-card-delay-1">
                 <p class="metric-label">
                     Thermal Load
                 </p>
@@ -1354,14 +1615,7 @@
                 </div>
             </div>
 
-                        <div
-                class="card animate-fade"
-                style="
-                    animation-delay: 0.2s;
-                    cursor: default;
-                    border: 1px solid var(--border);
-                "
-            >
+            <div class="card animate-fade summary-metric-card summary-metric-card-delay-2">
                 <p class="metric-label">
                     Contractual Carbon Saved
                 </p>
@@ -1378,14 +1632,7 @@
                 </div>
             </div>
 
-            <div
-                class="card animate-fade"
-                style="
-                    animation-delay: 0.25s;
-                    cursor: default;
-                    border: 1px solid var(--border);
-                "
-            >
+            <div class="card animate-fade summary-metric-card summary-metric-card-delay-3">
                 <p class="metric-label">
                     Actual Carbon Saved
                 </p>
@@ -1402,14 +1649,7 @@
                 </div>
             </div>
 
-            <div
-                class="card animate-fade"
-                style="
-                    animation-delay: 0.3s;
-                    cursor: default;
-                    border: 1px solid var(--border);
-                "
-            >
+            <div class="card animate-fade summary-metric-card summary-metric-card-delay-4">
                 <p class="metric-label">
                     Contractual Savings
                 </p>
@@ -1429,14 +1669,7 @@
                 </div>
             </div>
 
-            <div
-                class="card animate-fade"
-                style="
-                    animation-delay: 0.4s;
-                    cursor: default;
-                    border: 1px solid var(--border);
-                "
-            >
+            <div class="card animate-fade summary-metric-card summary-metric-card-delay-5">
                 <p class="metric-label">
                     Actual-Tariff Savings
                 </p>
@@ -1522,10 +1755,7 @@
             </div>
         </div>
 
-        <section
-            id="siteProfileChartsSection"
-            style="display: none; margin-bottom: 2rem;"
-        >
+        <section id="siteProfileChartsSection">
             <h2 class="section-title">
                 Site Performance Profiles
             </h2>
@@ -1552,41 +1782,68 @@
 
             <div
                 id="siteProfileChartsGrid"
-                style="
-                    display: grid;
-                    grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr));
-                    gap: 1.5rem;
-                "
+                class="site-profile-charts-grid"
             ></div>
         </section>
 
         <!-- Dynamic Data Explorer -->
-        <div id="explorerSection" style="margin-top: 3rem; margin-bottom: 4rem; background: var(--bg-card); padding: 1.5rem; border-radius: 1rem; border: 1px solid var(--border);">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 1rem;">
-                <h2 class="section-title" style="margin-bottom: 0; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+        <div id="explorerSection" class="explorer-section">
+            <div class="explorer-header">
+                <h2 class="section-title explorer-heading">
                     <span>Dynamic Data Explorer</span>
-                    <span id="explorerSiteBadge" style="font-size: 0.8rem; font-weight: normal; background: rgba(129, 140, 248, 0.15); border: 1px solid rgba(129, 140, 248, 0.3); color: #a5b4fc; padding: 0.25rem 0.75rem; border-radius: 2rem; display: inline-flex; align-items: center; gap: 0.35rem; vertical-align: middle;">
-                        <i data-lucide="map-pin" style="width: 12px; height: 12px; color: #a5b4fc;"></i>
-                        <span id="explorerSiteName">Selected Site</span>
+
+                    <span
+                        id="explorerSiteBadge"
+                        class="explorer-site-badge"
+                    >
+                        <i
+                            data-lucide="map-pin"
+                            class="explorer-site-badge-icon"
+                        ></i>
+                        <span id="explorerSiteName">
+                            Selected Site
+                        </span>
                     </span>
                 </h2>
-                <button class="btn btn-primary" style="height: 38px; padding: 0 1.5rem; font-size: 0.9rem;" onclick="addExplorerChart()">
-                    <i data-lucide="plus" style="width: 16px; margin-right: 0.5rem; vertical-align: middle;"></i> Add Graph
+
+                <button
+                    class="btn btn-primary explorer-add-button"
+                    onclick="addExplorerChart()"
+                >
+                    <i
+                        data-lucide="plus"
+                        class="explorer-add-icon"
+                    ></i>
+                    Add Graph
                 </button>
             </div>
-        
-            <p id="explorerExplanation" style="color: var(--text-muted); font-size: 0.875rem; margin-top: 0.5rem; margin-bottom: 1.5rem; line-height: 1.6; max-width: 90%;">
-                Create graphs from telemetry fields available in the selected site’s CSV data. Use this section to inspect site-specific measurements beyond the standard dashboard charts. 
+
+            <p
+                id="explorerExplanation"
+                class="explorer-explanation"
+            >
+                Create graphs from telemetry fields available in the selected site’s CSV data. Use this section to inspect site-specific measurements beyond the standard dashboard charts.
                 Time ranges of a week and under show raw half-hourly data, while longer reporting periods show daily average values. Daily totals are not available because the CSV fields represent different types of measurements and cannot all be meaningfully summed.
             </p>
-            
-            <div id="explorerChartsContainer" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 600px), 1fr)); gap: 1.5rem;">
+
+            <div
+                id="explorerChartsContainer"
+                class="explorer-charts-grid"
+            >
                 <!-- Chart Cards injected by JS -->
             </div>
 
-            <div id="explorerEmptyState" style="display: none; padding: 4rem; text-align: center; color: var(--text-muted); flex-direction: column; gap: 1rem;">
-                <i data-lucide="bar-chart-3" style="width: 48px; height: 48px; opacity: 0.3; margin: 0 auto;"></i>
-                <p>No graphs added yet. Click "+ Add Graph" to begin exploring technical data.</p>
+            <div
+                id="explorerEmptyState"
+                class="explorer-empty-state"
+            >
+                <i
+                    data-lucide="bar-chart-3"
+                    class="explorer-empty-icon"
+                ></i>
+                <p>
+                    No graphs added yet. Click "+ Add Graph" to begin exploring technical data.
+                </p>
             </div>
         </div>
 
@@ -1596,14 +1853,7 @@
         </div>
 
         <!-- Financial Performance Report -->
-        <div
-            id="financialPerformanceSection"
-            style="
-                display: none;
-                margin-top: 2.5rem;
-                margin-bottom: 2rem;
-            "
-        >
+        <div id="financialPerformanceSection">
             <!-- Populated dynamically by renderFinancialPerformanceTables() -->
         </div>
 
@@ -2043,28 +2293,13 @@
     <template id="siteExplorerCardTemplate"><div class="explorer-card-controls"><select class="select-site site-explorer-metric"></select><select class="select-site site-explorer-type"><option value="line">Line</option><option value="bar">Bar</option></select><button type="button" class="btn explorer-remove site-explorer-remove" title="Remove graph"><i data-lucide="trash-2"></i></button></div><div class="explorer-canvas-wrap"><canvas></canvas></div></template>
         <!-- Reusable Performance Report Table Card (Forecast / Actual / Variance) -->
     <template id="performanceTableCardTemplate">
-        <div
-            class="card"
-            style="
-                padding: 1.25rem;
-                min-width: 0;
-                width: 100%;
-                margin: 0;
-            "
-        >
+        <div class="card performance-report-card">
             <h3
-                class="perf-table-title"
-                style="
-                    margin: 0 0 1rem;
-                    color: var(--primary);
-                    font-size: 0.95rem;
-                    text-transform: uppercase;
-                    letter-spacing: 0.05em;
-                "
+                class="perf-table-title performance-report-title"
             ></h3>
 
-            <div style="overflow-x: auto;">
-                <table style="width: 100%; font-size: 0.8rem;">
+            <div class="performance-report-table-wrap">
+                <table class="performance-report-table">
                     <thead>
                         <tr>
                             <th>Metric</th>
@@ -2074,6 +2309,7 @@
                             <th>Variance</th>
                         </tr>
                     </thead>
+
                     <tbody class="perf-table-body"></tbody>
                 </table>
             </div>
@@ -2082,36 +2318,13 @@
 
     <!-- Financial Performance Report Section Skeleton -->
     <template id="financialPerformanceSectionTemplate">
-        <section
-            style="
-                padding-top: 2rem;
-                border-top: 1px solid var(--border);
-            "
-        >
-            <div
-                style="
-                    display: flex;
-                    justify-content: space-between;
-                    align-items: center;
-                    gap: 1.5rem;
-                    flex-wrap: wrap;
-                    margin-bottom: 1.5rem;
-                "
-            >
+        <section class="financial-performance-section">
+            <div class="financial-performance-header">
                 <div>
-                    <h2
-                        class="section-title"
-                        style="margin: 0 0 0.25rem;"
-                    >
+                    <h2 class="section-title financial-performance-heading">
                         Financial Performance Report
                     </h2>
-                    <p
-                        style="
-                            margin: 0;
-                            color: var(--text-muted);
-                            font-size: 0.8rem;
-                        "
-                    >
+                    <p class="financial-performance-subtitle">
                         Savings performance for the selected reporting period
                     </p>
                 </div>
@@ -2143,13 +2356,7 @@
     <template id="actualTariffEmptyTemplate">
         <div
             id="financialPerformanceTables"
-            class="card"
-            style="
-                width: 100%;
-                padding: 1.25rem;
-                color: var(--text-muted);
-                margin-bottom: 2rem;
-            "
+            class="card actual-tariff-empty"
         >
             Actual-tariff calculations are configured,
             but actual tariff data has not been loaded
@@ -2157,49 +2364,23 @@
         </div>
     </template>
 
-
     <!-- Reusable Actual-Tariff Table Card (Metric / Unit / Value) -->
     <template id="actualTableCardTemplate">
-        <div
-            class="card"
-            style="
-                padding: 1.25rem;
-                min-width: 0;
-                width: 100%;
-                margin: 0;
-            "
-        >
+        <div class="card performance-report-card">
             <h3
-                class="actual-table-title"
-                style="
-                    color: #60a5fa;
-                    font-size: 0.95rem;
-                    margin-bottom: 1rem;
-                    text-transform: uppercase;
-                    letter-spacing: 0.04em;
-                "
+                class="actual-table-title performance-report-title"
             ></h3>
 
-            <div style="overflow-x: auto;">
-                <table
-                    style="
-                        width: 100%;
-                        border-collapse: collapse;
-                        font-size: 0.82rem;
-                    "
-                >
+            <div class="performance-report-table-wrap">
+                <table class="performance-report-table">
                     <thead>
-                        <tr
-                            style="
-                                color: var(--text-muted);
-                                background: rgba(255,255,255,0.04);
-                            "
-                        >
+                        <tr>
                             <th>Metric</th>
                             <th>Unit</th>
-                            <th>Value</th>
+                            <th>Actual Saving</th>
                         </tr>
                     </thead>
+
                     <tbody class="actual-table-body"></tbody>
                 </table>
             </div>
@@ -2213,13 +2394,7 @@
             <div class="manage-site-header">
                 <div>
                     <span class="manage-site-name"></span>
-                    <p
-                        class="text-muted manage-site-source"
-                        style="
-                            margin: 0.35rem 0 0;
-                            font-size: 0.75rem;
-                        "
-                    ></p>
+                    <p class="text-muted manage-site-source"></p>
                 </div>
 
                 <div class="manage-site-actions">
