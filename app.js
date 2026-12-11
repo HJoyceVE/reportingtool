@@ -434,12 +434,11 @@ const SITES = {
 
         calculationFactors: {
             gasCvOverrideMJPerM3: 39.8,
-            //combiBoilerEfficiency: 0.79,
             netSteamEnthalpyKJPerKg: 2440,
-            //heatEfficiencyMultiplier: 113,
+            heatEfficiencyMultiplier: 113,
             referenceBoilerEfficiency: 0.73,
-            //chpRatedElectricalOutputKW: 2681,
-            reducedChpRunHourFactor: 0.65
+            reducedChpRunHourFactor: 0.65,
+            chpRatedElectricalOutputKW: 2676,
         },
     },
 };
@@ -612,7 +611,7 @@ let state = {
     selectedSite: null,   // set from DEFAULT_SITE during init()
     viewMode: 'home', // 'site' | 'home' | 'compare'
     comparisonSites: [],
-    timeRange: 'year',
+    timeRange: 'lastmonth',
     customDateStart: '',
     customDateEnd: '',
     profileAggregation: 'total',
@@ -958,6 +957,7 @@ function openZoomModal(canvasId) {
     const config = {
         type: entry.config.type,
         data: entry.config.data,
+        plugins: entry.config.plugins || [],
         options: {
             ...entry.config.options,
             maintainAspectRatio: false,
@@ -1271,6 +1271,9 @@ window.changeCefMonth = function(month) {
 
 async function init() {
     loadState();
+    state.timeRange = 'lastmonth';
+    state.customDateStart = '';
+    state.customDateEnd = '';
 
     const dateStart =
         document.getElementById('dateStart');
@@ -1469,7 +1472,6 @@ async function init() {
     populateSiteSelect();
     await loadAllRealSiteCSVs();
     state.telemetryLoading = false;
-    updateDashboard();
 
     // this is for when the selected site gets changed
     // Attach listeners immediately so no user interaction is missed
@@ -1544,6 +1546,8 @@ async function init() {
     } else {
         updateDashboard();
     }
+
+    document.getElementById('dashboardLoadingScreen')?.remove();
 }
 
 function parseOptionalNumber(value) {
@@ -3332,6 +3336,24 @@ function parseNorthwickParkCSVRow(cols, siteName) {
         parseOptionalNumber(cols[67]); // BP
 
     const chpGasVolume = parseOptionalNumber(cols[4]); // E
+    const boiler1GasVolume = parseOptionalNumber(cols[5]); // F
+    const boiler2GasVolume = parseOptionalNumber(cols[6]); // G
+    const boiler3GasVolume = parseOptionalNumber(cols[7]); // H
+
+    const boilerGasReadings = [
+        boiler1GasVolume,
+        boiler2GasVolume,
+        boiler3GasVolume
+    ];
+
+    const boilerGasVolumeM3 =
+        boilerGasReadings.some(Number.isFinite)
+            ? boilerGasReadings.reduce(
+                (total, value) => total + (value ?? 0),
+                0
+            )
+            : null;
+            
     const outsideAirTemperature = parseOptionalNumber(cols[63]); // BL
 
     const gasCvMJPerM3 =
@@ -3340,6 +3362,13 @@ function parseNorthwickParkCSVRow(cols, siteName) {
     const chpGasEnergyKWh =
         Number.isFinite(chpGasVolume)
             ? chpGasVolume *
+            gasCvMJPerM3 /
+            CONSTANTS.MJ_PER_KWH
+            : null;
+
+    const boilerGasEnergyKWh =
+        Number.isFinite(boilerGasVolumeM3)
+            ? boilerGasVolumeM3 *
             gasCvMJPerM3 /
             CONSTANTS.MJ_PER_KWH
             : null;
@@ -3553,6 +3582,11 @@ function parseNorthwickParkCSVRow(cols, siteName) {
             }
         ],
         outsideAirTemperature: outsideAirTemperature,
+
+        // Gas consumed by the three LTHW boilers
+        boilerGasVolumeM3,
+        boilerGasEnergyKWh,
+        forecastBoilerGasEnergyKWh: null,
         };
 
     return {
@@ -5840,6 +5874,106 @@ function calculateChpGasAtForecastElectricalEfficiency(site) {
     );
 }
 
+// Calculate half-hourly site electrical load for MCR reporting.
+// Uses the electrical balance from the reporting workbook.
+function calculateMcrSiteLoad(metrics, capabilities = {}) {
+    if (!metrics) return null;
+
+    const chp = metrics.generationKW;
+    const imported = metrics.importKW;
+    const exported = metrics.exportKW;
+
+    const solar = capabilities.solar
+        ? metrics.solarGen
+        : 0;
+
+    const charging = capabilities.bess
+        ? metrics.batteryProfile?.chargeKW
+        : 0;
+
+    const discharging = capabilities.bess
+        ? metrics.batteryProfile?.dischargeKW
+        : 0;
+
+    const values = [
+        chp,
+        solar,
+        imported,
+        exported,
+        charging,
+        discharging
+    ];
+
+    if (!values.every(Number.isFinite)) {
+        return null;
+    }
+
+    return (
+        chp +
+        solar +
+        imported -
+        exported +
+        charging +
+        discharging
+    );
+}
+
+function calculateMcrLoadFactor(site) {
+    const config = getSiteConfig(site.name);
+
+    const mcr =
+        config?.calculationFactors
+            ?.chpRatedElectricalOutputKW;
+
+    const capabilities =
+        config?.supportingData?.capabilities || {};
+
+    if (
+        !Number.isFinite(mcr) ||
+        mcr <= 0
+    ) {
+        return calculateActualForecastVariance(null, null);
+    }
+
+    const rows = getFilteredRows(site.hourly || []);
+
+    let totalActual = 0;
+    let totalTarget = 0;
+
+    rows.forEach(row => {
+        const metrics = row.operationalMetrics;
+
+        const siteLoad =
+            calculateMcrSiteLoad(metrics, capabilities);
+
+        if (
+            !Number.isFinite(siteLoad) ||
+            siteLoad <= mcr
+        ) {
+            return;
+        }
+
+        const actualOutput = metrics?.generationKW;
+
+        if (!Number.isFinite(actualOutput)) {
+            return;
+        }
+
+        totalActual += actualOutput;
+        totalTarget += mcr;
+    });
+
+    const actual =
+        totalTarget > 0
+            ? totalActual / totalTarget * 100
+            : null;
+
+    return calculateActualForecastVariance(
+        actual,
+        null
+    );
+}
+
 function calculateChpOutputPercentage(site) {
     const ratedOutputKW =
         getSiteConfig(site.name)
@@ -6790,11 +6924,26 @@ function calculateGasBoilerEfficiency(
         getFilteredRows(
             site.hourly || []
         );
+    const supportsSteam =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.capabilities
+            ?.steam !== false;
 
+    const boilerHeatMetric =
+        supportsSteam
+            ? 'boilerSteamKWh'
+            : 'boilerLthwKWh';
+
+    const forecastBoilerHeatMetric =
+        supportsSteam
+            ? 'forecastBoilerSteamKWh'
+            : 'forecastBoilerLthwKWh';
+            
     const actualHeat =
         sumOperationalMetric(
             rows,
-            'boilerSteamKWh'
+            boilerHeatMetric
         );
 
     const actualGasEnergy =
@@ -6806,7 +6955,7 @@ function calculateGasBoilerEfficiency(
     const forecastHeat =
         sumOperationalMetric(
             rows,
-            'forecastBoilerSteamKWh'
+            forecastBoilerHeatMetric
         );
 
     const forecastGasEnergy =
@@ -6913,6 +7062,12 @@ function calculateChpOnlyQI(site) {
         site.hourly || []
     );
 
+    const supportsSteam =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.capabilities
+            ?.steam !== false;
+
     const chpLthwUtilised = calculateChpLthwUtilised(site);
 
     const heatEfficiencyMultiplier =
@@ -6930,7 +7085,7 @@ function calculateChpOnlyQI(site) {
         const values = [
             generationDay,
             generationNight,
-            chpSteam,
+            ...(supportsSteam ? [chpSteam] : []),
             chpLthwUtilised,
             chpGas,
             heatEfficiencyMultiplier
@@ -6942,7 +7097,7 @@ function calculateChpOnlyQI(site) {
 
         return calculateQIFromEnergy(
             generationDay + generationNight,
-            chpSteam + chpLthwUtilised,
+            (supportsSteam ? chpSteam : 0) + chpLthwUtilised,
             chpGas,
             heatEfficiencyMultiplier
         );
@@ -6999,6 +7154,12 @@ function calculateQIIncludingBoilers(site) {
         site.hourly || []
     );
 
+    const supportsSteam =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.capabilities
+            ?.steam !== false;
+
     const chpLthwUtilised = calculateChpLthwUtilised(site);
 
     const heatEfficiencyMultiplier =
@@ -7018,7 +7179,7 @@ function calculateQIIncludingBoilers(site) {
         const values = [
             generationDay,
             generationNight,
-            chpSteam,
+            ...(supportsSteam ? [chpSteam] : []),
             chpLthwUtilised,
             boilerSteam,
             chpGas,
@@ -7032,7 +7193,7 @@ function calculateQIIncludingBoilers(site) {
 
         return calculateQIFromEnergy(
             generationDay + generationNight,
-            chpSteam +
+            (supportsSteam ? chpSteam : 0) +
                 chpLthwUtilised +
                 boilerSteam,
             chpGas + boilerGas,
@@ -7054,10 +7215,10 @@ function calculateQIIncludingBoilers(site) {
             'chpSteamKWh'
         ),
         chpLthwUtilised.actual,
-        sumOperationalMetric(
-            rows,
-            'boilerSteamKWh'
-        ),
+            sumOperationalMetric(
+                rows,
+                supportsSteam ? 'boilerSteamKWh' : 'boilerLthwKWh'
+            ),
         sumOperationalMetric(
             rows,
             'chpGasEnergyKWh'
@@ -7084,7 +7245,7 @@ function calculateQIIncludingBoilers(site) {
         chpLthwUtilised.forecast,
         sumOperationalMetric(
             rows,
-            'forecastBoilerSteamKWh'
+            supportsSteam ? 'forecastboilerSteamKWh' : 'forecastboilerLthwKWh'
         ),
         sumOperationalMetric(
             rows,
@@ -7197,6 +7358,12 @@ function calculateElectricalDemand(site) {
 }
 
 function calculateThermalDemand(site) {
+    const supportsSteam =
+        getSiteConfig(site.name)
+            ?.supportingData
+            ?.capabilities
+            ?.steam !== false;
+
     const rows = getFilteredRows(
         site.hourly || []
     );
@@ -7205,6 +7372,12 @@ function calculateThermalDemand(site) {
         sumOperationalMetric(
             rows,
             'chpSteamKWh'
+        );
+
+    const boilerLthwActual =
+        sumOperationalMetric(
+            rows,
+            'boilerLthwKWh'
         );
 
     const boilerSteamActual =
@@ -7217,6 +7390,12 @@ function calculateThermalDemand(site) {
         sumOperationalMetric(
             rows,
             'heatPumpGeneratedHeatKWh'
+        );
+
+    const boilerLthwForecast =
+        sumOperationalMetric(
+            rows,
+            'forecastBoilerLthwKWh'
         );
 
     const heatPumpForecast =
@@ -7242,13 +7421,13 @@ function calculateThermalDemand(site) {
     const calculateDemand = (
         chpSteam,
         chpLthw,
-        boilerSteam,
+        boilerHeat,
         heatPumpHeat
     ) => {
         const values = [
-            chpSteam,
+            ...(supportsSteam ? [chpSteam] : []),
             chpLthw,
-            boilerSteam,
+            boilerHeat,
             heatPumpHeat
         ];
 
@@ -7256,25 +7435,23 @@ function calculateThermalDemand(site) {
             return null;
         }
 
-        return (
-            chpSteam +
-            chpLthw +
-            boilerSteam +
-            heatPumpHeat
+        return values.reduce(
+            (total, value) => total + value,
+            0
         );
     };
 
     const actual = calculateDemand(
         chpSteamActual,
         chpLthwUtilised.actual,
-        boilerSteamActual,
+        supportsSteam ? boilerSteamActual : boilerLthwActual,
         heatPumpActual ?? 0
     );
 
     const forecast = calculateDemand(
         chpSteamForecast,
         chpLthwUtilised.forecast,
-        boilerSteamForecast,
+        supportsSteam ? boilerSteamForecast : boilerLthwForecast,
         heatPumpForecast ?? 0
     );
 
@@ -19047,6 +19224,19 @@ function renderPerformanceReportTables(site) {
                     }
                 ]
                 : []),
+        ...(Number.isFinite(
+            getSiteConfig(site.name)
+                ?.calculationFactors
+                ?.chpRatedElectricalOutputKW
+        )
+            ? [
+                {
+                    label: 'Load Factor at MCR',
+                    unit: '%',
+                    result: calculateMcrLoadFactor(site)
+                }
+            ]
+            : []),
         {
             label: 'Heat Efficiency',
             unit: '%',
@@ -20825,7 +21015,9 @@ function getLegendLabelsWithDatasetStyles(chart) {
 
             return {
                 ...label,
-
+                lineWidth: dataset.isMcrReference
+                    ? 4
+                    : label.lineWidth,
                 pointStyle:
                     isLine
                         ? 'line'
@@ -22035,6 +22227,107 @@ function renderDashboardCharts(site) {
             solarGeneration: '#34d399'
         };
 
+    const fullWidthMcrPlugin = {
+        id: 'fullWidthMcr',
+
+        afterDatasetsDraw(chart) {
+            const mcrDataset = chart.data.datasets.find(
+                dataset => dataset.isMcrReference
+            );
+
+            if (!mcrDataset || mcrDataset.hidden) return;
+
+            const mcrValue = mcrDataset.data?.[0];
+
+            if (!Number.isFinite(mcrValue)) return;
+
+            const yScale = chart.scales.y;
+            if (!yScale) return;
+
+            const y = yScale.getPixelForValue(mcrValue);
+            const { left, right, top, bottom } = chart.chartArea;
+
+            if (y < top || y > bottom) return;
+
+            const ctx = chart.ctx;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.strokeStyle = '#f8fafc';
+            ctx.lineWidth = 4;
+            ctx.setLineDash([6, 4]);
+            ctx.moveTo(left, y);
+            ctx.lineTo(right, y);
+            ctx.stroke();
+            ctx.restore();
+        },
+
+        afterEvent(chart, args) {
+            const event = args.event;
+
+            if (event.type !== 'mousemove') return;
+
+            const datasetIndex = chart.data.datasets.findIndex(
+                dataset => dataset.isMcrReference
+            );
+
+            if (
+                datasetIndex === -1 ||
+                !chart.isDatasetVisible(datasetIndex)
+            ) {
+                return;
+            }
+
+            const dataset = chart.data.datasets[datasetIndex];
+            const mcrValue = dataset.data?.[0];
+
+            if (!Number.isFinite(mcrValue)) return;
+
+            const y = chart.scales.y.getPixelForValue(mcrValue);
+            const { left, right } = chart.chartArea;
+
+            if (
+                event.x < left ||
+                event.x > right ||
+                Math.abs(event.y - y) > 8
+            ) {
+                return;
+            }
+
+            const points = chart.getDatasetMeta(datasetIndex).data;
+
+            if (!points.length) return;
+
+            let nearestIndex = 0;
+            let nearestDistance = Infinity;
+
+            points.forEach((point, index) => {
+                const distance = Math.abs(point.x - event.x);
+
+                if (distance < nearestDistance) {
+                    nearestDistance = distance;
+                    nearestIndex = index;
+                }
+            });
+
+            chart.tooltip.setActiveElements(
+                [{ datasetIndex, index: nearestIndex }],
+                { x: event.x, y: event.y }
+            );
+
+            args.changed = true;
+        }
+    };
+
+    const mcrKW =
+        getSiteConfig(site.name)
+            ?.calculationFactors
+            ?.chpRatedElectricalOutputKW;
+
+    const showMcr =
+        Number.isFinite(mcrKW) &&
+        mcrKW > 0;
+
     // Chart 1: Electrical Profile
     const elecCtx = document.getElementById('dbElecProfileChart');
     if (elecCtx) {
@@ -22069,6 +22362,31 @@ function renderDashboardCharts(site) {
                 backgroundColor: electricalColours.solarGeneration
             });
         }
+
+        if (showMcr) {
+            elecDatasets.push({
+                label: profileUnit === 'kWh'
+                    ? 'CHP MCR Equivalent'
+                    : 'CHP MCR',
+                isMcrReference: true,
+                data: labels.map(() =>
+                    profileUnit === 'kWh'
+                        ? mcrKW * 24
+                        : mcrKW
+                ),
+                type: 'line',
+                borderColor: '#ffffff',
+                backgroundColor: 'transparent',
+                borderWidth: 0,
+                borderDash: [6, 4],
+                pointRadius: 0,
+                pointHoverRadius: 0,
+                tension: 0,
+                fill: false,
+                spanGaps: false,
+                order: -1
+            });
+        }
         const electricalAxisMin =
             getPaddedAxisMinimum(
                 cd.electricalProfile.exportKW || []
@@ -22076,6 +22394,7 @@ function renderDashboardCharts(site) {
 
         dbElecProfileChart = new Chart(elecCtx, {
             type: 'bar',
+            plugins: [fullWidthMcrPlugin],
             data: {
                 labels,
                 datasets: elecDatasets
@@ -22148,6 +22467,32 @@ function renderDashboardCharts(site) {
                 }
             ];
 
+            // CHP MCR reference
+            if (showMcr) {
+                generationDatasets.push({
+                    label: profileUnit === 'kWh'
+                        ? 'CHP MCR Equivalent'
+                        : 'CHP MCR',
+                    isMcrReference: true,
+                    data: labels.map(() =>
+                        profileUnit === 'kWh'
+                            ? mcrKW * 24
+                            : mcrKW
+                    ),
+                    type: 'line',
+                    borderColor: '#ffffff',
+                    backgroundColor: 'transparent',
+                    borderWidth: 0,
+                    borderDash: [6, 4],
+                    pointRadius: 0,
+                    pointHoverRadius: 0,
+                    tension: 0,
+                    fill: false,
+                    spanGaps: false,
+                    order: -1
+                });
+            }
+
             const modelledGeneration =
                 cd.electricalProfile
                     .modelledChpGenerationKW;
@@ -22193,7 +22538,7 @@ function renderDashboardCharts(site) {
                     chpGenerationCtx,
                     {
                         type: 'bar',
-
+                        plugins: [fullWidthMcrPlugin],
                         data: {
                             labels,
                             datasets:
@@ -24419,7 +24764,82 @@ function setProfileAggregation(mode) {
     saveState();
 }
 
+let timeRangeUpdating = false;
+
+function setTimeRangeBusy(isBusy) {
+    timeRangeUpdating = isBusy;
+
+    const indicator =
+        document.getElementById('timeRangeUpdating');
+
+    if (indicator) {
+        indicator.hidden = !isBusy;
+    }
+
+    document.querySelectorAll('.time-range-btn')
+        .forEach(button => {
+            button.disabled = isBusy;
+        });
+}
+
+let comparisonLoadingTimer = null;
+
+function showComparisonLoading(mode = 'compare') {
+    clearTimeout(comparisonLoadingTimer);
+
+    comparisonLoadingTimer = setTimeout(() => {
+        let overlay = document.getElementById(
+            'comparisonLoadingScreen'
+        );
+
+        if (!overlay) {
+            overlay = document.createElement('div');
+            overlay.id = 'comparisonLoadingScreen';
+
+            overlay.innerHTML = `
+                <div>
+                    <h1>${mode === 'compare' ? 'Updating Comparison...' : 'Updating Site Report...'}</h1>
+                    <p>Loading site data and updating reports. Please wait.</p>
+                </div>
+            `;
+
+            document.body.appendChild(overlay);
+        }
+
+        overlay.style.display = 'flex';
+    }, 1000);
+}
+
+function hideComparisonLoading() {
+    clearTimeout(comparisonLoadingTimer);
+    comparisonLoadingTimer = null;
+
+    document.getElementById(
+        'comparisonLoadingScreen'
+    )?.remove();
+}
+
 async function setTimeRange(range) {
+    if (timeRangeUpdating) return;
+        setTimeRangeBusy(true);
+
+    const isComparisonUpdate =
+    state.viewMode === 'compare' ||
+    state.viewMode === 'site';
+
+    if (isComparisonUpdate) {
+        showComparisonLoading(state.viewMode);
+
+        // Allow the browser to display the message
+        // before the expensive calculations begin.
+        await new Promise(resolve =>
+            requestAnimationFrame(() =>
+                requestAnimationFrame(resolve)
+            )
+        );
+    }
+    try {
+
     state.timeRange = range;
     state.customDateStart = '';
     state.customDateEnd = '';
@@ -24479,10 +24899,24 @@ async function setTimeRange(range) {
     ) {
         return;
     }
+    if (isComparisonUpdate) {
+        // Let the browser process any pending loading
+        // indicator before the synchronous chart rendering.
+        await new Promise(resolve => setTimeout(resolve, 0));
+    }
 
     updateDashboard();
     saveState();
+
+    } finally {
+        if (isComparisonUpdate) {
+            hideComparisonLoading();
+        }
+
+        setTimeRangeBusy(false);
+    }
 }
+
 
 function openCompareSites() {
     state.viewMode = 'compare';
@@ -29727,7 +30161,9 @@ async function loadAllRealSiteCSVs() {
 
     for (const siteName of realSites) {
         try {
-            await loadSiteCSV(siteName, { exposeRawData: false });
+            await loadSiteCSV(siteName, {
+                exposeRawData: siteName === state.selectedSite
+            });
         } catch (err) {
             console.error(`Failed to load CSV data for ${siteName}:`, err);
         }
@@ -29735,13 +30171,12 @@ async function loadAllRealSiteCSVs() {
 
     // Populate the raw-data panel only for the site the user is actually viewing.
     const visibleSite = state.selectedSite;
-    if (visibleSite !== 'all' && isRealDataSite(visibleSite)) {
-        await loadSiteCSV(visibleSite, { exposeRawData: true });
-    } else {
+        if (visibleSite === 'all' || !isRealDataSite(visibleSite)) {
         state.rawCSVHeaders = [];
         state.rawCSVRows = [];
-        renderRawDataTable();
     }
+
+    renderRawDataTable();
 }
 
 // Cache successfully loaded CSV files by site and filename.
@@ -31049,7 +31484,21 @@ function renderChartInstance(id) {
 }
 
 // Start App
-init();
+init().catch(error => {
+    console.error('Dashboard initialisation failed:', error);
+
+    const loadingScreen =
+        document.getElementById('dashboardLoadingScreen');
+
+    if (loadingScreen) {
+        loadingScreen.innerHTML = `
+            <div>
+                <h1>Dashboard could not be loaded.</h1>
+                <p>Please refresh the page to try again.</p>
+            </div>
+        `;
+    }
+});
 
 function renderDashboardComparisonSection() {
 
