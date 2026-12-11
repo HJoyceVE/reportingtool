@@ -1405,6 +1405,48 @@
                 display: inline;
                 vertical-align: middle;
             }
+
+        /* Invalid calculated percentages */
+        .invalid-percentage {
+            color: #f87171;
+            font-weight: 700;
+        }
+        .perf-table-heading-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+
+        .perf-table-heading-row .perf-table-title {
+            margin: 0;
+        }
+
+        .invalid-percentage-warning {
+            color: #f87171;
+            font-size: 0.8rem;
+            font-weight: 500;
+            line-height: 1.4;
+            text-align: right;
+            margin: 0;
+        }
+        .site-profile-chart-heading-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .site-profile-chart-heading-row .site-profile-chart-title {
+            margin: 0;
+        }
+
+        .site-profile-chart-heading-row .invalid-percentage-warning {
+            margin: 0;
+            text-align: right;
+        }
+        
         </style>
     </head>
     <body>
@@ -1692,6 +1734,12 @@
                                     </div>
                                 </div>
                                 <div class="card">
+                                    <p class="metric-label">Electrical and Thermal Efficiency</p>
+                                    <div class="comparison-chart-medium">
+                                        <canvas id="comparisonEfficiencyChart"></canvas>
+                                    </div>
+                                </div>
+                                <div class="card">
                                     <p class="metric-label">Heat Pump Output</p>
 
                                     <div class="comparison-chart-medium">
@@ -1702,6 +1750,12 @@
                                     <p class="metric-label">Steam Output Comparison</p>
                                     <div class="comparison-chart-medium">
                                         <canvas id="comparisonSteamOutputChart"></canvas>
+                                    </div>
+                                </div>
+                                <div class="card">
+                                    <p class="metric-label">Average LTHW Return Temperature</p>
+                                    <div class="comparison-chart-medium">
+                                        <canvas id="comparisonLthwReturnTemperatureChart"></canvas>
                                     </div>
                                 </div>
                                 <div class="card">
